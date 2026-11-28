@@ -23,10 +23,19 @@ internal abstract class CartPainter(v: PaneView) : Painter(v) {
     open fun move(x: Int, y: Int) {}
     open fun up(x: Int, y: Int) {}
 
+    /**
+     * Where the touch being delivered is in the pane's own physical pixels. A canvas pixel is several of those, so a
+     * relative drag that must reach every value (a fader, a dial) measures its travel here and not in canvas pixels.
+     */
+    protected var touchX = 0f
+        private set
+    protected var touchY = 0f
+        private set
+
     final override fun draw(c: Surface, area: Rect) = draw(px, px.h - Cart.FOOTER)
-    final override fun down(x: Float, y: Float): Boolean = down(px.lx(x), px.ly(y))
-    final override fun move(x: Float, y: Float) = move(px.lx(x), px.ly(y))
-    final override fun up(x: Float, y: Float) = up(px.lx(x), px.ly(y))
+    final override fun down(x: Float, y: Float): Boolean { touchX = x; touchY = y; return down(px.lx(x), px.ly(y)) }
+    final override fun move(x: Float, y: Float) { touchX = x; touchY = y; move(px.lx(x), px.ly(y)) }
+    final override fun up(x: Float, y: Float) { touchX = x; touchY = y; up(px.lx(x), px.ly(y)) }
     override fun edited(before: Song, selection: Selection) {}
 }
 

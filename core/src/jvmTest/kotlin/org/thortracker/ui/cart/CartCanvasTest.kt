@@ -65,6 +65,7 @@ class CartCanvasTest {
         assertEquals("Hello", p.fit("Hello", 29))
         assertEquals("Hel…", p.fit("Hello", 28))
         assertEquals("", p.fit("Hello", 5))
+        assertEquals("Circuit…", p.fit("Circuit bend", 53))
     }
 
     /** A surface that takes the canvas as one image, as Android does, and paints it into a [RasterSurface]. */

@@ -169,10 +169,10 @@ class Px(private val c: Surface) {
 
     fun textWidth(s: String, scale: Int = 1): Int = CartFont.width(s, scale)
 
-    /** [s] cut to fit [width] canvas pixels, ending in an ellipsis when it had to be cut. */
+    /** [s] cut to fit [width] canvas pixels, ending in an ellipsis (set against the last letter kept) when it had to be cut. */
     fun fit(s: String, width: Int): String {
         val room = (width + 1) / CartFont.ADVANCE
-        return if (s.length <= room) s else if (room < 2) "" else s.substring(0, room - 1) + "…"
+        return if (s.length <= room) s else if (room < 2) "" else s.substring(0, room - 1).trimEnd() + "…"
     }
 
     // ---- parts ------------------------------------------------------------------------------------------------
