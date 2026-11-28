@@ -1,5 +1,9 @@
 # Thor Tracker — release and roadmap
 
+**1.2.0/code 66:** Studio, the app's own multi-track synthesiser, joins the chip
+systems, and Cartridge, a pixel-art look for every screen, is offered as two colour
+themes. See the [1.2.0 release notes](docs/VERIFICATION.md).
+
 **1.1.0/code 65:** Android adds an opt-in USB MIDI beta with addable tracks,
 four effect columns, CC automation and outbound Clock/Start/Stop. MIDI playback
 remains Android-only; Linux/NextUI retain their existing chip backends.
