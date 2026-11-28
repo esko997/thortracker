@@ -1409,7 +1409,7 @@ class CbmCartSoundTest {
                 }
                 val where = "${r.chip} ${r.px.w}x${r.px.h} slot $slot ${page ?: "Sound"}"
                 println("cbm-cart-alloc $where: $perFrame bytes a frame, ${r.surface.rects / 901} rectangles")
-                assertTrue("$where allocates $perFrame bytes a frame", perFrame <= 16)
+                assertTrue("$where allocates $perFrame bytes a frame", perFrame == 0L)
             }
             // Nor does a frame drawn while the sound is heard: the tick on the deck, the step on the plot, the place
             // in a recording.
@@ -1432,7 +1432,7 @@ class CbmCartSoundTest {
                 }
                 r.pane.controller.release(Action.AUDITION)
                 println("cbm-cart-alloc ${r.chip} slot $slot ${if (advanced) "Advanced" else "Sound"} while heard: $perFrame bytes a frame")
-                assertTrue("${r.chip} slot $slot heard allocates $perFrame bytes a frame", perFrame <= 16)
+                assertTrue("${r.chip} slot $slot heard allocates $perFrame bytes a frame", perFrame == 0L)
             }
         }
     }
@@ -1454,7 +1454,7 @@ class CbmCartSoundTest {
                 repeat(200) { CbmInstrumentView.normalise(r.pane.controller) }
                 perCall = minOf(perCall, (bean.getThreadAllocatedBytes(thread) - before) / 200)
             }
-            assertTrue("${r.chip} slot $slot $page: normalise allocates $perCall bytes", perCall <= 16)
+            assertTrue("${r.chip} slot $slot $page: normalise allocates $perCall bytes", perCall == 0L)
         }
     }
 

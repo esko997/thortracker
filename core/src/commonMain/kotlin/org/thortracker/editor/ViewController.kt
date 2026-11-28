@@ -216,7 +216,8 @@ class ViewController(val session: EditorSession, var state: ViewState) {
         if (state.mark && state.markOrder != state.order) state.mark = false
         // Restored workspaces may carry any values; keep every view-local cursor addressable.
         state.songField = state.songField.coerceIn(0, ORDER_FIELDS.size - 1)
-        for (kind in system.views) system.view(kind)?.normalise(this)
+        val kinds = viewKinds(system)
+        for (i in kinds.indices) system.view(kinds[i])?.normalise(this)
         state.kbRow = state.kbRow.coerceIn(0, 1)
         state.kbField = state.kbField.coerceIn(0, STRIP_FIELDS.size - 1)
         state.kbKey = state.kbKey.coerceIn(0, KEYS - 1)
@@ -270,7 +271,23 @@ class ViewController(val session: EditorSession, var state: ViewState) {
 
     private fun slots(bank: Int): Int = system.banks[bank].slots
 
-    private fun maxSlots(): Int = system.banks.maxOf { it.slots }
+    private fun maxSlots(): Int {
+        // An index loop: maxOf would make an iterator, and this runs before every frame.
+        val banks = system.banks
+        if (banks.isEmpty()) throw NoSuchElementException()
+        var most = banks[0].slots
+        for (i in 1 until banks.size) most = maxOf(most, banks[i].slots)
+        return most
+    }
+
+    private var kindsOf: SoundSystem? = null
+    private var kinds: Array<ViewKind> = emptyArray()
+
+    /** [system]'s views in the order its set holds them, read again only when the system changes: iterating the set makes an iterator. */
+    private fun viewKinds(system: SoundSystem): Array<ViewKind> {
+        if (system !== kindsOf) { kindsOf = system; kinds = system.views.toTypedArray() }
+        return kinds
+    }
 
     /** The entry sound of [bank]: the slot new notes on its channels get (kept within the bank after a system change). */
     fun pen(bank: Int): Int = (penSound[bank] ?: system.defaultInstrument(session.song, bank)).coerceIn(1, slots(bank))
@@ -308,10 +325,13 @@ class ViewController(val session: EditorSession, var state: ViewState) {
     private fun octaveNote(octave: Int): Int = (octave - system.nameOctaveOffset) * 12
 
     /** The keyboard's two-octave span is capped so only its top key can exceed the note range. */
-    private fun maxOctave() = if (state.kind == ViewKind.KEYBOARD || state.kind == ViewKind.SKETCH) keyboardOctaves().last else system.noteRange.last / 12 + system.nameOctaveOffset
+    private fun maxOctave() = if (state.kind == ViewKind.KEYBOARD || state.kind == ViewKind.SKETCH) keyboardTopOctave() else system.noteRange.last / 12 + system.nameOctaveOffset
 
     /** Octaves the 25-key keyboard (and Sketch) can start at: its top key is the only one past the highest note. */
-    fun keyboardOctaves(): IntRange = minOctave()..(system.noteRange.last + 1) / 12 - 2 + system.nameOctaveOffset
+    fun keyboardOctaves(): IntRange = minOctave()..keyboardTopOctave()
+
+    /** The last of [keyboardOctaves], without making the range. */
+    private fun keyboardTopOctave(): Int = (system.noteRange.last + 1) / 12 - 2 + system.nameOctaveOffset
 
     private fun direction(dx: Int, dy: Int): Boolean {
         // A direction while B is held is always a jump/move, never followed by B's clear.
@@ -451,7 +471,12 @@ class ViewController(val session: EditorSession, var state: ViewState) {
     // ---- effect columns ----
 
     /** True when the song's system lets some channel use more than one effect column (the OPL3). */
-    fun multiColumn(): Boolean = (0 until song.channelCount()).any { system.effectColumns(it) > 1 }
+    fun multiColumn(): Boolean {
+        // A plain loop: a range's any {} makes the range and an iterator, and normalise asks this every frame.
+        val system = system
+        for (channel in 0 until song.channelCount()) if (system.effectColumns(channel) > 1) return true
+        return false
+    }
 
     private var usedSong: org.thortracker.model.Song? = null
     private var usedColumns = IntArray(0)

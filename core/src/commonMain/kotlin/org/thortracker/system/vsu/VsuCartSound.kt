@@ -592,7 +592,7 @@ internal class VsuCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         // Sweeping up, the overflow is what matters most on the rows that make it.
         if ((row == Row.FM_ON || row == Row.FM_FUNCTION || row == Row.FM_DIRECTION || row == Row.FM_SHIFT) && !fm.modulation && fm.up) {
             val lowest = VsuPitch.lowestStoppingNote(fm.shift)
-            if (lowest != null) return VsuCartSoundWords.overflow(VsuSystem.noteName(lowest), !fm.running)
+            if (lowest >= 0) return VsuCartSoundWords.overflow(VsuSystem.noteName(lowest), !fm.running)
         }
         return when (row) {
             Row.SLOT -> TiaCartWords.slot(editKeys)

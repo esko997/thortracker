@@ -708,12 +708,16 @@ class StudioCartStripTest {
             r.now = 60_000
             r.draw()
             repeat(300) { r.painter.draw(r.px, r.bottom) }
-            val before = bean.getThreadAllocatedBytes(thread)
-            repeat(200) { r.painter.draw(r.px, r.bottom) }
-            val perFrame = (bean.getThreadAllocatedBytes(thread) - before) / 200
+            // The least of three rounds: the JVM now and then charges a one-off few kilobytes of its own to the thread.
+            var perFrame = Long.MAX_VALUE
+            repeat(3) {
+                val before = bean.getThreadAllocatedBytes(thread)
+                repeat(200) { r.painter.draw(r.px, r.bottom) }
+                perFrame = minOf(perFrame, (bean.getThreadAllocatedBytes(thread) - before) / 200)
+            }
             println("cart-strip-alloc $what: $perFrame bytes a frame")
             // The smallest object is 16 bytes: less than that a frame is something made once, not every frame.
-            assertTrue("$what allocates $perFrame bytes a frame", perFrame < 16)
+            assertTrue("$what allocates $perFrame bytes a frame", perFrame == 0L)
         }
         for (palette in listOf(Palette.CARTRIDGE, Palette.CARTRIDGE_BASIC)) {
             for (f in listOf(StudioStripView.ROUTE, StudioStripView.FIRST_SLOT + 1, StudioStripView.PAN, StudioStripView.WRITE)) {

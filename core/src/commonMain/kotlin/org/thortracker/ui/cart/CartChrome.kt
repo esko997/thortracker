@@ -68,9 +68,14 @@ internal object CartChrome {
         if (focusHint != null) x = hint(p, focusHint, x, y, right - reserve)
         // A hint that does not fit is skipped, not the end of the row: some views list a whole help sentence as
         // one hint, which belongs on the view's description line and would otherwise hide the hints after it.
-        for (h in hints) x = hint(p, h, x, y, right - reserve)
+        // By index: iterating the list would make an iterator every frame.
+        for (i in hints.indices) x = hint(p, hints[i], x, y, right - reserve)
         if (message != null) {
-            val text = p.fit(message, right - x - 4)
+            val room = right - x - 4
+            if (message !== fittedFrom || room != fittedRoom || p.wide != fittedWide) {
+                fittedFrom = message; fittedRoom = room; fittedWide = p.wide; fitted = p.fit(message, room)
+            }
+            val text = fitted
             val blink = p.full && messageAge < 1f && (messageAge * 6).toInt() % 2 == 0
             p.textRight(text, right, y + 3, if (blink) Cart.WHITE else Cart.GOLD)
         }
@@ -86,6 +91,16 @@ internal object CartChrome {
         p.text(label, x + p.capWidth(keys) + 3, y + 3, Cart.BONE)
         return x + width
     }
+
+    // The message as it last fitted the footer, made again only when the message or its room changes.
+    private var fittedFrom: String? = null
+    private var fittedRoom = -1
+    private var fittedWide = 1
+    private var fitted = ""
+
+    // The battery's percentage, made again only when the level changes.
+    private var batteryLevel = Int.MIN_VALUE
+    private var batteryText = ""
 
     /** Hints are rebuilt every frame but say the same few things, so their capitals are made once. */
     private val capitals = HashMap<String, String>()
@@ -103,7 +118,8 @@ internal object CartChrome {
             b.level <= 15 -> Cart.ERROR
             else -> Cart.FOG
         }
-        val text = "${b.level}%"
+        if (b.level != batteryLevel) { batteryLevel = b.level; batteryText = "${b.level}%" }
+        val text = batteryText
         p.textRight(text, right, y + 3, color)
         val x = right - p.textWidth(text) - 15
         p.rect(x, y + 4, 11, 6, color)

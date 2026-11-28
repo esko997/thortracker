@@ -379,19 +379,24 @@ class CartPatternPainterTest {
     @Test fun aRestingScreenBuildsNothingPerFrame() {
         val bean = java.lang.management.ManagementFactory.getThreadMXBean() as? com.sun.management.ThreadMXBean
         assumeTrue("needs per-thread allocation counts", bean != null && bean.isThreadAllocatedMemorySupported)
-        // The Brick's screen holds only ASCII. Beside the inspector a few bytes per frame remain on the JVM, because
-        // CartFont finds a glyph through a boxed Char and the JVM keeps boxes only up to 127 (the middle dots).
-        for ((width, height, limit) in listOf(Triple(1024, 768, 48), Triple(1920, 1080, 256))) {
+        // Nothing at all, on the Brick's screen and beside the inspector on a wide one. (CartFont finds every glyph,
+        // the signs outside ASCII too, by array index and a scan of a CharArray: it boxes nothing.)
+        for ((width, height) in listOf(1024 to 768, 1920 to 1080)) {
             val g = Grid(GbSystem.demo(), width, height)
             val area = Rect(0f, 0f, width.toFloat(), height.toFloat())
             g.now = 5_000L
             g.draw()
             repeat(300) { g.probe.draw(g.canvas, area) }
             val thread = Thread.currentThread().id
-            val before = bean!!.getThreadAllocatedBytes(thread)
-            repeat(200) { g.probe.draw(g.canvas, area) }
-            val perFrame = (bean.getThreadAllocatedBytes(thread) - before) / 200
-            assertTrue("$width x $height: $perFrame bytes allocated per frame", perFrame < limit)
+            // The least of three rounds: the JVM now and then charges a one-off few kilobytes of its own to the thread.
+            var perFrame = Long.MAX_VALUE
+            repeat(3) {
+                val before = bean!!.getThreadAllocatedBytes(thread)
+                repeat(200) { g.probe.draw(g.canvas, area) }
+                perFrame = minOf(perFrame, (bean.getThreadAllocatedBytes(thread) - before) / 200)
+            }
+            println("cartpat-alloc $width x $height: $perFrame bytes a frame")
+            assertEquals("$width x $height: $perFrame bytes allocated per frame", 0L, perFrame)
         }
     }
 }

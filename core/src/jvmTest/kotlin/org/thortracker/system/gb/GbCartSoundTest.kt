@@ -502,7 +502,7 @@ class GbCartSoundTest {
     }
 
     @Test
-    fun aSettledFrameAllocatesOnlyTheTypefacesBoxedSigns() {
+    fun aSettledFrameAllocatesNothing() {
         val bean = java.lang.management.ManagementFactory.getThreadMXBean() as? com.sun.management.ThreadMXBean ?: return
         val thread = Thread.currentThread().id
         for (advanced in listOf(false, true)) for (bank in GbBank.entries) {
@@ -513,13 +513,17 @@ class GbCartSoundTest {
             r.now = 60_000
             r.draw()
             repeat(300) { r.painter.draw(r.px, r.bottom) }
-            val before = bean.getThreadAllocatedBytes(thread)
-            repeat(200) { r.painter.draw(r.px, r.bottom) }
-            val perFrame = (bean.getThreadAllocatedBytes(thread) - before) / 200
+            // The least of three rounds: the JVM now and then charges a one-off few kilobytes of its own to the thread.
+            var perFrame = Long.MAX_VALUE
+            repeat(3) {
+                val before = bean.getThreadAllocatedBytes(thread)
+                repeat(200) { r.painter.draw(r.px, r.bottom) }
+                perFrame = minOf(perFrame, (bean.getThreadAllocatedBytes(thread) - before) / 200)
+            }
             println("gb-cart-alloc $bank ${if (advanced) "Advanced" else "Sound"}: $perFrame bytes a frame, ${r.surface.rects / 501} rectangles")
-            // CartFont looks a glyph up in a map keyed by a boxed Char: 16 bytes for each sign outside ASCII (the
-            // pointer, the arrows on the caps, a middle dot). Nothing else may allocate once the screen has settled.
-            assertTrue("$bank ${if (advanced) "Advanced" else "Sound"} allocates $perFrame bytes a frame", perFrame <= 16 * 8)
+            // Nothing may allocate once the screen has settled. (CartFont finds every glyph, the signs outside ASCII
+            // too, by array index and a scan of a CharArray: it boxes nothing.)
+            assertEquals("$bank ${if (advanced) "Advanced" else "Sound"} allocates $perFrame bytes a frame", 0L, perFrame)
         }
     }
 }

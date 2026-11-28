@@ -565,11 +565,15 @@ class GbCartWaveTest {
             r.draw()
             repeat(300) { r.painter.draw(r.px, r.bottom) }
             val rects = r.surface.rects
-            val before = bean.getThreadAllocatedBytes(thread)
-            repeat(200) { r.painter.draw(r.px, r.bottom) }
-            val perFrame = (bean.getThreadAllocatedBytes(thread) - before) / 200
+            // The least of three rounds: the JVM now and then charges a one-off few kilobytes of its own to the thread.
+            var perFrame = Long.MAX_VALUE
+            repeat(3) {
+                val before = bean.getThreadAllocatedBytes(thread)
+                repeat(200) { r.painter.draw(r.px, r.bottom) }
+                perFrame = minOf(perFrame, (bean.getThreadAllocatedBytes(thread) - before) / 200)
+            }
             println("gb-wave-alloc ${r.px.w}x${r.px.h} row $row: $perFrame bytes a frame, ${(r.surface.rects - rects) / 200} rectangles")
-            assertTrue("row $row allocates $perFrame bytes a frame", perFrame <= 16)
+            assertTrue("row $row allocates $perFrame bytes a frame", perFrame == 0L)
         }
     }
 }

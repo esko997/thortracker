@@ -160,7 +160,7 @@ data class YmFmInstrument(
 
     companion object {
         /** Carrier operators of [algorithm] as a bit set (bit k = operator k + 1), as the player's table has them. */
-        fun carriers(algorithm: Int): Int = YmPlayerImage.CARRIERS[algorithm.coerceIn(0, 7)]
+        fun carriers(algorithm: Int): Int = YmPlayerImage.carriers(algorithm.coerceIn(0, 7))
     }
 }
 

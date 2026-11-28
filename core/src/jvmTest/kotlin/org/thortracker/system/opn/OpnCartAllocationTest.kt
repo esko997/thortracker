@@ -77,13 +77,17 @@ class OpnCartAllocationTest {
                     val bottom = px.h - Cart.FOOTER
                     repeat(40) { OpnInstrumentView.normalise(controller); painter.draw(px, bottom) }
                     surface.rects = 0
-                    val before = bean.getThreadAllocatedBytes(thread)
-                    repeat(100) { OpnInstrumentView.normalise(controller); painter.draw(px, bottom) }
-                    val perFrame = (bean.getThreadAllocatedBytes(thread) - before) / 100
+                    // The least of three rounds: the JVM now and then charges a one-off few kilobytes of its own to the thread.
+                    var perFrame = Long.MAX_VALUE
+                    repeat(3) {
+                        val before = bean.getThreadAllocatedBytes(thread)
+                        repeat(100) { OpnInstrumentView.normalise(controller); painter.draw(px, bottom) }
+                        perFrame = minOf(perFrame, (bean.getThreadAllocatedBytes(thread) - before) / 100)
+                    }
                     if (listening) pane.controller.release(Action.AUDITION)
                     val where = "${if (opna) "YM2608" else "YM2203"} ${px.w}x${px.h} slot $slot ${page ?: "Sound"}${if (listening) " listening" else ""}"
                     println("opn-cart-alloc $where: $perFrame bytes a frame, ${surface.rects / 100} rectangles")
-                    assertTrue("$where allocates $perFrame bytes a frame", perFrame <= 16)
+                    assertTrue("$where allocates $perFrame bytes a frame", perFrame == 0L)
                 }
             }
         }

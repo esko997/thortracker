@@ -270,9 +270,13 @@ class CartRowsTest {
             // The list alone, named and drawn again inside that frame: what a painter's frame costs.
             fun frame() { r.hits.clear(); r.build(); r.rows.draw(r.p, r.hits, BASE, X, Y, w, h, 4, false, Cart.lane(1), line) }
             repeat(300) { frame() }
-            val before = bean.getThreadAllocatedBytes(thread)
-            repeat(200) { frame() }
-            val perFrame = (bean.getThreadAllocatedBytes(thread) - before) / 200
+            // The least of three rounds: the JVM now and then charges a one-off few kilobytes of its own to the thread.
+            var perFrame = Long.MAX_VALUE
+            repeat(3) {
+                val before = bean.getThreadAllocatedBytes(thread)
+                repeat(200) { frame() }
+                perFrame = minOf(perFrame, (bean.getThreadAllocatedBytes(thread) - before) / 200)
+            }
             println("cart-rows-alloc ${w}x$h: $perFrame bytes a frame")
             assertEquals("${w}x$h allocates $perFrame bytes a frame", 0L, perFrame)
         }

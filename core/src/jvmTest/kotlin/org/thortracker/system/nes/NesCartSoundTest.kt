@@ -678,11 +678,15 @@ class NesCartSoundTest {
             r.draw()
             repeat(300) { r.painter.draw(r.px, r.bottom) }
             r.counting.rects = 0
-            val before = bean.getThreadAllocatedBytes(thread)
-            repeat(200) { r.painter.draw(r.px, r.bottom) }
-            val perFrame = (bean.getThreadAllocatedBytes(thread) - before) / 200
+            // The least of three rounds: the JVM now and then charges a one-off few kilobytes of its own to the thread.
+            var perFrame = Long.MAX_VALUE
+            repeat(3) {
+                val before = bean.getThreadAllocatedBytes(thread)
+                repeat(200) { r.painter.draw(r.px, r.bottom) }
+                perFrame = minOf(perFrame, (bean.getThreadAllocatedBytes(thread) - before) / 200)
+            }
             println("nes-cart-alloc $where: $perFrame bytes a frame, ${r.counting.rects / 200} rectangles")
-            assertTrue("$where allocates $perFrame bytes a frame", perFrame <= 16 * 4)
+            assertTrue("$where allocates $perFrame bytes a frame", perFrame == 0L)
         }
         for ((w, h, zoom) in listOf(displays[0], displays[4])) {
             for (c in voices) measure(rig(c, w, h, zoom, Palette.CARTRIDGE), "${w}x$h ${c.expansion} Sound ${c.voice}")
@@ -708,10 +712,14 @@ class NesCartSoundTest {
             for (page in 0 until NesInstrumentView.pages(r.song, r.state)) {
                 r.advanced(page)
                 repeat(300) { NesInstrumentView.normalise(r.pane.controller) }
-                val before = bean.getThreadAllocatedBytes(thread)
-                repeat(200) { NesInstrumentView.normalise(r.pane.controller) }
-                val perCall = (bean.getThreadAllocatedBytes(thread) - before) / 200
-                assertTrue("$expansion $chip page $page: normalise allocates $perCall bytes", perCall <= 16)
+                // The least of three rounds: the JVM now and then charges a one-off few kilobytes of its own to the thread.
+                var perCall = Long.MAX_VALUE
+                repeat(3) {
+                    val before = bean.getThreadAllocatedBytes(thread)
+                    repeat(200) { NesInstrumentView.normalise(r.pane.controller) }
+                    perCall = minOf(perCall, (bean.getThreadAllocatedBytes(thread) - before) / 200)
+                }
+                assertTrue("$expansion $chip page $page: normalise allocates $perCall bytes", perCall == 0L)
             }
         }
     }

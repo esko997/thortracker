@@ -64,7 +64,7 @@ class GbaCartAllocationTest {
             }
             val where = "${px.w}x${px.h} slot $slot ${if (page < 0) "Sound" else "page $page"}"
             println("gba-cart-alloc $where: $perFrame bytes a frame")
-            assertTrue("$where allocates $perFrame bytes a frame", perFrame <= 16)
+            assertTrue("$where allocates $perFrame bytes a frame", perFrame == 0L)
         }
     }
 }

@@ -21,7 +21,13 @@ internal object StudioStripView : SystemView() {
     override val gestureLabel = "Edit strip"
     fun address(s: ViewState) = if (s.stripBus < 0) s.channel else -1 - s.stripBus
     fun chain(s: StudioSound, st: ViewState): List<StudioInsert> = if (st.stripBus < 0) s.tracks[st.channel].inserts else s.buses[st.stripBus].inserts
-    fun pedal(s: StudioSound, st: ViewState): StudioInsert? = if (st.stripPedal == 0) null else chain(s, st).firstOrNull { it.id == st.stripPedal }
+    fun pedal(s: StudioSound, st: ViewState): StudioInsert? {
+        if (st.stripPedal == 0) return null
+        // An index loop: firstOrNull {} makes an iterator, and normalise asks this before every frame.
+        val chain = chain(s, st)
+        for (i in chain.indices) if (chain[i].id == st.stripPedal) return chain[i]
+        return null
+    }
     fun lastStripField(st: ViewState) = if (st.stripBus < 0) WRITE else GAIN
     fun routeName(s: StudioSound, st: ViewState) = if (st.stripBus < 0) "Track ${s.tracks[st.channel].midi.id}" else "Return ${'A' + st.stripBus}"
     fun usb(v: ViewController) = v.state.stripBus < 0 && v.song.studio.tracks[v.state.channel].target == StudioTarget.USB_MIDI

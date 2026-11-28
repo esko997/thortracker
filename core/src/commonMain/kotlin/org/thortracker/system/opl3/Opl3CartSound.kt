@@ -131,13 +131,6 @@ internal class Opl3CartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slo
 
         private fun grid(row: Row) = row.ordinal >= GRID_FIRST && row.ordinal < GRID_FIRST + GRID_ROWS
 
-        /**
-         * Whether operator [op] of [ins] is heard: [Opl3Instrument.isCarrier] without the set it builds, for the
-         * strip, which asks it of every slot it shows every frame.
-         */
-        fun carries(ins: Opl3Instrument, op: Int): Boolean = op < ins.operatorCount && if (!ins.fourOp) op == 1 || (ins.algorithm == 1 && op == 0)
-            else when (ins.algorithm) { 1 -> op == 1 || op == 3; 2 -> op == 0 || op == 3; 3 -> op != 1; else -> op == 3 }
-
         /** The index into [Opl3Curated.ALGORITHMS] of [ins]'s mode and connection. */
         fun voicing(ins: Opl3Instrument): Int = if (ins.fourOp) 2 + ins.algorithm.coerceIn(0, 3) else ins.algorithm.coerceIn(0, 1)
 
@@ -1156,7 +1149,7 @@ internal class Opl3CartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slo
         p.rect(left, y, n * pitch - 1, 1, if (selected) Cart.BONE else Cart.FOG)
         for (op in 0 until n) {
             val bh = ((63 - ins.operators[op].tl) * (h - 1) / 63).coerceIn(1, h - 1)
-            val carrier = carries(ins, op)
+            val carrier = ins.isCarrier(op)
             val color = if (selected) (if (carrier) lane else laneQuiet) else if (carrier) Cart.FOG else UNLIT
             val bx = left + op * pitch
             p.rect(bx + (bw - minOf(bw, 2)) / 2, y + 1, minOf(bw, 2), bh - 1, color)

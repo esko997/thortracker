@@ -1111,7 +1111,7 @@ class PokeyCartSoundTest {
             state.envelope = PokeyInstrumentView.pages(s.song, state).indexOf(page).coerceAtLeast(0)
             state.instField = 4
         }
-        val pane = PaneView(s, state, 1f, surface, clock, {})
+        val pane = PaneView(s, state, 1f, surface, { clock() }, {})
         pane.palette = palette
         pane.controllerFocused = true
         return pane

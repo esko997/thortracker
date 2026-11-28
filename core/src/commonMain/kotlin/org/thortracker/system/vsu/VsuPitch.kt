@@ -97,10 +97,17 @@ object VsuPitch {
      */
     fun sweepStops(f: Int, shift: Int): Boolean = f + (f shr shift) > VsuPlayerImage.FREQ_MAX
 
-    /** The lowest wave note whose key-on F [sweepStops] with [shift], or null when none of D#2..B-7 does. */
-    fun lowestStoppingNote(shift: Int): Int? =
-        (VsuPlayerImage.WAVE_NOTE_LOW until VsuPlayerImage.NOTES).firstOrNull { sweepStops(register(VsuPlayerImage.SWEEP_LANE, 64 * it), shift) }
+    /**
+     * The lowest wave note whose key-on F [sweepStops] with [shift], or -1 when none of D#2..B-7 does. A plain
+     * number, not a nullable one, and a plain loop: the Cartridge editor asks it while drawing.
+     */
+    fun lowestStoppingNote(shift: Int): Int {
+        for (note in VsuPlayerImage.WAVE_NOTE_LOW until VsuPlayerImage.NOTES) {
+            if (sweepStops(register(VsuPlayerImage.SWEEP_LANE, 64 * note), shift)) return note
+        }
+        return -1
+    }
 
-    /** The shift register's sequence length for noise tap [tap] (0..7). */
-    fun tapLength(tap: Int): Int = VsuPlayerImage.TAP_LENGTHS.getOrElse(tap) { 0 }
+    /** The shift register's sequence length for noise tap [tap] (0..7), or 0 for any other tap. */
+    fun tapLength(tap: Int): Int = if (tap in 0..VsuPlayerImage.TAP_MAX) VsuPlayerImage.tapLength(tap) else 0
 }

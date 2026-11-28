@@ -716,12 +716,15 @@ internal class OpnCartFm(private val v: PaneView) {
     /**
      * The register grid of [rows] (a page's grid rows, in order) at [x], [y]: the kit's heading and one line a row.
      * Each line is recorded in [hits] as `rowBase + ordinal` and each cell as `cellBase + ordinal * 4 + operator`.
-     * [focus] is the row under the cursor (null: none) and [op] its operator. Returns the row after the last line.
+     * [focus] is the row under the cursor (null: none) and [op] its operator.
+     *
+     * It returns nothing on purpose: called last in an `else` branch whose `if` branch ends in a loop, a returned
+     * number was boxed by the compiler and dropped, 16 bytes every frame of the Expert page.
      */
     fun drawGrid(
         p: Px, hits: HitMap, rowBase: Int, cellBase: Int, rows: List<Row>, from: Int, x: Int, y: Int, cw: Int, rowH: Int,
         focus: Row?, op: Int, held: Boolean, opna: Boolean, corner: String = "",
-    ): Int {
+    ) {
         FmCart.gridHeader(p, x, y, LABEL_WIDTH, cw, pal, voice, 4, corner)
         var yy = y + FmCart.HEADER_ROWS
         var cursorY = -1
@@ -744,7 +747,6 @@ internal class OpnCartFm(private val v: PaneView) {
             line++
         }
         if (cursorY >= 0) FmCart.gridCursor(p, x, cursorY, LABEL_WIDTH, cw, rowH, op, held)
-        return yy
     }
 
     // ---- slots -------------------------------------------------------------------------------------------------

@@ -846,10 +846,14 @@ class CartSketchPainterTest {
             g.draw()
             repeat(300) { g.now += 7L; g.pane.motion.beginFrame(); g.probe.draw(g.canvas, area) }
             val thread = Thread.currentThread().id
-            val before = bean!!.getThreadAllocatedBytes(thread)
-            repeat(200) { g.now += 7L; g.pane.motion.beginFrame(); g.probe.draw(g.canvas, area) }
-            val perFrame = (bean.getThreadAllocatedBytes(thread) - before) / 200
-            assertTrue("$name: $perFrame bytes allocated per frame", perFrame < 48)
+            // The least of three rounds: the JVM now and then charges a one-off few kilobytes of its own to the thread.
+            var perFrame = Long.MAX_VALUE
+            repeat(3) {
+                val before = bean!!.getThreadAllocatedBytes(thread)
+                repeat(200) { g.now += 7L; g.pane.motion.beginFrame(); g.probe.draw(g.canvas, area) }
+                perFrame = minOf(perFrame, (bean.getThreadAllocatedBytes(thread) - before) / 200)
+            }
+            assertTrue("$name: $perFrame bytes allocated per frame", perFrame == 0L)
         }
     }
 

@@ -301,12 +301,17 @@ class CartShellTest {
             r.drawToolbar(); r.drawHandle(); r.drawTopBar(); r.drawDock(); r.drawDrawer(); r.drawStrip(0, 60)
         }
         repeat(200) { frame() }
-        val before = bean.getThreadAllocatedBytes(thread)
-        repeat(200) { frame() }
-        val perFrame = (bean.getThreadAllocatedBytes(thread) - before) / 200
+        // The least of three rounds: the JVM now and then charges a one-off few kilobytes of its own to the thread.
+        var perFrame = Long.MAX_VALUE
+        repeat(3) {
+            val before = bean.getThreadAllocatedBytes(thread)
+            repeat(200) { frame() }
+            perFrame = minOf(perFrame, (bean.getThreadAllocatedBytes(thread) - before) / 200)
+        }
         println("cartshell-alloc: $perFrame bytes a frame for every piece of chrome")
-        // CartFont looks up signs outside ASCII (arrows, ►, ◀, ▾, ▶) through a boxed Char: 16 bytes each.
-        assertTrue("the chrome allocates $perFrame bytes a frame", perFrame <= 16 * 24)
+        // Nothing may: each piece reads its Motion's clock once a frame, which is a MotionClock so that the reading is
+        // not boxed (as a `() -> Long` it cost 24 bytes a piece, 96 a frame here).
+        assertEquals("the chrome allocates $perFrame bytes a frame", 0L, perFrame)
     }
 
     // ---- the popup --------------------------------------------------------------------------------------------------

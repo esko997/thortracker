@@ -27,7 +27,7 @@ import org.thortracker.ui.cart.CartShell
  */
 internal class CartPixels(private val view: View) {
     val surface = CanvasSurface()
-    val motion = Motion(AnimationUtils::currentAnimationTimeMillis, view::postInvalidateOnAnimation)
+    val motion = Motion({ AnimationUtils.currentAnimationTimeMillis() }, view::postInvalidateOnAnimation)
     private val at = IntArray(2)
     private val density = view.resources.displayMetrics.density
 

@@ -222,7 +222,8 @@ object VsuInstrumentView : SystemView() {
     fun overflowText(ins: VsuInstrument): String? {
         val fm = ins.freqMod
         if (fm.modulation || !fm.up) return null
-        val lowest = VsuPitch.lowestStoppingNote(fm.shift) ?: return null
+        val lowest = VsuPitch.lowestStoppingNote(fm.shift)
+        if (lowest < 0) return null
         val off = if (fm.running) "" else " (the hardware checks it even with the sweep off)"
         return "Sweep up, shift ${fm.shift}: Wave 5 notes from ${VsuSystem.noteName(lowest)} up stop at once$off"
     }

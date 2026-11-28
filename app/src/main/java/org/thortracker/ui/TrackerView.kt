@@ -17,7 +17,7 @@ import org.thortracker.editor.ViewState
 @SuppressLint("ViewConstructor")
 class TrackerView(context: Context, session: EditorSession, state: ViewState) : View(context) {
     private val surface = CanvasSurface()
-    val pane = PaneView(session, state, resources.displayMetrics.density, surface, AnimationUtils::currentAnimationTimeMillis, ::postInvalidateOnAnimation)
+    val pane = PaneView(session, state, resources.displayMetrics.density, surface, { AnimationUtils.currentAnimationTimeMillis() }, ::postInvalidateOnAnimation)
         // This view draws only when asked, so the pane says when its blinking cursor next changes.
         .also { it.wake = { delay -> postInvalidateDelayed(delay) } }
     private var touchPointerId = -1

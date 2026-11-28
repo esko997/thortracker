@@ -999,7 +999,7 @@ class SaaCartSoundTest {
             state.envelope = page.ordinal
             state.instField = SaaInstrumentView.rows(session.song, state).indexOf(row).coerceAtLeast(0)
         }
-        return PaneView(session, state, 1f, surface, clock, {}).also { it.palette = palette; it.controllerFocused = true }
+        return PaneView(session, state, 1f, surface, { clock() }, {}).also { it.palette = palette; it.controllerFocused = true }
     }
 
     @Test
@@ -1034,12 +1034,16 @@ class SaaCartSoundTest {
             r.now = 60_000
             r.draw()
             repeat(300) { r.painter.draw(r.px, r.bottom) }
-            val before = bean.getThreadAllocatedBytes(thread)
-            repeat(200) { r.painter.draw(r.px, r.bottom) }
-            val perFrame = (bean.getThreadAllocatedBytes(thread) - before) / 200
+            // The least of three rounds: the JVM now and then charges a one-off few kilobytes of its own to the thread.
+            var perFrame = Long.MAX_VALUE
+            repeat(3) {
+                val before = bean.getThreadAllocatedBytes(thread)
+                repeat(200) { r.painter.draw(r.px, r.bottom) }
+                perFrame = minOf(perFrame, (bean.getThreadAllocatedBytes(thread) - before) / 200)
+            }
             val where = "${session.song.saa.variant} ${r.px.w}x${r.px.h} slot $slot ${row ?: "Sound"}"
             println("saa-cart-alloc $where: $perFrame bytes a frame, ${r.surface.rects / 501} rectangles")
-            assertTrue("$where allocates $perFrame bytes a frame", perFrame <= 16 * 4)
+            assertTrue("$where allocates $perFrame bytes a frame", perFrame == 0L)
         }
     }
 
@@ -1052,10 +1056,14 @@ class SaaCartSoundTest {
         for (slot in listOf(1, 12, 40)) for (page in pages) {
             val r = rig(slot = slot).advanced(page, Row.LENGTH)
             repeat(300) { SaaInstrumentView.normalise(r.pane.controller) }
-            val before = bean.getThreadAllocatedBytes(thread)
-            repeat(200) { SaaInstrumentView.normalise(r.pane.controller) }
-            val perCall = (bean.getThreadAllocatedBytes(thread) - before) / 200
-            assertTrue("slot $slot $page: normalise allocates $perCall bytes", perCall <= 16)
+            // The least of three rounds: the JVM now and then charges a one-off few kilobytes of its own to the thread.
+            var perCall = Long.MAX_VALUE
+            repeat(3) {
+                val before = bean.getThreadAllocatedBytes(thread)
+                repeat(200) { SaaInstrumentView.normalise(r.pane.controller) }
+                perCall = minOf(perCall, (bean.getThreadAllocatedBytes(thread) - before) / 200)
+            }
+            assertTrue("slot $slot $page: normalise allocates $perCall bytes", perCall == 0L)
         }
         // The cached lists are the rows the view always had.
         val state = ViewState(kind = ViewKind.INSTRUMENT, instrument = 12)

@@ -29,7 +29,7 @@ class PaneView(
     state: ViewState,
     density: Float,
     val surface: Surface,
-    clock: () -> Long,
+    clock: MotionClock,
     private val invalidate: () -> Unit,
 ) {
     val controller = ViewController(session, state)
@@ -129,6 +129,8 @@ class PaneView(
     private var seenMessage: String? = null
     private var messageStart = Motion.OFF
     private val scratch = Rect()
+    /** The Cartridge painter's area, one object set again each frame rather than a new one a frame. */
+    private val cartArea = Rect()
     private val painters = HashMap<ViewKind, Painter>()
     private var activePainter: Painter? = null
     private var handling = 0
@@ -377,7 +379,8 @@ class PaneView(
         val blinking = wake == null || motion.frameTime < blinkUntil
         px.begin(width, height, state.zoom, full = !ink.palette.basic && motion.scale > 0f, nowMs = motion.frameTime, blinking = blinking)
         controller.normalise()
-        painter().draw(surface, Rect(0f, 0f, width.toFloat(), px.py(px.h - Cart.FOOTER)))
+        cartArea.set(0f, 0f, width.toFloat(), px.py(px.h - Cart.FOOTER))
+        painter().draw(surface, cartArea)
         geometryReady = true
         val msg = session.message
         if (msg !== seenMessage) {

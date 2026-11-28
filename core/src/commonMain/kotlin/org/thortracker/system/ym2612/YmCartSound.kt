@@ -82,9 +82,6 @@ internal class YmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         private val LANE_QUIET = IntArray(16) { Cart.mix(Cart.SLATE, Cart.lane(it), 0.45f) }
         private val UNLIT = Cart.mix(Cart.SLATE, Cart.FOG, 0.35f)
 
-        /** The carriers of each algorithm as a bit set, read once: asking the player's table makes a new array each time. */
-        private val CARRIERS = IntArray(8) { YmFmInstrument.carriers(it) }
-
         /** Rows on which Left and Right do something of their own, so they do not step through the slots. */
         private fun ownsSideways(row: Row): Boolean = row == Row.NAME || row == Row.LISTEN || row == Row.PAGE || row == Row.STEPS ||
             row == Row.PCM_KEY || row == Row.PCM_SAMPLES || row == Row.PCM_NAME || row in YmInstrumentView.GRID || row in YmInstrumentView.CH3_GRID
@@ -480,7 +477,7 @@ internal class YmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
                 val pitch = (w + 1) / 4
                 val bw = (pitch - 1).coerceAtLeast(1)
                 val left = x + (w - (4 * pitch - 1)) / 2
-                val carriers = CARRIERS[ins.algorithm.coerceIn(0, 7)]
+                val carriers = YmFmInstrument.carriers(ins.algorithm)
                 for (op in 0..3) {
                     val bh = ((127 - ins.operators[op].tl) * h / 127).coerceIn(1, h)
                     val shade = if (carriers shr op and 1 != 0) color else if (selected) LANE_QUIET[listenChannel.mod(LANE_QUIET.size)] else UNLIT

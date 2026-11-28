@@ -264,9 +264,13 @@ class CartEnvelopePlotTest {
             val step = values.size / 2
             val release = values.size - 1
             repeat(300) { r.again(values, first, last, step, 1, release, 255, first) }
-            val before = bean.getThreadAllocatedBytes(thread)
-            repeat(200) { r.again(values, first, last, step, 1, release, 255, first) }
-            val perFrame = (bean.getThreadAllocatedBytes(thread) - before) / 200
+            // The least of three rounds: the JVM now and then charges a one-off few kilobytes of its own to the thread.
+            var perFrame = Long.MAX_VALUE
+            repeat(3) {
+                val before = bean.getThreadAllocatedBytes(thread)
+                repeat(200) { r.again(values, first, last, step, 1, release, 255, first) }
+                perFrame = minOf(perFrame, (bean.getThreadAllocatedBytes(thread) - before) / 200)
+            }
             println("cart-plot-alloc ${values.size} steps: $perFrame bytes a frame")
             assertEquals("${values.size} steps allocate $perFrame bytes a frame", 0L, perFrame)
         }

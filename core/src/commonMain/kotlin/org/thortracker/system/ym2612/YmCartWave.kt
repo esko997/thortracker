@@ -32,9 +32,6 @@ internal class YmCartWave {
             for (a in 0..7) for ((from, to) in YmCurated.ALGORITHMS[a].edges) feeds[a * 4 + to - 1] = feeds[a * 4 + to - 1] or (1 shl (from - 1))
         }
 
-        /** The carriers of each algorithm as a bit set (bit k: operator k + 1), read from the player's table once. */
-        val CARRIERS = IntArray(8) { YmFmInstrument.carriers(it) }
-
         /** Phase a modulator at full level adds, in table steps: four cycles. */
         const val DEPTH = 4f * TABLE
 
@@ -57,7 +54,7 @@ internal class YmCartWave {
         val count = PERIOD * cycles.coerceAtLeast(1)
         if (samples.size < count) samples = FloatArray(count)
         val algorithm = ins.algorithm.coerceIn(0, 7)
-        val carriers = CARRIERS[algorithm]
+        val carriers = YmFmInstrument.carriers(algorithm)
         for (k in 0..3) {
             val o = ins.operators[k]
             val db = o.tl * 0.75f + if (fallen != null) fallen[k] else 0f

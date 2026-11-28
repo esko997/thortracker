@@ -83,7 +83,7 @@ class SidCartSoundAllocationTest {
             }
             val where = "${r.pane.px.w}x${r.pane.px.h} slot $slot ${page ?: "Sound"}"
             println("sid-cart-alloc $where: $perFrame bytes a frame, ${r.surface.rects / 180} rectangles")
-            assertTrue("$where allocates $perFrame bytes a frame", perFrame <= 16 * 4)
+            assertTrue("$where allocates $perFrame bytes a frame", perFrame == 0L)
         }
     }
 
@@ -108,7 +108,7 @@ class SidCartSoundAllocationTest {
                 repeat(200) { SidInstrumentView.normalise(r.pane.controller) }
                 perCall = minOf(perCall, (bean.getThreadAllocatedBytes(thread) - before) / 200)
             }
-            assertTrue("slot $slot $page: normalise allocates $perCall bytes", perCall <= 16)
+            assertTrue("slot $slot $page: normalise allocates $perCall bytes", perCall == 0L)
         }
     }
 }

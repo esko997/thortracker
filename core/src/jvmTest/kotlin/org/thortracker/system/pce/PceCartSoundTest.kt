@@ -1287,12 +1287,16 @@ class PceCartSoundTest {
             r.now = 60_000
             r.draw()
             repeat(300) { r.painter.draw(r.px, r.bottom) }
-            val before = bean.getThreadAllocatedBytes(thread)
-            repeat(200) { r.painter.draw(r.px, r.bottom) }
-            val perFrame = (bean.getThreadAllocatedBytes(thread) - before) / 200
+            // The least of three rounds: the JVM now and then charges a one-off few kilobytes of its own to the thread.
+            var perFrame = Long.MAX_VALUE
+            repeat(3) {
+                val before = bean.getThreadAllocatedBytes(thread)
+                repeat(200) { r.painter.draw(r.px, r.bottom) }
+                perFrame = minOf(perFrame, (bean.getThreadAllocatedBytes(thread) - before) / 200)
+            }
             val where = "${r.px.w}x${r.px.h} slot $slot ${page ?: "Sound"}"
             println("pce-cart-alloc $where: $perFrame bytes a frame, ${r.surface.rects / 501} rectangles")
-            assertTrue("$where allocates $perFrame bytes a frame", perFrame <= 16 * 4)
+            assertTrue("$where allocates $perFrame bytes a frame", perFrame == 0L)
         }
         // Nor does a frame drawn while the sound is heard: the wave a sequence is on, the generator running past, the
         // place in a recording.
@@ -1306,12 +1310,16 @@ class PceCartSoundTest {
             r.now += 40
             r.draw()
             repeat(300) { r.painter.draw(r.px, r.bottom) }
-            val before = bean.getThreadAllocatedBytes(thread)
-            repeat(200) { r.painter.draw(r.px, r.bottom) }
-            val perFrame = (bean.getThreadAllocatedBytes(thread) - before) / 200
+            // The least of three rounds: the JVM now and then charges a one-off few kilobytes of its own to the thread.
+            var perFrame = Long.MAX_VALUE
+            repeat(3) {
+                val before = bean.getThreadAllocatedBytes(thread)
+                repeat(200) { r.painter.draw(r.px, r.bottom) }
+                perFrame = minOf(perFrame, (bean.getThreadAllocatedBytes(thread) - before) / 200)
+            }
             r.pane.controller.release(Action.AUDITION)
             println("pce-cart-alloc slot $slot ${if (advanced) "Advanced" else "Sound"} while heard: $perFrame bytes a frame")
-            assertTrue("slot $slot heard allocates $perFrame bytes a frame", perFrame <= 16 * 4)
+            assertTrue("slot $slot heard allocates $perFrame bytes a frame", perFrame == 0L)
         }
     }
 
@@ -1331,7 +1339,7 @@ class PceCartSoundTest {
                 repeat(200) { PceInstrumentView.normalise(r.pane.controller) }
                 perCall = minOf(perCall, (bean.getThreadAllocatedBytes(thread) - before) / 200)
             }
-            assertTrue("slot $slot $page: normalise allocates $perCall bytes", perCall <= 16)
+            assertTrue("slot $slot $page: normalise allocates $perCall bytes", perCall == 0L)
         }
     }
 

@@ -809,7 +809,8 @@ class OpmCartSoundTest {
         val r = rig(palette = Palette.CARTRIDGE).show(false, slot = 3)
         r.pane.controller.press(Action.AUDITION)
         r.draw()
-        // The clock is read through a function, which boxes its reading: the pane does that once a frame, not the painter.
+        // The clock is read once a frame, by the pane (Motion.beginFrame), not by the painter. (It is a MotionClock, which
+        // boxes nothing: the CartShell and pane tests measure that.)
         r.now += 150
         r.pane.motion.beginFrame()
         repeat(300) { r.painter.draw(r.px, r.bottom) }
