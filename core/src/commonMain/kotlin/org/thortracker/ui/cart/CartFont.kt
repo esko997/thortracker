@@ -155,6 +155,8 @@ internal object CartFont {
         put('É', "...#./..#../#####/#..../####./#..../#####")
         put('‰', "#..#./..#../.#.../#..../.#.#./#.#.#/.#.#.")
         put('°', ".##../#..#./#..#./.##../...../...../.....")
+        put('‹', "...../...#./..#../.#.../..#../...#./.....")
+        put('›', "...../.#.../..#../...#./..#../.#.../.....")
         unknown = table.getValue('?')
         val extras = table.keys.filter { it.code >= ascii.size }.sorted()
         for ((char, runs) in table) if (char.code < ascii.size) ascii[char.code] = runs

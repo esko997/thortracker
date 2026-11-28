@@ -6,6 +6,10 @@ import org.thortracker.editor.Action
  * A [PopupView] drawn with the shared [Surface], for frontends without native widgets: a scrim and a centred panel
  * laid out like the Android popup (title, message, optional text field, rows with value chips, key hints). The text
  * field takes typed text from the frontend ([type], [erase]) while it has focus.
+ *
+ * While the Cartridge look is chosen ([Palette.cartridge]) the popup is drawn and hit-tested by
+ * [org.thortracker.ui.cart.CartPopup], which is told everything this class is told. The state below is kept either
+ * way, so changing the look with a popup open carries on with the same popup.
  */
 class DrawnPopup(private val ink: Ink) : PopupView {
     var palette: Palette
@@ -27,11 +31,34 @@ class DrawnPopup(private val ink: Ink) : PopupView {
     private val panel = Rect()
     private val scratch = Rect()
 
+    private var cartPopup: org.thortracker.ui.cart.CartPopup? = null
+
+    /**
+     * For a host that draws only when asked: called once for each frame in which the Cartridge popup is still moving
+     * (its window opening, a chosen row flashing). A host that draws every frame, like the Deck and Brick, leaves it
+     * unset; the popup notices that it is being drawn frame after frame.
+     */
+    var requestFrame: (() -> Unit)? = null
+        set(value) { field = value; cartPopup?.requestFrame = value }
+
+    /** The Cartridge look's popup while that look is chosen: made when first needed, then kept in step. */
+    internal fun cart(): org.thortracker.ui.cart.CartPopup? {
+        if (!ink.palette.cartridge) return null
+        return cartPopup ?: org.thortracker.ui.cart.CartPopup().also { made ->
+            cartPopup = made
+            made.requestFrame = requestFrame
+            val shown = spec
+            val popups = owner
+            if (shown != null && popups != null) made.adopt(shown, hasParent, popups, cursor, editing)
+        }
+    }
+
     val visible: Boolean get() = spec != null
 
     override val fieldFocused: Boolean get() = editing && spec?.text != null
 
     override fun show(spec: PopupSpec, hasParent: Boolean, popups: Popups) {
+        cartPopup?.show(spec, hasParent, popups)
         if (spec !== this.spec) {
             scroll = 0f
             editing = false
@@ -45,20 +72,28 @@ class DrawnPopup(private val ink: Ink) : PopupView {
     }
 
     override fun hide() {
+        cartPopup?.hide()
         spec = null; owner = null; editing = false
         messageText = null; messageLines = emptyList()
     }
 
     override fun select(entry: Int) {
+        cartPopup?.select(entry)
         cursor = entry; editing = editing && entry == 0; revealCursor = true
     }
 
     override fun page(direction: Int) {
+        cartPopup?.page(direction)
         scroll += direction * ink.dp(200f)
         revealCursor = false
     }
 
-    override fun focusField() { editing = spec?.text != null }
+    override fun focusField() {
+        cartPopup?.focusField()
+        editing = spec?.text != null
+    }
+
+    override fun chosen(entry: Int) { cartPopup?.chosen(entry) }
 
     /** Typed text for the focused field (keyboard text input). */
     fun type(text: String) {
@@ -73,9 +108,13 @@ class DrawnPopup(private val ink: Ink) : PopupView {
     }
 
     /** Leaves the field (Enter/Back while typing) without closing the popup. */
-    fun stopTyping() { editing = false }
+    fun stopTyping() {
+        cartPopup?.stopTyping()
+        editing = false
+    }
 
     fun draw(c: Surface, width: Float, height: Float) {
+        cart()?.let { return it.draw(c, width, height, ink.palette.basic) }
         val s = spec ?: return
         val u = ink.dp(1f)
         c.fillRect(0f, 0f, width, height, Palette.alpha(ink.palette.BG, 0xB8))
@@ -208,6 +247,7 @@ class DrawnPopup(private val ink: Ink) : PopupView {
 
     /** The entry under a tap at ([x], [y]), -1 for none (inside the panel), or -2 outside it (the scrim). */
     fun hit(x: Float, y: Float): Int {
+        cart()?.let { return it.hit(x, y) }
         if (!panel.contains(x, y)) return -2
         return rowRects.indexOfFirst { it.contains(x, y) }
     }

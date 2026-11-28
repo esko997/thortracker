@@ -117,6 +117,7 @@ class Popups(private val layers: (Int) -> PopupView?, private val displays: () -
         val target = entry.coerceIn(0, spec.entries - 1)
         if (!spec.selectable(target)) return
         spec.selected = target
+        layers(display)?.chosen(target)
         val index = spec.itemIndex(spec.selected)
         if (index < 0) { layers(display)?.focusField(); render(); return }
         val action = spec.items[index].action ?: return back()
@@ -182,4 +183,6 @@ interface PopupView {
     fun page(direction: Int)
     /** Gives the text field keyboard focus (and a soft keyboard where there is one). */
     fun focusField()
+    /** [entry] was chosen (A or a tap) and its action is about to run: a view may show it; none has to. */
+    fun chosen(entry: Int) {}
 }

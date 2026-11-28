@@ -94,7 +94,8 @@ class ColourThemeTest {
             surface.clear()
             popup.draw(surface, 640f, 480f)
             assertTrue(surface.fills.contains(palette.BG))
-            assertTrue(surface.textColours.contains(palette.TEXT))
+            // The Cartridge popup, like a ported view, draws its lettering as filled rectangles.
+            assertTrue(palette.id, surface.textColours.contains(palette.TEXT) || (palette.cartridge && surface.fills.contains(palette.TEXT)))
             assertSame(spec, popups.top)
         }
     }
