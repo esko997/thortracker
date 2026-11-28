@@ -73,12 +73,17 @@ object PceInstrumentView : SystemView() {
 
     fun page(song: Song, state: ViewState): Page = pages(song, state).let { it[state.envelope.coerceIn(0, it.size - 1)] }
 
+    // The row lists, made once: normalise() and the painters ask for them every frame. Index 0: a tone sound's
+    // (with the Wave row), 1: any other kind's.
+    private val HEADS = listOf(HEAD + Row.WAVE + Row.PAGE, HEAD + Row.PAGE)
+    private val SAMPLE_PAGE_ROWS = HEADS.map { it + SAMPLE_ROWS }
+    private val PITCH_ROWS = HEADS.map { it + listOf(Row.LENGTH, Row.LOOP, Row.RELEASE, Row.MODE, Row.STEPS) }
+    private val ENVELOPE_ROWS = HEADS.map { it + listOf(Row.LENGTH, Row.LOOP, Row.RELEASE, Row.STEPS) }
+
     fun rows(song: Song, state: ViewState): List<Row> {
-        val head = if (kind(song, state) == PceKind.TONE) HEAD + Row.WAVE + Row.PAGE else HEAD + Row.PAGE
-        val page = page(song, state)
-        val kind = page.envelope ?: return head + SAMPLE_ROWS
-        return head + if (kind == PceEnvelopeKind.PITCH) listOf(Row.LENGTH, Row.LOOP, Row.RELEASE, Row.MODE, Row.STEPS)
-            else listOf(Row.LENGTH, Row.LOOP, Row.RELEASE, Row.STEPS)
+        val head = if (kind(song, state) == PceKind.TONE) 0 else 1
+        val kind = page(song, state).envelope ?: return SAMPLE_PAGE_ROWS[head]
+        return if (kind == PceEnvelopeKind.PITCH) PITCH_ROWS[head] else ENVELOPE_ROWS[head]
     }
 
     fun row(song: Song, state: ViewState): Row = rows(song, state).let { it[state.instField.coerceIn(0, it.size - 1)] }
@@ -88,7 +93,7 @@ object PceInstrumentView : SystemView() {
 
     /** The shown envelope (an empty slot's: the new sound's). */
     fun envelope(song: Song, state: ViewState): PceEnvelope? =
-        envelopeKind(song, state)?.of(sound(song, state) ?: defaultPceInstrument(state.instrument))
+        envelopeKind(song, state)?.of(sound(song, state) ?: PceInstrument.DEFAULT) // an empty slot's envelopes are the default sound's
 
     /** The value scale of envelope [kind] in [song]. */
     fun range(song: Song, kind: PceEnvelopeKind): IntRange = kind.range(song.pce.waves.size)
@@ -291,7 +296,7 @@ object PceInstrumentView : SystemView() {
     }
 
     /** Tone → noise → sample (wrapping): the slot's sound becomes that kind; a noise sound listens on PSG 5-6. */
-    private fun stepKind(v: ViewController, delta: Int): Boolean {
+    internal fun stepKind(v: ViewController, delta: Int): Boolean {
         val st = v.state
         val session = v.session
         val slot = st.instrument
@@ -643,4 +648,6 @@ object PceInstrumentView : SystemView() {
     }
 
     override fun painter(pane: PaneView): Painter = PceSoundPainter(pane)
+
+    override fun cartPainter(pane: PaneView): Painter = PceCartSoundPainter(pane)
 }
