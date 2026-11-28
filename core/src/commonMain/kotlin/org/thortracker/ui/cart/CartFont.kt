@@ -157,6 +157,11 @@ internal object CartFont {
         put('°', ".##../#..#./#..#./.##../...../...../.....")
         put('‹', "...../...#./..#../.#.../..#../...#./.....")
         put('›', "...../.#.../..#../...#./..#../.#.../.....")
+        // A sixteenth as the POKEY sample loop's hint writes it: a raised 1, the fraction stroke, a lowered 1 and 6.
+        put('¹', ".#.../##.../.#.../.#.../...../...../.....")
+        put('⁄', "....#/...#./...#./..#../.#.../.#.../#....")
+        put('₁', "...../...../..#../.##../..#../..#../.###.")
+        put('₆', "...../...../..##./.#.../.##../.#.#./..#..")
         unknown = table.getValue('?')
         val extras = table.keys.filter { it.code >= ascii.size }.sorted()
         for ((char, runs) in table) if (char.code < ascii.size) ascii[char.code] = runs

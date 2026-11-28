@@ -75,16 +75,21 @@ object PokeyInstrumentView : SystemView() {
 
     fun page(song: Song, state: ViewState): Page = pages(song, state).let { it[state.envelope.coerceIn(0, it.size - 1)] }
 
+    // The row lists, made once: normalise() and the painters ask for them every frame.
+    private val SOUND_ROWS_PLAIN = HEAD + listOf(Row.PRESET, Row.CLOCK, Row.MODE)
+    private val SOUND_ROWS_JOINED = HEAD + listOf(Row.PRESET, Row.CLOCK, Row.PARTNER_DIST, Row.PARTNER_VOL, Row.MODE)
+    private val SOUND_ROWS_FILTERED = HEAD + listOf(Row.PRESET, Row.CLOCK, Row.FILTER, Row.DIFFERENCE, Row.PARTNER_DIST, Row.PARTNER_VOL, Row.MODE)
+    private val PITCH_ROWS = HEAD + listOf(Row.LENGTH, Row.LOOP, Row.ENV_RELEASE, Row.MODE, Row.STEPS)
+    private val SAMPLE_ROWS = HEAD + listOf(Row.SAMPLE, Row.ROOT, Row.RATE, Row.SAMPLE_LOOP, Row.SAMPLES, Row.SAMPLE_NAME, Row.ADD)
+    private val ENVELOPE_ROWS = HEAD + listOf(Row.LENGTH, Row.LOOP, Row.ENV_RELEASE, Row.STEPS)
+
     fun rows(song: Song, state: ViewState): List<Row> {
         val kind = kind(song, state)
-        return HEAD + when (page(song, state)) {
-            Page.SOUND -> listOf(Row.PRESET, Row.CLOCK) +
-                (if (kind.filtered) listOf(Row.FILTER, Row.DIFFERENCE) else emptyList()) +
-                (if (kind.joined || kind.filtered) listOf(Row.PARTNER_DIST, Row.PARTNER_VOL) else emptyList()) +
-                Row.MODE
-            Page.PITCH -> listOf(Row.LENGTH, Row.LOOP, Row.ENV_RELEASE, Row.MODE, Row.STEPS)
-            Page.SAMPLE -> listOf(Row.SAMPLE, Row.ROOT, Row.RATE, Row.SAMPLE_LOOP, Row.SAMPLES, Row.SAMPLE_NAME, Row.ADD)
-            else -> listOf(Row.LENGTH, Row.LOOP, Row.ENV_RELEASE, Row.STEPS)
+        return when (page(song, state)) {
+            Page.SOUND -> if (kind.filtered) SOUND_ROWS_FILTERED else if (kind.joined) SOUND_ROWS_JOINED else SOUND_ROWS_PLAIN
+            Page.PITCH -> PITCH_ROWS
+            Page.SAMPLE -> SAMPLE_ROWS
+            else -> ENVELOPE_ROWS
         }
     }
 
@@ -367,7 +372,7 @@ object PokeyInstrumentView : SystemView() {
      * Makes the slot a [kind] sound (an empty slot gets a new one), keeping its other settings; Listen moves to a
      * channel the kind plays on, and the note says which channels it takes.
      */
-    private fun switchKind(v: ViewController, kind: PokeyKind): Boolean {
+    internal fun switchKind(v: ViewController, kind: PokeyKind): Boolean {
         val st = v.state
         val session = v.session
         val slot = st.instrument
@@ -701,4 +706,6 @@ object PokeyInstrumentView : SystemView() {
     }
 
     override fun painter(pane: PaneView): Painter = PokeyInstrumentPainter(pane)
+
+    override fun cartPainter(pane: PaneView): Painter = PokeyCartSoundPainter(pane)
 }

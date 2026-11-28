@@ -40,8 +40,8 @@ enum class PokeyEnvelopeKind(val label: String, val range: IntRange, val fallbac
         DISTORTION -> i.copy(distortion = e)
     }
 
-    /** The envelope a new sound has: full volume, the others unused. */
-    val default: NesEnvelope get() = if (this == VOLUME) NesEnvelope(listOf(15)) else NesEnvelope()
+    /** The envelope a new sound has: full volume, the others unused. The same two every time: the views ask every frame. */
+    val default: NesEnvelope get() = if (this == VOLUME) FULL_VOLUME else UNUSED
 
     /** A step value as the editor writes it: distortions by name ("A", "V"), offsets signed. */
     fun valueText(value: Int): String = when (this) {
@@ -65,6 +65,9 @@ enum class PokeyEnvelopeKind(val label: String, val range: IntRange, val fallbac
         return if (out == e) e else out
     }
 }
+
+private val FULL_VOLUME = NesEnvelope(listOf(15))
+private val UNUSED = NesEnvelope()
 
 /** Envelope step edits for POKEY sounds, kept legal by [PokeyEnvelopeKind.fixed]. A step index of `size` appends. */
 object PokeyEnvelopes {
