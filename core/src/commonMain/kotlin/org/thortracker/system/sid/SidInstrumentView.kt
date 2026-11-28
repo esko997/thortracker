@@ -109,7 +109,9 @@ object SidInstrumentView : SystemView() {
             p != null -> st.envStep.coerceIn(0, lastStep(p))
             else -> 0
         }
-        st.programField = st.programField.coerceIn(0, maxOf(0, fields(v.session.song, st).size - 1))
+        // Counted, not built: this runs before every frame, and [fields] makes a list of columns each time.
+        val under = p?.rows?.getOrNull(st.envStep)
+        st.programField = st.programField.coerceIn(0, maxOf(0, (if (under == null) 0 else SidPrograms.fieldCount(page(st).table, under)) - 1))
     }
 
     override fun subject(state: ViewState): Int = state.instrument
@@ -531,4 +533,6 @@ object SidInstrumentView : SystemView() {
     }
 
     override fun painter(pane: PaneView): Painter = SidInstrumentPainter(pane)
+
+    override fun cartPainter(pane: PaneView): Painter = SidCartSoundPainter(pane)
 }
