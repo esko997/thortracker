@@ -90,7 +90,7 @@ internal class CartHelpPainter(v: PaneView) : CartPainter(v) {
     private var slideFrom = 0
 
     private var pressed = -1
-    private var touchY = 0
+    private var dragY = 0
     private var touchScroll = 0
     private var dragging = false
 
@@ -357,7 +357,7 @@ internal class CartHelpPainter(v: PaneView) : CartPainter(v) {
 
     override fun down(x: Int, y: Int): Boolean {
         pressed = hits.at(x, y)
-        touchY = y
+        dragY = y
         touchScroll = st.scroll
         dragging = false
         return true
@@ -365,7 +365,7 @@ internal class CartHelpPainter(v: PaneView) : CartPainter(v) {
 
     override fun move(x: Int, y: Int) {
         if (pressed >= 0) return
-        val dy = y - touchY
+        val dy = y - dragY
         if (!dragging && abs(dy) > DRAG_PITCH / 2) dragging = true
         if (dragging) st.scroll = maxOf(0, touchScroll - dy / DRAG_PITCH)
     }
