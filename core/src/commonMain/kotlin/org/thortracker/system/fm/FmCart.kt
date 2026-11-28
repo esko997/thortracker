@@ -264,7 +264,7 @@ internal object FmCart {
                 }
             }
             p.rect(bx, by + bh + 1, bw * voice.level[op].coerceIn(0, 127) / 127, s, color)
-            if (op == focus) p.cursor(bx - 2, by - 2, bw + 4, bh + 4 + s, held)
+            if (op == focus) p.corners(bx - 2 - p.blink, by - 2 - p.blink, bw + 4 + 2 * p.blink, bh + 4 + s + 2 * p.blink, if (held) pal.held else pal.cursor)
         }
         return tier
     }
@@ -439,21 +439,30 @@ internal object FmCart {
  */
 internal class FmCartPalette(
     val glass: Int, val dim: Int, val quiet: Int, val text: Int, modulators: IntArray, carriers: IntArray,
+    /**
+     * Brings a mixed shade back into the home machine's colour space, for a machine that has a fixed one (the Mega
+     * Drive's 512 colours). It is applied to every shade drawn on the glass; the register grid's tints lie on the
+     * app's own night and are left as mixed.
+     */
+    private val snap: ((Int) -> Int)? = null,
+    /** The cursor on the glass, at rest and while Edit is held: the app's gold and white unless the machine has its own. */
+    val cursor: Int = Cart.GOLD, val held: Int = Cart.WHITE,
 ) {
     private val n = minOf(modulators.size, carriers.size).coerceAtLeast(1)
     private val colours = IntArray(2 * n) { if (it < n) modulators[it] else carriers[it - n] }
-    private val fills = IntArray(2 * n) { Cart.mix(glass, colours[it], 0.3f) }
+    private fun mix(a: Int, b: Int, t: Float): Int = Cart.mix(a, b, t).let { snap?.invoke(it) ?: it }
+    private val fills = IntArray(2 * n) { mix(glass, colours[it], 0.3f) }
     private val tints = IntArray(2 * n) { Cart.mix(Cart.NIGHT, colours[it], 0.3f) }
     private val strong = IntArray(2 * n) { Cart.mix(Cart.NIGHT, colours[it], 0.55f) }
     private val steps = FmCart.GLOW + 1
     private val lit = IntArray(2 * n * steps) {
         val c = it / steps
         val g = (it % steps).toFloat() / FmCart.GLOW
-        if (c < n) Cart.mix(glass, colours[c], 0.12f + 0.5f * g) else Cart.mix(colours[c], text, 0.65f * g)
+        if (c < n) mix(glass, colours[c], 0.12f + 0.5f * g) else mix(colours[c], text, 0.65f * g)
     }
-    private val wires = IntArray(2 * n * steps) { Cart.mix(dim, colours[it / steps], 0.45f + 0.55f * (it % steps) / FmCart.GLOW) }
-    private val loops = IntArray(2 * n * 8) { if (it % 8 == 0) dim else Cart.mix(dim, colours[it / 8], 0.3f + 0.1f * (it % 8)) }
-    private val outs = IntArray(steps) { Cart.mix(quiet, text, it.toFloat() / FmCart.GLOW) }
+    private val wires = IntArray(2 * n * steps) { mix(dim, colours[it / steps], 0.45f + 0.55f * (it % steps) / FmCart.GLOW) }
+    private val loops = IntArray(2 * n * 8) { if (it % 8 == 0) dim else mix(dim, colours[it / 8], 0.3f + 0.1f * (it % 8)) }
+    private val outs = IntArray(steps) { mix(quiet, text, it.toFloat() / FmCart.GLOW) }
 
     private fun index(op: Int, carrier: Boolean) = op.mod(n) + if (carrier) n else 0
 

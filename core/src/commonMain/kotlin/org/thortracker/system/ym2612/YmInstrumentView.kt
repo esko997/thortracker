@@ -822,4 +822,6 @@ object YmInstrumentView : SystemView() {
     }
 
     override fun painter(pane: PaneView): Painter = YmSoundPainter(pane)
+
+    override fun cartPainter(pane: PaneView): Painter = YmCartSoundPainter(pane)
 }
