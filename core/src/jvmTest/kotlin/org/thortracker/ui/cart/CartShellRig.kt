@@ -38,13 +38,15 @@ internal class Shifted(private val inner: Surface, var dx: Float, var dy: Float)
 /**
  * The Android host's screen in miniature, for the chrome's tests: a window of [width] by [height] physical pixels at
  * [density], a Pattern pane in it, and every piece of chrome placed the way the Android widgets place it (the same
- * dp lengths, covered by canvas pixels at the window's scale, on the window's grid).
+ * dp lengths, covered by canvas pixels at the pane's scale, on the pane's grid: [CartPixels] with the tracker as its
+ * pane). The touch shell's strips are sized without the scale, as the Android shell sizes them, and the pane gets
+ * the rest.
  */
 internal class CartShellRig(
     val width: Int,
     val height: Int,
     val density: Float,
-    palette: Palette,
+    private val palette: Palette,
     val surface: Surface,
     /** The touch shell is showing (no controller): a top bar over the pane and the dock under it. */
     val touch: Boolean = false,
@@ -58,15 +60,28 @@ internal class CartShellRig(
     var frames = 0
     val motion = Motion({ now }, { frames++ })
     val full = !palette.basic
-    val k = CartShell.scale(width, height)
     fun dp(v: Int) = (v * density).toInt()
     fun dpRound(v: Int) = (v * density + .5f).toInt()
 
-    // Touch shell: the header (bar and rule) above the pane, the dock below it.
-    val headerH = if (touch) CartTopBarArt.rows(dpRound(42) + dpRound(1), dpRound(34), k) * k + CartShell.origin(height, k, 0) else 0
+    /** The scale of a pane covering the whole window, the most the pane's can be. */
+    val windowK = CartShell.scale(width, height)
+
+    // Touch shell: the header (bar and rule) above the pane, the dock below it; both sized without the pane's scale.
+    val headerH = if (touch) CartTopBarArt.height(dpRound(42) + dpRound(1), dpRound(34), windowK) else 0
     val dockH = if (touch) dpRound(144) else 0
     val paneTop = headerH
     val paneH = height - headerH - dockH
+
+    /** The pane's scale ([org.thortracker.ui.cart.Px.begin] over its size), which every piece of chrome draws at. */
+    val k = CartShell.scale(width, paneH)
+
+    /** Where the pane's canvas starts in the window: the grid every piece of chrome lines up with. */
+    val gridX = CartShell.gridStart(width, k)
+    val gridY = paneTop + CartShell.gridStart(paneH, k)
+
+    /** Canvas origin inside a widget that starts [left] or [top] physical pixels into the window. */
+    fun originX(left: Int) = CartShell.originOn(gridX, k, left)
+    fun originY(top: Int) = CartShell.originOn(gridY, k, top)
 
     val session = EditorSession(GbSystem.demo())
     val state = ViewState(kind = ViewKind.PATTERN)
@@ -104,6 +119,8 @@ internal class CartShellRig(
         session.onMenuRequest = { build -> menus.open(build) }
         popup.requestFrame = { frames++ }
         popup.inner.clock = CartClock { now }
+        // Finger-sized popup rows while the touch chrome shows, as the Android popup layer asks for them (46 dp).
+        if (touch) popup.touchRow = dp(46)
         toolbar.keys(TOOLBAR.size)
         setToolbar()
         toolbar.hints(listOf("←→" to "Choose", "A" to "Press", "B" to "Back to editor", "Sel+Start" to "Hide"))
@@ -125,7 +142,7 @@ internal class CartShellRig(
 
     /** Physical places of each widget in the window, as the Android host lays them out. */
     val toolbarTop = 0
-    fun toolbarHeight() = CartShell.origin(height, k, 0) + toolbar.rows * k
+    fun toolbarHeight() = originY(0) + toolbar.rows * k
     val handleW get() = dp(72)
     val handleH get() = dp(18)
     val handleLeft get() = (width - handleW) / 2
@@ -134,42 +151,55 @@ internal class CartShellRig(
 
     private fun at(x: Int, y: Int): Surface { shifted.dx = x.toFloat(); shifted.dy = y.toFloat(); return shifted }
 
-    fun drawPane() { pane.draw(width, paneH) }
+    /**
+     * Paint what the Android views have under their canvases (the touch shell's background, the dock's bar colour), as
+     * the pictures should show: a strip whose grid starts a little way in leaves those pixels to what is underneath.
+     * Off for the tests that count allocations, where it would charge Java2D's costs to the chrome.
+     */
+    var backdrop = false
+
+    fun drawPane() {
+        if (backdrop) surface.fillRect(0f, paneTop.toFloat(), width.toFloat(), (paneTop + paneH).toFloat(), palette.BG)
+        pane.draw(width, paneH)
+    }
 
     /** The toolbar, [shownRows] of its rows on screen (all when -1): it slides down from above the window's top. */
     fun drawToolbar(shownRows: Int = -1) {
         toolbar.bar(CartShell.cover(dp(48), k))
         val h = toolbarHeight()
-        toolbar.place(width, h, k, CartShell.origin(width, k, 0), CartShell.origin(height, k, 0))
+        toolbar.place(width, h, k, originX(0), originY(0))
         val offset = if (shownRows < 0) 0 else -(toolbar.rows - shownRows) * k
         toolbar.draw(at(0, toolbarTop + offset))
     }
 
     fun drawHandle(pressed: Boolean = false) {
         handle.pressed = pressed
-        handle.place(handleW, handleH, k, CartShell.origin(width, k, handleLeft), CartShell.origin(height, k, 0))
+        handle.place(handleW, handleH, k, originX(handleLeft), originY(0))
         handle.draw(at(handleLeft, 0))
     }
 
     fun drawTopBar() {
-        topBar.place(width, headerH, k, CartShell.origin(width, k, 0), CartShell.origin(height, k, 0))
+        if (backdrop) surface.fillRect(0f, 0f, width.toFloat(), headerH.toFloat(), palette.BG)
+        topBar.place(width, headerH, k, originX(0), originY(0))
         topBar.draw(at(0, 0))
     }
 
     fun drawDock() {
+        // The dock view's own background (ControllerDock sets the palette's bar colour) under its canvas.
+        if (backdrop) surface.fillRect(0f, (height - dockH).toFloat(), width.toFloat(), height.toFloat(), palette.BAR)
         val top = height - dockH
-        dock.place(width, dockH, k, CartShell.origin(width, k, 0), CartShell.origin(height, k, top))
+        dock.place(width, dockH, k, originX(0), originY(top))
         dock.draw(at(0, top))
     }
 
     fun drawDrawer() {
         drawer.size(CartShell.cover(dpRound(300), k), CartShell.cover(dpRound(46), k))
-        drawer.place(width, height, k, CartShell.origin(width, k, 0), CartShell.origin(height, k, 0))
+        drawer.place(width, height, k, originX(0), originY(0))
         drawer.draw(at(0, 0))
     }
 
     fun drawStrip(top: Int, h: Int) {
-        strip.place(width, h, k, CartShell.origin(width, k, 0), CartShell.origin(height, k, top))
+        strip.place(width, h, k, originX(0), originY(top))
         strip.draw(at(0, top))
     }
 

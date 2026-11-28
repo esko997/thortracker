@@ -13,10 +13,12 @@ import org.thortracker.ui.Surface
  * widget reads to put its real (accessible, touchable) buttons exactly where they are drawn.
  *
  * **The pixel size.** A strip of chrome is far smaller than the least canvas a pane allows, so it cannot pick its own
- * scale with [Px.begin]. It takes the scale a pane covering the whole window gets ([scale]), which is the pane's own
- * scale wherever the tracker fills its window (every host with a controller), and lines its grid up with that pane's
- * ([origin]). Lengths the original gave in dp (a 48 dp target) become the canvas rows that cover them ([cover]), so
- * a target never gets smaller than it was.
+ * scale with [Px.begin]. It takes the scale of the pane it sits with ([scale] of that pane's size and zoom) and lines
+ * its grid up with that pane's ([gridStart], [originOn]). Wherever the tracker fills its window (every host with a
+ * controller) that is the scale and grid of a pane covering the whole window ([origin]); where the touch shell makes
+ * the tracker smaller (a phone with no controller), the chrome follows the pane down to its smaller pixel. Lengths
+ * the original gave in dp (a 48 dp target) become the canvas rows that cover them ([cover]), so a target never gets
+ * smaller than it was.
  */
 object CartShell {
     /** The canvas scale a pane of [width] by [height] physical pixels gets: the rule of [Px.begin]. */
@@ -36,6 +38,15 @@ object CartShell {
         val paneOrigin = (rootSize - rootSize / k * k) / 2
         return (paneOrigin - offset).mod(k)
     }
+
+    /** How far into a pane [size] physical pixels long its canvas starts at scale [k]: a pane centres what is left over. */
+    fun gridStart(size: Int, k: Int): Int = if (k <= 1) 0 else (size - size / k * k) / 2
+
+    /**
+     * How far into a strip that starts [offset] physical pixels into the window its canvas must start so that its
+     * pixels are those of a pane whose canvas starts [gridStart] pixels into the window, at scale [k].
+     */
+    fun originOn(gridStart: Int, k: Int, offset: Int): Int = if (k <= 1) 0 else (gridStart - offset).mod(k)
 
     /** The canvas pixels that cover [physical] pixels at scale [k]. */
     fun cover(physical: Int, k: Int): Int = (physical + k - 1) / maxOf(1, k)

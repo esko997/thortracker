@@ -36,6 +36,7 @@ class CartShellShotsTest {
                 val surface = RasterSurface(device.width, device.height)
                 val rig = CartShellRig(device.width, device.height, device.density, palette, surface, touch = shot.touch, dual = device.dual)
                 rig.now = 60_000
+                rig.backdrop = true
                 shot.draw(rig)
                 val file = surface.writePng(File(dir, "cartshell-${shot.id}-${device.id}-${palette.id}.png"))
                 println("ui-shot ${file.path}")
@@ -168,6 +169,17 @@ class CartShellShotsTest {
                 it.drawPopup()
             },
             Shot("touch-menu", touch = true) { it.drawTopBar(); it.drawPane(); it.drawDock(); it.menus.appMenu(); it.drawPopup() },
+            // Finger-sized rows while the touch chrome shows: headings stay compact, values and the field are centred.
+            Shot("touch-controls", touch = true) {
+                it.drawTopBar(); it.drawPane(); it.drawDock(); it.menus.showControls(); down(it, 6); it.drawPopup()
+            },
+            Shot("touch-rename", touch = true) {
+                it.drawTopBar(); it.drawPane(); it.drawDock(); renameOpen(it)
+                it.popups.choose(0)
+                it.popup.caret(0, it.popups.top!!.text!!.value.length)
+                it.drawPopup()
+            },
+            Shot("touch-toolbar", touch = true) { it.drawTopBar(); it.drawPane(); it.drawDock(); it.drawToolbar() },
         )
 
         fun choose(rig: CartShellRig, label: String) {

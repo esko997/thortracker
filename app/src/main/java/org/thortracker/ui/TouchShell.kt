@@ -21,9 +21,16 @@ import org.thortracker.ui.cart.CartTopBarArt
  * completely whenever a usable physical controller is attached ([dockShown] == false), leaving 100% of the
  * display to [tracker].
  *
- * In the Cartridge look the top bar and the drawer are drawn by [CartTopBarArt] and [CartDrawerArt] on the window's
- * pixel grid; their real buttons and text are laid out where those draw them, not drawn, and stay the ones that are
- * touched, focused and read. The drawer's rows keep their scrolling list, which scrolls in whole canvas rows.
+ * In the Cartridge look the top bar and the drawer are drawn by [CartTopBarArt] and [CartDrawerArt] on the
+ * [tracker]'s pixel grid (its scale and where its canvas starts, [PaneGrid]), as is the dock; their real buttons and
+ * text are laid out where those draw them, not drawn, and stay the ones that are touched, focused and read. The
+ * drawer's rows keep their scrolling list, which scrolls in whole canvas rows.
+ *
+ * **One layout pass.** The tracker's size depends on the bar's and the dock's, and its scale on its size, so the
+ * strips are sized without the scale: the dock is the original's 144 dp, and the bar is tall enough for its keys at
+ * any scale up to the window's ([CartTopBarArt.height]), so it covers the original's 42 + 1 dp. Only then are they
+ * drawn and their views placed, at the scale the tracker got, on its grid. The bar is laid out before the tracker, so
+ * its views are placed again once the tracker has its place ([content]'s layout); the dock comes after it.
  */
 class TouchShell(
     context: Context,
@@ -53,7 +60,13 @@ class TouchShell(
     }
     private val barRule = View(context)
     private val header = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-    private val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    private val content = object : LinearLayout(context) {
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            // The bar was laid out before the tracker took its place: put its views on the tracker's grid now.
+            if (palette.cartridge && header.visibility == VISIBLE) bar.placeViews()
+        }
+    }.apply { orientation = LinearLayout.VERTICAL }
     private val drawerArt = CartDrawerArt()
     private val drawer: Drawer = Drawer().apply { visibility = GONE; isClickable = true }
     private val drawerCard = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; isClickable = true }
@@ -108,6 +121,18 @@ class TouchShell(
         drawer.setOnClickListener { closeDrawer() }
         drawer.addView(drawerCard, LayoutParams(dp(300), -1, Gravity.START))
         addView(drawer, LayoutParams(-1, -1))
+        dock.pane = tracker
+    }
+
+    /**
+     * The tracker's pixel grid changed without a layout of the strips (a zoom step, or its first frame): the bar, the
+     * dock and an open drawer are laid out again on it.
+     */
+    fun gridChanged() {
+        if (!palette.cartridge || !dockShown) return
+        bar.requestLayout(); bar.invalidate()
+        dock.requestLayout(); dock.invalidate()
+        if (drawerOpen) { drawer.requestLayout(); drawer.invalidate() }
     }
 
     private fun dp(n: Int) = (n * resources.displayMetrics.density + .5f).toInt()
@@ -304,20 +329,25 @@ class TouchShell(
 
     /** The top bar: the original's row of views, drawn by the Cartridge top bar in that look. */
     private inner class Bar : LinearLayout(context) {
-        val pixels = CartPixels(this)
+        val pixels = CartPixels(this).also { it.pane = tracker }
 
         /** The Cartridge top bar; its clock asks this bar for frames, since the bar draws it. */
         val art = CartTopBarArt(pixels.motion)
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             if (!palette.cartridge) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-            // The bar and its rule become one strip of whole canvas rows covering the original's 42 + 1 dp.
-            val k = pixels.scale()
-            setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), pixels.originY(k) + CartTopBarArt.rows(dp(42) + dp(1), dp(34), k) * k)
+            // The bar and its rule become one strip covering the original's 42 + 1 dp, with room for whole rows of
+            // keys at whatever scale the tracker gets below it (which depends on this height, so it cannot be asked).
+            setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), CartTopBarArt.height(dp(42) + dp(1), dp(34), pixels.windowScale()))
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             if (!palette.cartridge) return super.onLayout(changed, l, t, r, b)
+            placeViews()
+        }
+
+        /** Every view where the art draws it, at the tracker's scale on its grid. */
+        fun placeViews() {
             syncBar(this, pixels)
             fun put(view: View, id: Int) {
                 if (art.bounds(id, place)) placeExactly(view, place[0], place[1], place[2] - place[0], place[3] - place[1])
@@ -341,7 +371,7 @@ class TouchShell(
 
     /** The drawer: a scrim and the card, drawn by the Cartridge drawer in that look. */
     private inner class Drawer : FrameLayout(context) {
-        private val pixels = CartPixels(this)
+        private val pixels = CartPixels(this).also { it.pane = tracker }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             if (palette.cartridge) fitDrawer(this, pixels, MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))

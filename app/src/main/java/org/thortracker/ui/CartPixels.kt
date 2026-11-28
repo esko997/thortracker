@@ -18,10 +18,12 @@ import org.thortracker.ui.cart.CartShell
  * - **Its own surface.** [CanvasSurface.blitPixels] keeps one bitmap per surface, reused every frame, so each widget
  *   that draws a Cartridge canvas has a [CanvasSurface] of its own: sharing the pane's (or another widget's) would
  *   replace that picture with this one.
- * - **The pixel size.** The scale a pane covering the whole window gets ([CartShell.scale] of the root view), with
- *   the grid lined up with that pane's ([CartShell.origin], from where this widget is in the window). Wherever the
- *   tracker fills its window (every host with a controller: the Thor's two screens, the Pocket DMG) that is exactly
- *   the pane's own pixel and grid.
+ * - **The pixel size.** The pixel of the pane it sits with ([pane]: the tracker view on the same display), with the
+ *   grid lined up with that pane's ([CartShell.originOn], from where this widget and the pane are in the window).
+ *   Wherever the tracker fills its window (every host with a controller: the Thor's two screens, the Pocket DMG) that
+ *   is the scale and grid of a pane covering the whole window, as before; where the touch shell makes the tracker
+ *   smaller (a phone with no controller), the chrome follows the pane down to its smaller pixel. Before a pane is
+ *   set or has been measured, the window's rule stands in ([CartShell.scale] of the root view).
  * - **A clock.** A [Motion] that asks this widget for frames and stops asking once everything has settled; it
  *   follows the system's animator duration scale like the pane's (0 turns motion off).
  */
@@ -29,21 +31,44 @@ internal class CartPixels(private val view: View) {
     val surface = CanvasSurface()
     val motion = Motion({ AnimationUtils.currentAnimationTimeMillis() }, view::postInvalidateOnAnimation)
     private val at = IntArray(2)
+    private val grid = IntArray(2)
     private val density = view.resources.displayMetrics.density
+
+    /** The pane this widget's chrome sits with; null (or not yet measured) falls back to the window's rule. */
+    var pane: PaneGrid? = null
 
     /** [value] dp in physical pixels, rounded as [ControllerDock] and [TouchShell] round theirs. */
     fun dp(value: Int): Int = (value * density + .5f).toInt()
 
-    /** The window's canvas scale; 1 before the window has a size. */
+    /** The pane's canvas scale, or the window's while there is no measured pane; 1 before the window has a size. */
     fun scale(zoom: PaneZoom = PaneZoom.NORMAL): Int {
+        val k = pane?.gridScale ?: 0
+        return if (k > 0) k else windowScale(zoom)
+    }
+
+    /** The canvas scale of a pane covering the whole window: the largest the pane's can be. 1 before it has a size. */
+    fun windowScale(zoom: PaneZoom = PaneZoom.NORMAL): Int {
         val root = view.rootView
         if (root.width <= 0 || root.height <= 0) return 1
         return CartShell.scale(root.width, root.height, zoom)
     }
 
-    /** Where canvas column 0 and row 0 must be inside this widget so its grid is the window's pane's. */
-    fun originX(k: Int): Int { view.getLocationInWindow(at); return CartShell.origin(view.rootView.width, k, at[0]) }
-    fun originY(k: Int): Int { view.getLocationInWindow(at); return CartShell.origin(view.rootView.height, k, at[1]) }
+    /** Where canvas column 0 and row 0 must be inside this widget so its grid is the pane's. */
+    fun originX(k: Int): Int {
+        view.getLocationInWindow(at)
+        val p = pane
+        if (p == null || p.gridScale <= 0) return CartShell.origin(view.rootView.width, k, at[0])
+        p.gridOrigin(grid)
+        return CartShell.originOn(grid[0], k, at[0])
+    }
+
+    fun originY(k: Int): Int {
+        view.getLocationInWindow(at)
+        val p = pane
+        if (p == null || p.gridScale <= 0) return CartShell.origin(view.rootView.height, k, at[1])
+        p.gridOrigin(grid)
+        return CartShell.originOn(grid[1], k, at[1])
+    }
 
     /** Lays [art] over this widget's [width] by [height] at scale [k] on the window's grid. */
     fun place(art: CartArt, width: Int, height: Int, k: Int) = art.place(width, height, k, originX(k), originY(k))
@@ -62,6 +87,18 @@ internal class CartPixels(private val view: View) {
         surface.canvas = canvas
         try { art.draw(surface) } finally { surface.canvas = null }
     }
+}
+
+/**
+ * The pixel grid of a pane, which the chrome beside it draws on ([CartPixels.pane]): the pane's canvas scale and where
+ * its canvas starts in the window. [TrackerView] is one.
+ */
+interface PaneGrid {
+    /** The pane's canvas scale, from its measured size and zoom; 0 before it has been measured. */
+    val gridScale: Int
+
+    /** The window position of the pane's canvas column 0 and row 0, into [out] (x, y). */
+    fun gridOrigin(out: IntArray)
 }
 
 /**

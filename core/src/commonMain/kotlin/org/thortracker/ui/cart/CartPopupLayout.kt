@@ -25,6 +25,12 @@ internal class CartPopupLayout {
     private var typing = false
     private var systemKeyboard = false
 
+    /**
+     * How tall a row that can be chosen is, and the least height of the text field, in canvas rows: [ROW] (the Deck's
+     * and Brick's), or more where a finger must hit them (Android with its touch chrome showing). Headings stay [ROW].
+     */
+    var rowHeight = ROW; private set
+
     /** The window frame: left, top (the plate rises [PLATE_RISE] above it), width and height. */
     var x = 0; private set
     var y = 0; private set
@@ -73,6 +79,9 @@ internal class CartPopupLayout {
 
     fun top(entry: Int): Int = tops[entry]
     fun height(entry: Int): Int = heights[entry]
+
+    /** How far below an entry's top its drawing starts: what a taller row adds is shared above and below it. */
+    fun lift(entry: Int): Int = (heights[entry] - if (kinds[entry] == FIELD) FIELD_H else ROW) / 2
     fun kind(entry: Int): Int = kinds[entry]
     fun label(entry: Int): String = labels[entry] ?: ""
     fun value(entry: Int): String? = values[entry]
@@ -96,12 +105,15 @@ internal class CartPopupLayout {
     /**
      * Lays [spec] out on [p]'s canvas; returns true when anything was worked out anew. [nested] is a popup with a
      * parent underneath, [cursor] the selected entry and [typing] whether the field has the keyboard: the hints
-     * name what A does there.
+     * name what A does there. [rowHeight] is how tall a row that can be chosen is ([ROW] unless a finger must hit it).
      */
-    fun update(p: Px, spec: PopupSpec, nested: Boolean, keys: Keymap, cursor: Int, typing: Boolean, systemKeyboard: Boolean = false): Boolean {
+    fun update(p: Px, spec: PopupSpec, nested: Boolean, keys: Keymap, cursor: Int, typing: Boolean, systemKeyboard: Boolean = false,
+               rowHeight: Int = ROW): Boolean {
         val onField = spec.text != null && cursor == 0
+        val row = maxOf(ROW, rowHeight)
         if (spec === this.spec && nested == this.nested && p.w == canvasW && p.h == canvasH && keys === this.keys &&
-            onField == this.onField && typing == this.typing && systemKeyboard == this.systemKeyboard) return false
+            onField == this.onField && typing == this.typing && systemKeyboard == this.systemKeyboard && row == this.rowHeight) return false
+        this.rowHeight = row
         this.spec = spec; this.nested = nested; canvasW = p.w; canvasH = p.h; this.keys = keys
         this.onField = onField; this.typing = typing; this.systemKeyboard = systemKeyboard
         build(p, spec, nested, keys)
@@ -171,13 +183,17 @@ internal class CartPopupLayout {
             var at = messageH
             for (e in 0 until count) {
                 tops[e] = at
-                heights[e] = if (kinds[e] == FIELD) FIELD_H else ROW
+                heights[e] = when (kinds[e]) {
+                    FIELD -> maxOf(FIELD_H, rowHeight)
+                    HEADING -> ROW
+                    else -> rowHeight
+                }
                 at += heights[e]
             }
             contentH = at + CONTENT_PAD
             x = (p.w - w) / 2
             place(p, reserve)
-            val room = maxOf(ROW, p.h - 2 * MARGIN - PLATE_RISE - BODY_Y - stripH() - 2)
+            val room = maxOf(rowHeight, p.h - 2 * MARGIN - PLATE_RISE - BODY_Y - stripH() - 2)
             bodyH = minOf(contentH, room)
             if ((contentH > bodyH) == scrolls) break
             scrolls = contentH > bodyH

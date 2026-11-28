@@ -120,6 +120,17 @@ class CartTopBarArt(motion: Motion? = null) : CartArt(motion) {
          */
         fun rows(barPx: Int, keyPx: Int, k: Int): Int = maxOf(CartShell.cover(barPx, k), CartShell.cover(keyPx, k) + 6)
 
+        /**
+         * The bar's height in physical pixels when the scale it will be drawn at is not known yet, only that it is at
+         * most [kMax] (the window's): [rows] whole rows at any scale up to [kMax], wherever its grid starts. The touch
+         * shell sizes its bar this way because the scale is the tracker's, and the tracker's size depends on the bar.
+         */
+        fun height(barPx: Int, keyPx: Int, kMax: Int): Int {
+            var most = barPx
+            for (k in 1..maxOf(1, kMax)) most = maxOf(most, rows(barPx, keyPx, k) * k + k - 1)
+            return most
+        }
+
         const val MENU = 0
         const val VIEW = 1
         const val TRANSPORT = 2

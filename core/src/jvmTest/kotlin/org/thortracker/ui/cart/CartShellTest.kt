@@ -51,6 +51,60 @@ class CartShellTest {
         assertEquals(0, CartShell.origin(1000, 1, 7))
     }
 
+    @Test fun theChromeDrawsAtThePanesPixelSizeOnItsGrid() {
+        // With a controller the tracker fills the window: the chrome keeps the scale it always had.
+        val expected = mapOf("dmg" to 3, "thor-top" to 4, "thor-bottom" to 3, "phone" to 4, "brick-size" to 3)
+        for (d in devices) for (touch in listOf(false, true)) {
+            val r = rig(d, touch = touch)
+            r.drawPane()
+            val pane = r.pane.px
+            val what = "${d.id}${if (touch) " touch" else ""}"
+            assertEquals("$what: the chrome's scale is the pane's", pane.k, r.k)
+            if (!touch) {
+                assertEquals(what, expected[d.id], r.k)
+                assertEquals("$what: the pane fills the window", r.windowK, r.k)
+            }
+            r.drawToolbar(); r.drawHandle(); r.drawStrip(r.height / 2, 60)
+            if (touch) { r.drawTopBar(); r.drawDock(); r.drawDrawer() }
+            // Every piece's canvas lines (its own origin, plus where it is in the window) fall on the pane's lines.
+            val paneX = pane.px(0).toInt()
+            val paneY = r.paneTop + pane.py(0).toInt()
+            fun onGrid(piece: String, art: CartArt, left: Int, top: Int) {
+                assertEquals("$what $piece scale", pane.k, art.scale)
+                assertEquals("$what $piece columns", 0, (left + art.x(0) - paneX).mod(pane.k))
+                assertEquals("$what $piece rows", 0, (top + art.y(0) - paneY).mod(pane.k))
+            }
+            onGrid("toolbar", r.toolbar, 0, r.toolbarTop)
+            onGrid("handle", r.handle, r.handleLeft, 0)
+            onGrid("strip", r.strip, 0, r.height / 2)
+            if (touch) {
+                onGrid("top bar", r.topBar, 0, 0)
+                onGrid("dock", r.dock, 0, r.height - r.dockH)
+                onGrid("drawer", r.drawer, 0, 0)
+            }
+        }
+        // The phone's touch shell takes room enough from the tracker that its pane drops to 2x: so does the chrome.
+        val phone = rig(devices[3], touch = true)
+        assertEquals(4, phone.windowK)
+        assertEquals(2, phone.k)
+    }
+
+    @Test fun theTouchShellsStripsAreSizedWithoutThePanesScale() {
+        // The bar is tall enough for its keys at any scale up to the window's, wherever its grid starts, so the pane
+        // can take the scale its leftover room gives it in one layout pass.
+        for (d in devices) {
+            val r = rig(d, touch = true)
+            val bar = r.dpRound(42) + r.dpRound(1)
+            assertTrue(r.headerH >= bar)
+            for (k in 1..r.windowK) for (origin in 0 until k) {
+                assertTrue("${d.id} at ${k}x from $origin", (r.headerH - origin) / k >= CartTopBarArt.rows(bar, r.dpRound(34), k))
+            }
+            assertEquals(r.dpRound(144), r.dockH)
+            assertEquals(r.height, r.headerH + r.paneH + r.dockH)
+        }
+        assertEquals(119, CartTopBarArt.height(113, 89, 4))
+    }
+
     @Test fun beginAtLaysTheCanvasFromTheOrigin() {
         val p = Px(RasterSurface(1, 1))
         p.beginAt(100, 50, 4, 2, 3, full = true)
@@ -68,8 +122,9 @@ class CartShellTest {
     // ---- the toolbar ------------------------------------------------------------------------------------------------
 
     @Test fun theToolbarsKeysFitTouchAndNeverOverlap() {
-        for (d in devices) for (focused in listOf(false, true)) {
-            val r = rig(d)
+        // With the touch shell the pane, and so the toolbar, is at a smaller scale (2x on the phone): still 48 dp.
+        for (d in devices) for (focused in listOf(false, true)) for (touch in listOf(false, true)) {
+            val r = rig(d, touch = touch)
             r.toolbar.controllerFocused = focused
             r.drawToolbar()
             val t = r.toolbar
@@ -340,6 +395,104 @@ class CartShellTest {
             assertEquals(0, host.scroll)
         }
     }
+
+    @Test fun popupRowsAreFingerSizedOnlyWhileTheTouchChromeShows() {
+        for (d in devices) for (touch in listOf(false, true)) {
+            val r = rig(d, touch = touch)
+            val what = "${d.id}${if (touch) " touch" else ""}"
+            r.menus.showControls() // has headings as well as rows with values
+            val host = r.popup
+            host.prepare(r.surface, r.width, r.height, false)
+            val l = popupOf(host).layout
+            val spec = r.popups.top!!
+            var rows = 0
+            for (e in 0 until spec.entries) {
+                val dp = host.entryHeight(e) / d.density
+                if (spec.items[e].heading) {
+                    assertEquals("$what: a heading stays compact", CartPopupLayout.ROW * host.scale, host.entryHeight(e))
+                    continue
+                }
+                rows++
+                if (touch) {
+                    assertTrue("$what row $e is $dp dp", host.entryHeight(e) >= (46 * d.density).toInt())
+                    // Whole canvas rows: no more than one canvas row over what covers 46 dp.
+                    assertEquals(what, CartShell.cover((46 * d.density).toInt(), host.scale), l.height(e))
+                    assertEquals("$what: centred", (l.height(e) - CartPopupLayout.ROW) / 2, l.lift(e))
+                } else {
+                    assertEquals("$what: the Deck's compact row", CartPopupLayout.ROW * host.scale, host.entryHeight(e))
+                    assertEquals(0, l.lift(e))
+                }
+            }
+            assertTrue(rows > 5)
+        }
+        // The phone with its touch chrome: 30 canvas rows at 4x, 120 px, the classic row's own 46 dp in pixels; with a
+        // controller 13 rows, 52 px, about 20 dp.
+        val phone = rig(devices[3], touch = true)
+        phone.menus.appMenu()
+        phone.popup.prepare(phone.surface, phone.width, phone.height, false)
+        assertEquals(4, phone.popup.scale)
+        val first = phone.popups.top!!.items.indexOfFirst { !it.heading }
+        assertEquals(120, phone.popup.entryHeight(first))
+    }
+
+    @Test fun aFingerSizedFieldTakesItsWholeRowAndItsTextStaysCentred() {
+        for (touch in listOf(false, true)) {
+            val r = rig(devices[3], touch = touch)
+            r.menus.appMenu()
+            r.popups.choose(r.popups.top!!.items.indexOfFirst { it.label == "Files" })
+            r.popups.choose(r.popups.top!!.items.indexOfFirst { it.label == "Rename song" })
+            r.drawPopup()
+            val host = r.popup
+            val insets = IntArray(4)
+            host.fieldInsets(insets)
+            val k = host.scale
+            if (touch) {
+                assertTrue(host.entryHeight(0) >= (46 * r.density).toInt())
+                assertEquals("the field's view takes the whole row", 0, insets[1] + insets[3])
+            } else {
+                assertEquals(CartPopupLayout.FIELD_H * k, host.entryHeight(0))
+                assertEquals(3 * k, insets[1])
+                assertEquals((CartPopupLayout.FIELD_H - 3 - CartPopup.FIELD_BOX) * k, insets[3])
+            }
+            // The drawn slot sits in the middle of its row either way.
+            val l = popupOf(host).layout
+            val slotTop = l.lift(0) + 3
+            val below = l.height(0) - slotTop - CartPopup.FIELD_BOX
+            assertTrue("slot $slotTop above, $below below", kotlin.math.abs(slotTop - below) <= 4)
+        }
+    }
+
+    @Test fun aSettledFingerSizedPopupAllocatesNothing() {
+        val bean = java.lang.management.ManagementFactory.getThreadMXBean() as? com.sun.management.ThreadMXBean ?: return
+        val thread = Thread.currentThread().id
+        val d = devices[3]
+        val surface = BlitSurface(RasterSurface(1, 1))
+        val counting = object : Surface by surface {
+            override val blitsPixels: Boolean get() = true
+            override fun blitPixels(argb: IntArray, width: Int, height: Int, left: Float, top: Float, scale: Int) {}
+            // The scrim is the one rectangle drawn straight on the surface: Java2D's own cost is not the popup's.
+            override fun fillRect(l: Float, t: Float, r: Float, b: Float, color: Int) {}
+        }
+        val r = CartShellRig(d.width, d.height, d.density, Palette.CARTRIDGE, counting, touch = true)
+        r.menus.showControls()
+        down(r, 4)
+        fun frame() {
+            r.popup.prepare(counting, d.width, d.height, false)
+            r.popup.draw(counting, d.width, d.height, false)
+            r.now += 16
+        }
+        repeat(200) { frame() }
+        var perFrame = Long.MAX_VALUE
+        repeat(3) {
+            val before = bean.getThreadAllocatedBytes(thread)
+            repeat(200) { frame() }
+            perFrame = minOf(perFrame, (bean.getThreadAllocatedBytes(thread) - before) / 200)
+        }
+        println("cartshell-alloc: $perFrame bytes a frame for a finger-sized popup")
+        assertEquals("the popup allocates $perFrame bytes a frame", 0L, perFrame)
+    }
+
+    private fun down(r: CartShellRig, times: Int) = repeat(times) { r.popups.handleKey(Keys.DPAD_DOWN, true, 0) }
 
     @Test fun thePopupsHintsSayWhatTheSystemKeyboardDoes() {
         val r = rig(devices[1])

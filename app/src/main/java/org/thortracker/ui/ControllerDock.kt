@@ -17,9 +17,10 @@ import org.thortracker.ui.cart.CartShell
 /**
  * Three rows of 48dp targets, with independent pointer ownership and bounded thumb travel.
  *
- * In the Cartridge look the dock is drawn by [CartDockArt] on the window's pixel grid, and each key's real button is
- * laid out on the cell that art draws it in (the original's cells, in whole canvas pixels), so the pointer tracking
- * below, which finds a finger's key from the buttons' places, is unchanged. The buttons are not drawn.
+ * In the Cartridge look the dock is drawn by [CartDockArt] on the pixel grid of the pane above it ([pane]), and each
+ * key's real button is laid out on the cell that art draws it in (the original's cells, in whole canvas pixels), so
+ * the pointer tracking below, which finds a finger's key from the buttons' places, is unchanged. The buttons are not
+ * drawn. The dock stays the original's [HEIGHT_DP] tall whatever the scale, so the pane's size never depends on it.
  */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
 class ControllerDock(
@@ -43,6 +44,12 @@ class ControllerDock(
     private val pixels = CartPixels(this)
     private val art = CartDockArt(pixels.motion)
     private val place = IntArray(4)
+
+    /** The pane whose pixel grid the dock draws on (the tracker above it); without one, the window's. */
+    var pane: PaneGrid?
+        get() = pixels.pane
+        set(value) { pixels.pane = value; requestLayout() }
+
     var palette: Palette = Palette.SLATE
         set(value) {
             if (field === value) return
@@ -88,16 +95,7 @@ class ControllerDock(
         val available = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).coerceAtLeast(0)
         val groupWidth = minOf(available / 2, dp(216))
         if (palette.cartridge) {
-            // The same cells in whole canvas pixels: each group three cells across, three rows of the dock's height.
-            val k = pixels.scale()
-            art.groups(CartShell.cover(dp(8), k), groupWidth / k)
-            pixels.place(art, MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec), k)
-            art.ready()
-            leftControls.layoutParams.width = 3 * art.cellW * k
-            rightControls.layoutParams.width = 3 * art.cellW * k
-            for (group in arrayOf(leftControls, rightControls)) for (i in 0 until group.childCount) {
-                group.getChildAt(i).layoutParams.height = art.rowH * k
-            }
+            fitCells(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
         } else {
             leftControls.layoutParams.width = groupWidth
             rightControls.layoutParams.width = groupWidth
@@ -108,16 +106,41 @@ class ControllerDock(
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
+    /**
+     * The same cells as the original in whole canvas pixels, at the pane's scale on its grid: each group three cells
+     * across, three rows of the dock's height. Returns the scale.
+     */
+    private fun fitCells(width: Int, height: Int): Int {
+        val available = (width - paddingLeft - paddingRight).coerceAtLeast(0)
+        val groupWidth = minOf(available / 2, dp(216))
+        val k = pixels.scale()
+        art.groups(CartShell.cover(dp(8), k), groupWidth / k)
+        pixels.place(art, width, height, k)
+        art.ready()
+        leftControls.layoutParams.width = 3 * art.cellW * k
+        rightControls.layoutParams.width = 3 * art.cellW * k
+        for (group in arrayOf(leftControls, rightControls)) for (i in 0 until group.childCount) {
+            group.getChildAt(i).layoutParams.height = art.rowH * k
+        }
+        return k
+    }
+
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
         if (!palette.cartridge) return
-        // Each group where the art draws it; its rows and cells then fall on the art's cells.
-        val k = pixels.scale()
-        pixels.place(art, r - l, b - t, k)
+        // The pane above was measured and placed after this dock was measured: fit the cells to its grid as it is now
+        // (the same pass, so nothing waits for another layout), then put each group where the art draws it; its rows
+        // and cells then fall on the art's cells.
+        val k = fitCells(r - l, b - t)
+        for (group in arrayOf(leftControls, rightControls)) {
+            val w = 3 * art.cellW * k
+            val h = 3 * art.rowH * k
+            if (group.measuredWidth != w || group.measuredHeight != h || group.isLayoutRequested) {
+                group.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+            }
+        }
         if (art.bounds(CartDockArt.GROUP_LEFT, place)) leftControls.layout(place[0], place[1], place[0] + leftControls.measuredWidth, place[1] + leftControls.measuredHeight)
         if (art.bounds(CartDockArt.GROUP_RIGHT, place)) rightControls.layout(place[0], place[1], place[0] + rightControls.measuredWidth, place[1] + rightControls.measuredHeight)
-        // The grid moved under the dock since it was measured (its place in the window changed): measure again.
-        if (leftControls.childCount > 0 && leftControls.getChildAt(0).layoutParams.height != art.rowH * k) post { requestLayout() }
     }
 
     override fun onDraw(canvas: Canvas) {

@@ -30,7 +30,8 @@ import org.thortracker.ui.cart.CartToolbarArt
  * never times out, leaving only on Clear/Back, the toolbar control or [hide]. Buttons stay ordinary,
  * non-focusable [Button]s so Android focus remains on the tracker and they remain accessible by text.
  *
- * In the Cartridge look ([Palette.cartridge]) the toolbar is drawn by [CartToolbarArt] on the window's pixel grid,
+ * In the Cartridge look ([Palette.cartridge]) the toolbar is drawn by [CartToolbarArt] on the pixel grid of the pane
+ * it lies over ([pane]),
  * and its real buttons and text are laid out where that draws them but not drawn themselves: they are still the
  * ones touched, pressed with the controller and read by a screen reader. It slides in and out in whole canvas rows.
  */
@@ -92,6 +93,15 @@ class ShellToolbar(context: Context, private val holdOpen: () -> Boolean) : Line
         background = GradientDrawable().apply { setColor(palette.LANE) }
     }
     private val hints = KeyHints(context).apply { visibility = GONE }
+
+    /** The pane the toolbar lies over (this display's tracker): it draws at that pane's pixel size, on its grid. */
+    var pane: PaneGrid?
+        get() = pixels.pane
+        set(value) {
+            pixels.pane = value
+            hints.pane = value
+            requestLayout()
+        }
     private val rule = View(context).apply { setBackgroundColor(palette.RULE) }
     private val buttons = ArrayList<Button>()
     private val wide = HashSet<Button>()
@@ -414,6 +424,11 @@ class ToolbarHandle(context: Context, private val reveal: () -> Unit) : View(con
         }
     private val density = resources.displayMetrics.density
     private val pixels = CartPixels(this)
+
+    /** The pane the tab sits on (this display's tracker): it draws at that pane's pixel size, on its grid. */
+    var pane: PaneGrid?
+        get() = pixels.pane
+        set(value) { pixels.pane = value; invalidate() }
     private val art = CartHandleArt()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val pill = RectF()
@@ -442,7 +457,7 @@ class ToolbarHandle(context: Context, private val reveal: () -> Unit) : View(con
 
     override fun onDraw(canvas: Canvas) {
         if (palette.cartridge) {
-            // The pull tab on the window's pixel grid, at its top centre; the whole view stays its touch target.
+            // The pull tab on the pane's pixel grid, at its top centre; the whole view stays its touch target.
             val k = pixels.scale()
             pixels.place(art, width, height, k)
             art.pressed = isPressed

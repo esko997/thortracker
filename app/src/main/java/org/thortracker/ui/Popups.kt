@@ -36,6 +36,7 @@ import org.thortracker.ui.cart.CartPopupHost
  * view on its drawn row, the text field on its drawn slot, the scrolling list on the drawn body. They are touched,
  * focused, typed into and read by a screen reader as before; only the panel is not drawn. The body's scroll is the
  * drawn popup's: paging and the move to the cursor are its, a finger's or a screen reader's scrolling is handed to it.
+ * While the touch chrome shows ([fingerRows]), its rows and field are as tall as the original's 46 dp rows.
  */
 @SuppressLint("ViewConstructor")
 class PopupLayer(context: Context) : FrameLayout(context), PopupView {
@@ -83,6 +84,22 @@ class PopupLayer(context: Context) : FrameLayout(context), PopupView {
     private val density = resources.displayMetrics.density
     private val pixels = CartPixels(this)
     private var cart: CartPopupHost? = null
+
+    /**
+     * The touch chrome is showing (no physical controller): the Cartridge popup's rows and text field are laid out at
+     * least as tall as the original's 46 dp rows, in whole canvas rows, so a finger can hit them. With a controller
+     * they are the Deck's compact rows.
+     */
+    var fingerRows = false
+        set(value) {
+            if (field == value) return
+            field = value
+            cart?.touchRow = touchRow()
+            requestLayout()
+            invalidate()
+        }
+
+    private fun touchRow(): Int = if (fingerRows) dp(46) else 0
     private var shownParent = false
     private var syncing = false
     private val window = IntArray(4)
@@ -206,7 +223,10 @@ class PopupLayer(context: Context) : FrameLayout(context), PopupView {
         val spec = shown
         val popups = owner
         if (palette.cartridge) {
-            val host = CartPopupHost().also { it.requestFrame = { postInvalidateOnAnimation() } }
+            val host = CartPopupHost().also {
+                it.requestFrame = { postInvalidateOnAnimation() }
+                it.touchRow = touchRow()
+            }
             cart = host
             if (spec != null && popups != null) {
                 host.adopt(spec, shownParent, popups, spec.selected, fieldFocused)
@@ -532,6 +552,11 @@ class KeyHints(context: Context) : View(context) {
     private val pixels = CartPixels(this)
     private val art = CartKeyStripArt()
     private val ink = Ink(resources.displayMetrics.density, surface)
+
+    /** The pane the strip sits with: it draws at that pane's pixel size, on its grid (the window's without one). */
+    var pane: PaneGrid?
+        get() = pixels.pane
+        set(value) { pixels.pane = value; invalidate() }
     var palette: Palette
         get() = ink.palette
         set(value) {
@@ -551,7 +576,7 @@ class KeyHints(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         if (palette.cartridge) {
-            // The footer's caps on the window's pixel grid.
+            // The footer's caps on the pane's pixel grid.
             art.set(hints)
             pixels.place(art, width, height, pixels.scale())
             pixels.draw(canvas, art, palette)

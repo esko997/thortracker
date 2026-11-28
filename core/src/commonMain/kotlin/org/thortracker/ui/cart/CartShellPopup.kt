@@ -24,6 +24,14 @@ class CartPopupHost {
     /** The popup itself, for tests that set its clock or read its layout. */
     internal val inner: CartPopup get() = popup
 
+    /**
+     * The least height of a row and of the text field in physical pixels, where a finger chooses them (the touch
+     * chrome is showing): the original's 46 dp. 0 keeps the Deck's compact rows.
+     */
+    var touchRow: Int
+        get() = popup.touchRow
+        set(value) { popup.touchRow = value }
+
     /** Called once for each frame in which something is still moving; the layer asks for a frame. */
     var requestFrame: (() -> Unit)?
         get() = popup.requestFrame
@@ -59,6 +67,7 @@ class CartPopupHost {
         var sig = p.k
         sig = sig * 31 + l.x; sig = sig * 31 + l.y; sig = sig * 31 + l.w; sig = sig * 31 + l.h
         sig = sig * 31 + l.bodyH; sig = sig * 31 + l.contentH; sig = sig * 31 + l.messageH; sig = sig * 31 + l.count
+        sig = sig * 31 + l.rowHeight
         sig = sig * 31 + p.px(0).toInt(); sig = sig * 31 + p.py(0).toInt()
         if (sig == signature) return false
         signature = sig
@@ -99,12 +108,20 @@ class CartPopupHost {
     fun entryHeight(entry: Int): Int = if (entry in 0 until layout.count) layout.height(entry) * scale else 0
     val endHeight: Int get() = CartPopupLayout.CONTENT_PAD * scale
 
-    /** The text field's slot inside its row: left, top, right and bottom insets into [out]. */
+    /**
+     * The text field's slot inside its row: left, top, right and bottom insets into [out]. In a finger-sized row the
+     * field takes the row's whole height, so all of it can be tapped; the slot is drawn centred in it.
+     */
     fun fieldInsets(out: IntArray) {
         val k = scale
         out[0] = CartPopup.FIELD_X * k
-        out[1] = 3 * k
         out[2] = CartPopupLayout.RIGHT * k
+        if (layout.count > 0 && layout.kind(0) == CartPopupLayout.FIELD && layout.height(0) > CartPopupLayout.FIELD_H) {
+            out[1] = 0
+            out[3] = 0
+            return
+        }
+        out[1] = 3 * k
         out[3] = (CartPopupLayout.FIELD_H - 3 - CartPopup.FIELD_BOX) * k
     }
 }
