@@ -377,4 +377,6 @@ internal object StudioSoundView : SystemView() {
     }
 
     override fun painter(pane: PaneView): Painter = StudioInstrumentPainter(pane)
+
+    override fun cartPainter(pane: PaneView): Painter = StudioCartSoundPainter(pane)
 }
