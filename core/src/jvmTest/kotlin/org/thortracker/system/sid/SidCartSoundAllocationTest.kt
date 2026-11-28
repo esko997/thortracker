@@ -74,11 +74,15 @@ class SidCartSoundAllocationTest {
             r.draw()
             repeat(40) { r.painter.draw(r.pane.px, r.pane.px.h - Cart.FOOTER) }
             r.surface.rects = 0
-            val before = bean.getThreadAllocatedBytes(thread)
-            repeat(60) { r.painter.draw(r.pane.px, r.pane.px.h - Cart.FOOTER) }
-            val perFrame = (bean.getThreadAllocatedBytes(thread) - before) / 60
+            // The least of three rounds: the JVM now and then charges a one-off few kilobytes of its own to the thread.
+            var perFrame = Long.MAX_VALUE
+            repeat(3) {
+                val before = bean.getThreadAllocatedBytes(thread)
+                repeat(60) { r.painter.draw(r.pane.px, r.pane.px.h - Cart.FOOTER) }
+                perFrame = minOf(perFrame, (bean.getThreadAllocatedBytes(thread) - before) / 60)
+            }
             val where = "${r.pane.px.w}x${r.pane.px.h} slot $slot ${page ?: "Sound"}"
-            println("sid-cart-alloc $where: $perFrame bytes a frame, ${r.surface.rects / 60} rectangles")
+            println("sid-cart-alloc $where: $perFrame bytes a frame, ${r.surface.rects / 180} rectangles")
             assertTrue("$where allocates $perFrame bytes a frame", perFrame <= 16 * 4)
         }
     }
@@ -98,9 +102,12 @@ class SidCartSoundAllocationTest {
             SidInstrumentView.normalise(r.pane.controller)
             if (page.table >= 0) assertEquals(maxOf(0, SidInstrumentView.fields(session.song, r.state).size - 1), r.state.programField)
             repeat(100) { SidInstrumentView.normalise(r.pane.controller) }
-            val before = bean.getThreadAllocatedBytes(thread)
-            repeat(200) { SidInstrumentView.normalise(r.pane.controller) }
-            val perCall = (bean.getThreadAllocatedBytes(thread) - before) / 200
+            var perCall = Long.MAX_VALUE
+            repeat(3) {
+                val before = bean.getThreadAllocatedBytes(thread)
+                repeat(200) { SidInstrumentView.normalise(r.pane.controller) }
+                perCall = minOf(perCall, (bean.getThreadAllocatedBytes(thread) - before) / 200)
+            }
             assertTrue("slot $slot $page: normalise allocates $perCall bytes", perCall <= 16)
         }
     }

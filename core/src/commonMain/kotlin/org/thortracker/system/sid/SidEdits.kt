@@ -341,7 +341,9 @@ object SidPrograms {
                     Kind.PULSE_SET -> { value = ((row.left and 0x0F) shl 8) or row.right; i++; left = -1 }
                     Kind.CUTOFF -> { value = row.right; i++; left = -1 }
                     Kind.FILTER_SET -> { i++; continue } // sets passband/routing; the cutoff follows on this tick
-                    Kind.MODULATE -> left = row.left
+                    // A sweep of no ticks (a byte the editor never writes, but a file can hold) passes in one tick;
+                    // left at zero it would never advance and this loop would not end.
+                    Kind.MODULATE -> if (row.left == 0) { i++; left = -1 } else left = row.left
                     else -> { i++; left = -1 }
                 }
             }
