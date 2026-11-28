@@ -9,6 +9,9 @@ package org.thortracker.ui
 class Motion(private val clock: () -> Long, private val requestFrame: () -> Unit) {
     var scale = 1f
     private var now = 0L
+
+    /** The clock reading every transition in the current frame shares. */
+    val frameTime: Long get() = now
     private var frameRequested = false
 
     /** Starts a transition now and returns its stamp, or [OFF] when animations are disabled. */

@@ -45,4 +45,7 @@ abstract class SystemView {
 
     /** Draws the view and handles its touch ([Painter] is internal to core, so this hook is too). */
     internal abstract fun painter(pane: PaneView): Painter
+
+    /** This view drawn in the Cartridge look ([org.thortracker.ui.cart.CartPainter]); null uses [painter] in Cartridge colours. */
+    internal open fun cartPainter(pane: PaneView): Painter? = null
 }

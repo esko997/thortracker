@@ -13,6 +13,10 @@ import org.thortracker.input.Control
 import org.thortracker.input.Keymap
 import org.thortracker.model.Song
 import org.thortracker.system.SoundSystem
+import org.thortracker.ui.cart.Cart
+import org.thortracker.ui.cart.CartChrome
+import org.thortracker.ui.cart.CartPainters
+import org.thortracker.ui.cart.Px
 
 /**
  * One pane: renders the view kind in [state] from the shared [session] into whatever rectangle the frontend gives
@@ -42,6 +46,7 @@ class PaneView(
             geometryReady = false
             controller.normalise()
             viewChangeStart = motion.start()
+            blinkArmed = true
             invalidate()
         }
 
@@ -51,6 +56,7 @@ class PaneView(
             field = value
             if (!value) { controller.cancelHolds(); heldModifiers = emptySet() }
             focusStart = if (value) motion.start() else Motion.OFF
+            blinkArmed = true
             invalidate()
         }
 
@@ -96,9 +102,26 @@ class PaneView(
         get() = ink.palette
         set(value) {
             if (ink.palette === value) return
+            if (ink.palette.cartridge != value.cartridge) {
+                // The two looks draw and hit-test differently, so no gesture or painter survives the change.
+                cancelInteraction()
+                painters.clear()
+                geometryReady = false
+            }
             ink.palette = value
             invalidate()
         }
+
+    /**
+     * Asks the host to draw this pane again after a delay in milliseconds. Hosts that draw only when asked set it so
+     * the Cartridge cursor can blink; hosts that draw every frame leave it unset. It is never called in the Basic tier.
+     */
+    var wake: ((delayMs: Long) -> Unit)? = null
+    private var blinkArmed = true
+    private var blinkUntil = 0L
+
+    /** The whole-pixel canvas the Cartridge look draws on; laid out at the top of each Cartridge frame. */
+    internal val px = Px(surface)
     internal val strip = DensityStrip(ink)
     val motion = Motion(clock, invalidate)
     private var viewChangeStart = Motion.OFF
@@ -172,7 +195,10 @@ class PaneView(
         syncZoom()
         val kindChanged = state.kind != seenKind
         seenKind = state.kind
-        if (kindChanged) viewChangeStart = motion.start()
+        if (kindChanged) {
+            viewChangeStart = motion.start()
+            blinkArmed = true // a view-switch chord is input too: the cursor in the new view starts out blinking
+        }
         if (handling == 0) {
             if (kindChanged || session.selectionVersion != seenSelection) {
                 if (controller.holding || activePainter != null) {
@@ -242,6 +268,7 @@ class PaneView(
             return block()
         } finally {
             handling--
+            blinkArmed = true
             if (session.selectionVersion != before) ownVersion = session.selectionVersion
             if (handling == 0) {
                 if (deferredFollow && !controller.holding && activePainter == null) { deferredFollow = false; applyFollow() }
@@ -290,7 +317,9 @@ class PaneView(
         val system = session.song.system
         if (system !== paintersSystem) { painters.clear(); paintersSystem = system }
         return painters.getOrPut(state.kind) {
-            system.view(state.kind)?.painter(this) ?: when (state.kind) {
+            val view = system.view(state.kind)
+            if (ink.palette.cartridge) (view?.cartPainter(this) ?: CartPainters.forKind(state.kind, this))?.let { return@getOrPut it }
+            view?.painter(this) ?: when (state.kind) {
                 ViewKind.PATTERN -> PatternPainter(this)
                 ViewKind.SONG -> SongPainter(this)
                 ViewKind.KEYBOARD -> KeyboardPainter(this)
@@ -309,6 +338,10 @@ class PaneView(
         syncZoom()
         ink.layout(width, height, state.zoom)
         c.fillRect(0f, 0f, width.toFloat(), height.toFloat(), ink.palette.BG)
+        if (ink.palette.cartridge) {
+            drawCartridge(width, height)
+            return
+        }
         val hintH = ink.unit * 1.9f
         val area = Rect(0f, 0f, width.toFloat(), height - hintH)
         controller.normalise()
@@ -328,6 +361,36 @@ class PaneView(
                 ink.outline(c, scratch, Palette.alpha(ink.palette.FOCUS_ACCENT, (f * 110).toInt()), hw)
             }
         }
+    }
+
+    /**
+     * The Cartridge look: the view on the whole-pixel canvas, then the pixel footer and focus frame. A view that has
+     * no Cartridge painter yet draws as before, in Cartridge colours, in the space above the footer.
+     */
+    private fun drawCartridge(width: Int, height: Int) {
+        if (blinkArmed) {
+            blinkArmed = false
+            blinkUntil = motion.frameTime + BLINK_IDLE_MS
+        }
+        // Where the host draws every frame anyway the cursor blinks for free. Where each blink is a wake-up, it
+        // stops a while after the last input and rests in its tight state, so an idle screen costs nothing.
+        val blinking = wake == null || motion.frameTime < blinkUntil
+        px.begin(width, height, state.zoom, full = !ink.palette.basic && motion.scale > 0f, nowMs = motion.frameTime, blinking = blinking)
+        controller.normalise()
+        painter().draw(surface, Rect(0f, 0f, width.toFloat(), px.py(px.h - Cart.FOOTER)))
+        geometryReady = true
+        val msg = session.message
+        if (msg !== seenMessage) {
+            seenMessage = msg
+            // Basic never starts a transition, so a new message or a focus change costs exactly one frame there.
+            messageStart = if (msg != null && px.full) motion.start() else Motion.OFF
+        }
+        val focusHint = if (controllerFocused) null else Hint(keymap.label(Control.FOCUS), "Control this display")
+        CartChrome.footer(px, currentHints(), focusHint, msg, if (px.full) motion.progress(messageStart, 450) else 1f, battery)
+        if (controllerFocused) CartChrome.focus(px, if (px.full) motion.fade(focusStart, 320) else 0f)
+        // The cursor steps out and back every 400 ms; only the pane with the controller shows one worth waking for.
+        if (px.full && controllerFocused && blinking) wake?.invoke(400L - motion.frameTime.mod(400L))
+        px.end()
     }
 
     /** A new view (swap, contextual change): a focus-accent rule draws once along the header, then fades. */
@@ -402,6 +465,11 @@ class PaneView(
     }
 
     data class Battery(val level: Int, val charging: Boolean)
+
+    private companion object {
+        /** How long after the last input a woken cursor keeps blinking. */
+        const val BLINK_IDLE_MS = 10_000L
+    }
 
     /** Touch start at pane coordinates; true when the pane takes the gesture. */
     fun touchDown(x: Float, y: Float): Boolean {

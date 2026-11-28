@@ -1,8 +1,10 @@
 package org.thortracker.ui
 
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.Typeface
 
 /** The shared [Surface] over an Android [Canvas]: anti-aliased paints, monospace and condensed sans faces. */
@@ -16,6 +18,11 @@ class CanvasSurface : Surface {
     private val sansBold: Typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
+    /** The Cartridge look's canvas, kept between frames and stretched without filtering so its pixels stay square. */
+    private var pixels: Bitmap? = null
+    private val nearest = Paint().apply { isFilterBitmap = false }
+    private val pixelsTo = RectF()
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
@@ -28,6 +35,18 @@ class CanvasSurface : Surface {
     override fun fillRect(l: Float, t: Float, r: Float, b: Float, color: Int) {
         fill.color = color
         c.drawRect(l, t, r, b, fill)
+    }
+
+    // Measured on a Pocket DMG: thousands of small rectangles a frame cost about 11 ms of render-thread time whether
+    // or not they were anti-aliased. One image costs one draw.
+    override val blitsPixels: Boolean get() = true
+
+    override fun blitPixels(argb: IntArray, width: Int, height: Int, left: Float, top: Float, scale: Int) {
+        val bitmap = pixels?.takeIf { it.width == width && it.height == height }
+            ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { pixels?.recycle(); pixels = it }
+        bitmap.setPixels(argb, 0, width, 0, 0, width, height)
+        pixelsTo.set(left, top, left + width * scale, top + height * scale)
+        c.drawBitmap(bitmap, null, pixelsTo, nearest)
     }
 
     override fun fillRound(l: Float, t: Float, r: Float, b: Float, radius: Float, color: Int) {

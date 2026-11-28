@@ -33,6 +33,18 @@ interface Surface {
     fun polyline(xs: FloatArray, ys: FloatArray, count: Int, color: Int, width: Float)
     fun text(s: String, x: Float, top: Float, h: Float, color: Int, face: Face, bold: Boolean, size: Float, align: Align)
     fun textWidth(s: String, face: Face, bold: Boolean, size: Float): Float
+
+    /**
+     * True when [blitPixels] is implemented. The Cartridge look then draws its whole canvas into memory and hands it
+     * over once a frame, in place of a few thousand [fillRect] calls; a platform without it loses nothing but speed.
+     */
+    val blitsPixels: Boolean get() = false
+
+    /**
+     * Draws [argb] ([width] by [height], row by row, not premultiplied, 0 = nothing there) with its top-left at
+     * [left], [top], each pixel a [scale]-by-[scale] square with hard edges.
+     */
+    fun blitPixels(argb: IntArray, width: Int, height: Int, left: Float, top: Float, scale: Int) {}
 }
 
 /**

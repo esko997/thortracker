@@ -44,7 +44,9 @@ internal object SoundTimeline {
 
     /** Envelope steps before it stops: at 0 fading, at 15 swelling. */
     fun envelopeSteps(ins: GbInstrument): Int = when {
-        stepSeconds(ins) == null -> 0
+        // The same test as stepSeconds(ins) == null, spelled out: that call boxes a Double, and this runs for every
+        // step of every timeline drawn.
+        ins.kind == GbBank.WAVE || ins.envelopePace == 0 -> 0
         ins.envelopeDirection == 0 -> ins.volume
         else -> 15 - ins.volume
     }
