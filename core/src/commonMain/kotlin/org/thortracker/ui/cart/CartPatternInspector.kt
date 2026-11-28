@@ -169,7 +169,7 @@ internal class CartPatternInspector(private val v: PaneView) {
         fun fittedFrom() {
             val from = v.session.fittedFrom(pattern, ch, st.row)?.takeIf { it.note >= 0 } ?: return
             val bend = system.fine.of(from)?.takeIf { it > 0 }?.let { "+$it" } ?: ""
-            block.wrapped("PatternFitted from ${system.noteName(from.note)}$bend", Cart.FOG, cols, 2)
+            block.wrapped("Fitted from ${system.noteName(from.note)}$bend", Cart.FOG, cols, 2)
         }
 
         rowLabel = "ROW ${hex2(st.row)}"
