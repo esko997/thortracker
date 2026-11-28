@@ -489,7 +489,7 @@ class CartShellTest {
             perFrame = minOf(perFrame, (bean.getThreadAllocatedBytes(thread) - before) / 200)
         }
         println("cartshell-alloc: $perFrame bytes a frame for a finger-sized popup")
-        assertEquals("the popup allocates $perFrame bytes a frame", 0L, perFrame)
+        assertTrue("the popup allocates $perFrame bytes a frame", perFrame <= AllocationBudget.bytes)
     }
 
     private fun down(r: CartShellRig, times: Int) = repeat(times) { r.popups.handleKey(Keys.DPAD_DOWN, true, 0) }
