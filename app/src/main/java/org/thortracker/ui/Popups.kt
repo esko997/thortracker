@@ -23,11 +23,19 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import org.thortracker.ui.cart.CartKeyStripArt
+import org.thortracker.ui.cart.CartPopupHost
 
 /**
  * Full-size overlay inside one host root: a scrim and a centred panel drawn in the tracker's tokens.
  * Rows are ordinary non-focusable Buttons (accessible by text) whose selection is the popup's logical
  * cursor; Android view focus stays on the tracker except while the text field is being typed into.
+ *
+ * In the Cartridge look the popup is the Deck's and Brick's ([CartPopupHost]), drawn over the whole layer through a
+ * surface of its own. Every view keeps its job: the panel is laid out exactly where the window is drawn, each row's
+ * view on its drawn row, the text field on its drawn slot, the scrolling list on the drawn body. They are touched,
+ * focused, typed into and read by a screen reader as before; only the panel is not drawn. The body's scroll is the
+ * drawn popup's: paging and the move to the cursor are its, a finger's or a screen reader's scrolling is handed to it.
  */
 @SuppressLint("ViewConstructor")
 class PopupLayer(context: Context) : FrameLayout(context), PopupView {
@@ -37,12 +45,15 @@ class PopupLayer(context: Context) : FrameLayout(context), PopupView {
     var palette: Palette = Palette.SLATE
         set(value) {
             if (field === value) return
+            val looksChanged = field.cartridge != value.cartridge
             field = value
+            if (looksChanged) changeLooks()
             title.setTextColor(value.TEXT)
             (title.background as GradientDrawable).setColor(value.LANE)
             (panel.background as GradientDrawable).apply { setColor(value.BG); setStroke(dp(1), value.RULE) }
             rule.setBackgroundColor(value.RULE)
-            setBackgroundColor(Palette.alpha(value.BG, 0xB8))
+            // The Cartridge popup darkens the screen itself.
+            if (value.cartridge) background = null else setBackgroundColor(Palette.alpha(value.BG, 0xB8))
             hints.palette = value
             recolourBody(body)
             shown?.let { paintSelection(it.selected, scrollToEntry = false) }
@@ -70,6 +81,12 @@ class PopupLayer(context: Context) : FrameLayout(context), PopupView {
     }
 
     private val density = resources.displayMetrics.density
+    private val pixels = CartPixels(this)
+    private var cart: CartPopupHost? = null
+    private var shownParent = false
+    private var syncing = false
+    private val window = IntArray(4)
+    private val insets = IntArray(4)
     private var shown: PopupSpec? = null
     private var owner: Popups? = null
     private val rows = ArrayList<View>()
@@ -78,11 +95,23 @@ class PopupLayer(context: Context) : FrameLayout(context), PopupView {
     private var available = 0
     private val scroll = object : ScrollView(context) {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            cart?.let { host ->
+                if (palette.cartridge) return super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(host.bodyHeight, MeasureSpec.EXACTLY))
+            }
             val cap = (available * 0.86f - dp(96)).toInt().coerceAtLeast(dp(96))
             val mode = MeasureSpec.getMode(heightMeasureSpec)
             val size = MeasureSpec.getSize(heightMeasureSpec)
             super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(
                 if (mode == MeasureSpec.UNSPECIFIED) cap else minOf(cap, size), MeasureSpec.AT_MOST))
+        }
+
+        override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
+            super.onScrollChanged(l, t, oldl, oldt)
+            // A finger or a screen reader scrolled the list: the drawn body follows, in whole canvas rows.
+            val host = cart ?: return
+            if (syncing || !palette.cartridge) return
+            host.scroll = t / host.scale
+            this@PopupLayer.invalidate()
         }
     }.apply { isVerticalScrollBarEnabled = true; isFocusable = false; overScrollMode = OVER_SCROLL_NEVER }
     private val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -98,6 +127,10 @@ class PopupLayer(context: Context) : FrameLayout(context), PopupView {
     private val rule = View(context).apply { setBackgroundColor(palette.RULE) }
     private val panel = object : LinearLayout(context) {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            if (cart != null && palette.cartridge) {
+                return super.onMeasure(MeasureSpec.makeMeasureSpec(window[2] - window[0], MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(window[3] - window[1], MeasureSpec.EXACTLY))
+            }
             val available = MeasureSpec.getSize(widthMeasureSpec)
             val width = minOf(dp(520), available - dp(32)).coerceAtLeast(dp(200))
             super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), heightMeasureSpec)
@@ -119,7 +152,108 @@ class PopupLayer(context: Context) : FrameLayout(context), PopupView {
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         available = MeasureSpec.getSize(heightMeasureSpec)
+        val host = cart
+        if (host != null && palette.cartridge && shown != null) {
+            host.prepare(pixels.surface, MeasureSpec.getSize(widthMeasureSpec), available, !pixels.full(palette))
+            fitCart(host)
+        } else {
+            unfitCart()
+        }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        if (cart == null || !palette.cartridge || shown == null) return
+        // The panel stands exactly where the window is drawn, its title plate included.
+        panel.layout(window[0], window[1], window[0] + panel.measuredWidth, window[1] + panel.measuredHeight)
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        val host = cart
+        if (host != null && palette.cartridge && shown != null) {
+            val basic = !pixels.full(palette)
+            if (host.prepare(pixels.surface, width, height, basic)) requestLayout()
+            pixels.surface.canvas = canvas
+            try { host.draw(pixels.surface, width, height, basic) } finally { pixels.surface.canvas = null }
+            // Paging or the move to the cursor scrolled the drawn body: the list follows it. (A finger's scrolling is
+            // handed to the drawn body as it happens, so any difference here is the drawn body's doing.)
+            if (scroll.scrollY / host.scale != host.scroll) {
+                syncing = true
+                scroll.scrollTo(0, host.scroll * host.scale)
+                syncing = false
+            }
+        }
+        super.dispatchDraw(canvas)
+    }
+
+    // The Cartridge popup is drawn above; the panel's views are there to be touched, typed into and read.
+    override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean =
+        if (cart != null && palette.cartridge && child === panel) false else super.drawChild(canvas, child, drawingTime)
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        pixels.refreshScale()
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (hasWindowFocus) pixels.refreshScale()
+    }
+
+    /** The Cartridge popup, made when the look is chosen; it takes over a popup that is open at that moment. */
+    private fun changeLooks() {
+        val spec = shown
+        val popups = owner
+        if (palette.cartridge) {
+            val host = CartPopupHost().also { it.requestFrame = { postInvalidateOnAnimation() } }
+            cart = host
+            if (spec != null && popups != null) {
+                host.adopt(spec, shownParent, popups, spec.selected, fieldFocused)
+                panel.animate().cancel(); panel.alpha = 1f; panel.translationY = 0f
+            }
+        } else {
+            cart = null
+            // The views were sized for the drawn popup: build them again at the original's sizes.
+            if (spec != null) { build(spec, shownParent); select(spec.selected) }
+        }
+        requestLayout()
+        invalidate()
+    }
+
+    /** Sizes the panel's views as the Cartridge popup draws them. */
+    private fun fitCart(host: CartPopupHost) {
+        val spec = shown ?: return
+        host.window(window)
+        panel.setPadding(0, 0, 0, 0)
+        (title.layoutParams as LinearLayout.LayoutParams).height = host.titleHeight
+        (rule.layoutParams as LinearLayout.LayoutParams).height = 0
+        (hints.layoutParams as LinearLayout.LayoutParams).height = host.hintsHeight
+        var child = 0
+        if (spec.message != null) (body.getChildAt(child++)?.layoutParams as? LinearLayout.LayoutParams)?.height = host.messageHeight
+        for (entry in 0 until spec.entries) {
+            val view = body.getChildAt(child++) ?: return
+            (view.layoutParams as LinearLayout.LayoutParams).height = host.entryHeight(entry)
+            view.minimumHeight = 0
+            if (view is TextView) view.minHeight = 0
+            if (entry == 0 && spec.text != null && view is FrameLayout) {
+                host.fieldInsets(insets)
+                view.setPadding(insets[0], insets[1], insets[2], insets[3])
+                field?.let { f ->
+                    f.minHeight = 0; f.minimumHeight = 0
+                    (f.layoutParams as LayoutParams).height = host.entryHeight(0) - insets[1] - insets[3]
+                }
+            }
+        }
+        (body.getChildAt(child)?.layoutParams as? LinearLayout.LayoutParams)?.height = host.endHeight
+    }
+
+    /** The views the panel always has, at the original's sizes (rows are made at those sizes). */
+    private fun unfitCart() {
+        panel.setPadding(dp(1), dp(1), dp(1), dp(1))
+        (title.layoutParams as LinearLayout.LayoutParams).height = -2
+        (rule.layoutParams as LinearLayout.LayoutParams).height = dp(1)
+        (hints.layoutParams as LinearLayout.LayoutParams).height = dp(30)
     }
     init {
         visibility = GONE
@@ -136,9 +270,15 @@ class PopupLayer(context: Context) : FrameLayout(context), PopupView {
         owner = popups
         val appearing = visibility != VISIBLE
         if (spec !== shown) build(spec, hasParent)
+        shownParent = hasParent
+        cart?.let { host ->
+            host.show(spec, hasParent, popups)
+            requestLayout()
+            invalidate()
+        }
         visibility = VISIBLE
         select(spec.selected)
-        if (appearing) {
+        if (appearing && cart == null) {
             panel.alpha = 0f; panel.translationY = -dp(10).toFloat()
             panel.animate().alpha(1f).translationY(0f).setDuration(140).start()
         }
@@ -152,6 +292,7 @@ class PopupLayer(context: Context) : FrameLayout(context), PopupView {
             f.clearFocus()
         }
         panel.animate().cancel()
+        cart?.hide()
         visibility = GONE
         shown = null
         owner = null
@@ -176,7 +317,13 @@ class PopupLayer(context: Context) : FrameLayout(context), PopupView {
             }, LinearLayout.LayoutParams(-1, -2))
         }
         spec.text?.let { value ->
-            val edit = EditText(context).apply {
+            val edit = object : EditText(context) {
+                // The drawn field shows the caret and the selection where Android has them.
+                override fun onSelectionChanged(selStart: Int, selEnd: Int) {
+                    super.onSelectionChanged(selStart, selEnd)
+                    cart?.let { it.caret(selStart, selEnd); this@PopupLayer.invalidate() }
+                }
+            }.apply {
                 setText(value.value); setSingleLine(); setSelectAllOnFocus(true)
                 filters = arrayOf<InputFilter>(InputFilter.LengthFilter(value.maxLength))
                 imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
@@ -188,12 +335,16 @@ class PopupLayer(context: Context) : FrameLayout(context), PopupView {
                 addTextChangedListener(object : TextWatcher {
                     override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                     override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-                    override fun afterTextChanged(s: Editable?) { value.value = s?.toString().orEmpty() }
+                    override fun afterTextChanged(s: Editable?) {
+                        value.value = s?.toString().orEmpty()
+                        if (cart != null) this@PopupLayer.invalidate()
+                    }
                 })
                 setOnEditorActionListener { _, action, _ ->
                     if (action == EditorInfo.IME_ACTION_DONE) { owner?.choose(1); true } else false
                 }
                 setOnFocusChangeListener { _, focused ->
+                    cart?.let { if (focused) it.focusField() else it.stopTyping() }
                     shown?.let { s -> if (focused) s.selected = 0; select(s.selected) }
                 }
             }
@@ -245,11 +396,20 @@ class PopupLayer(context: Context) : FrameLayout(context), PopupView {
             body.addView(row, LinearLayout.LayoutParams(-1, if (row is Button) dp(46) else -2))
         }
         body.addView(View(context), LinearLayout.LayoutParams(-1, dp(6)))
+        syncing = true
         scroll.scrollTo(0, 0)
+        syncing = false
     }
 
     /** Moves the visible cursor to [entry] and scrolls it into view. */
-    override fun select(entry: Int) = paintSelection(entry, scrollToEntry = true)
+    override fun select(entry: Int) {
+        cart?.let { it.select(entry); invalidate() }
+        paintSelection(entry, scrollToEntry = true)
+    }
+
+    override fun chosen(entry: Int) {
+        cart?.let { it.chosen(entry); invalidate() }
+    }
 
     private fun paintSelection(entry: Int, scrollToEntry: Boolean) {
         val spec = shown ?: return
@@ -292,7 +452,8 @@ class PopupLayer(context: Context) : FrameLayout(context), PopupView {
             if (onField && fieldFocused) add(keys.pair(org.thortracker.editor.Action.LEFT, org.thortracker.editor.Action.RIGHT) to "Cursor")
             add(keys.label(org.thortracker.editor.Action.CLEAR) to leave)
         })
-        if (scrollToEntry) reveal(entry)
+        // The drawn popup moves its own body to the cursor; the list follows it when it is drawn.
+        if (scrollToEntry && cart == null) reveal(entry)
     }
 
     private fun reveal(entry: Int) {
@@ -316,6 +477,7 @@ class PopupLayer(context: Context) : FrameLayout(context), PopupView {
     }
 
     override fun page(direction: Int) {
+        cart?.let { it.page(direction); invalidate(); return }
         scroll.smoothScrollBy(0, direction * maxOf(dp(48), scroll.height * 2 / 3))
     }
 
@@ -367,6 +529,8 @@ class PopupLayer(context: Context) : FrameLayout(context), PopupView {
 /** A strip of controller key badges, drawn like the tracker's own hint bar. */
 class KeyHints(context: Context) : View(context) {
     private val surface = CanvasSurface()
+    private val pixels = CartPixels(this)
+    private val art = CartKeyStripArt()
     private val ink = Ink(resources.displayMetrics.density, surface)
     var palette: Palette
         get() = ink.palette
@@ -386,6 +550,13 @@ class KeyHints(context: Context) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
+        if (palette.cartridge) {
+            // The footer's caps on the window's pixel grid.
+            art.set(hints)
+            pixels.place(art, width, height, pixels.scale())
+            pixels.draw(canvas, art, palette)
+            return
+        }
         canvas.drawColor(palette.LANE)
         surface.canvas = canvas
         val size = ink.dp(12f) * 0.82f

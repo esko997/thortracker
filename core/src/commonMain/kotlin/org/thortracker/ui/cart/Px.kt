@@ -114,6 +114,27 @@ class Px(private val c: Surface) {
         }
     }
 
+    /**
+     * Lays the canvas out at a [scale] chosen by the caller, for a strip of chrome beside a pane (a toolbar, a dock)
+     * that must share the pane's pixel size although it is far smaller than the minimum canvas. Canvas column 0
+     * starts [originX] physical pixels in and row 0 [originY] down, so the strip's grid can line up with the pane's.
+     * The cursor never blinks: such a strip is drawn only when something changes.
+     */
+    fun beginAt(width: Int, height: Int, scale: Int, originX: Int, originY: Int, full: Boolean) {
+        k = scale.coerceAtLeast(1)
+        w = ((width - originX) / k).coerceAtLeast(0)
+        h = ((height - originY) / k).coerceAtLeast(0)
+        ox = originX.toFloat()
+        oy = originY.toFloat()
+        this.full = full
+        nudge = 0
+        blink = 0
+        buffered = c.blitsPixels
+        if (buffered) {
+            if (buffer.size != w * h) buffer = IntArray(w * h) else buffer.fill(0)
+        }
+    }
+
     /** Puts the frame on screen where it was drawn into memory. The pane calls this once, after everything is drawn. */
     fun end() {
         if (buffered) c.blitPixels(buffer, w, h, ox, oy, k)

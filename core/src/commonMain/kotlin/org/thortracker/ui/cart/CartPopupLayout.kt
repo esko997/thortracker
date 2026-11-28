@@ -23,6 +23,7 @@ internal class CartPopupLayout {
     private var keys: Keymap? = null
     private var onField = false
     private var typing = false
+    private var systemKeyboard = false
 
     /** The window frame: left, top (the plate rises [PLATE_RISE] above it), width and height. */
     var x = 0; private set
@@ -97,12 +98,12 @@ internal class CartPopupLayout {
      * parent underneath, [cursor] the selected entry and [typing] whether the field has the keyboard: the hints
      * name what A does there.
      */
-    fun update(p: Px, spec: PopupSpec, nested: Boolean, keys: Keymap, cursor: Int, typing: Boolean): Boolean {
+    fun update(p: Px, spec: PopupSpec, nested: Boolean, keys: Keymap, cursor: Int, typing: Boolean, systemKeyboard: Boolean = false): Boolean {
         val onField = spec.text != null && cursor == 0
         if (spec === this.spec && nested == this.nested && p.w == canvasW && p.h == canvasH && keys === this.keys &&
-            onField == this.onField && typing == this.typing) return false
+            onField == this.onField && typing == this.typing && systemKeyboard == this.systemKeyboard) return false
         this.spec = spec; this.nested = nested; canvasW = p.w; canvasH = p.h; this.keys = keys
-        this.onField = onField; this.typing = typing
+        this.onField = onField; this.typing = typing; this.systemKeyboard = systemKeyboard
         build(p, spec, nested, keys)
         return true
     }
@@ -221,7 +222,9 @@ internal class CartPopupLayout {
             hint("Button", "BIND IT"); hint("Back", "CANCEL"); hint("Sel L2 R2 L3 +", "CHORD"); hint("L2+R2 +", "BOTH")
         } else {
             hint(keys.pair(Action.UP, Action.DOWN), "MOVE")
-            hint(keys.label(Action.EDIT), if (onField) (if (typing) "DONE" else "TYPE") else "CHOOSE")
+            // With the system's keyboard (Android) A on the field only brings that keyboard back, as the original says.
+            hint(keys.label(Action.EDIT), if (onField) (if (typing) (if (systemKeyboard) "KEYBOARD" else "DONE") else "TYPE") else "CHOOSE")
+            if (onField && typing && systemKeyboard) hint(keys.pair(Action.LEFT, Action.RIGHT), "CURSOR")
             if (scrolls) hint("L1 R1", "PAGE")
             hint(keys.label(Action.CLEAR), if (spec.items.any { it.action == null }) "BACK" else "CLOSE")
         }

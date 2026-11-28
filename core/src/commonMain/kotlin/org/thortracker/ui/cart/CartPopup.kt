@@ -71,6 +71,22 @@ internal class CartPopup {
     /** Set by a host that draws only when asked: called once for each frame in which something is still moving. */
     var requestFrame: (() -> Unit)? = null
 
+    /**
+     * Set by a host whose popup has a surface of its own (Android's popup layer): the canvas is then handed over as
+     * one image, like a pane's, instead of as rectangles drawn over what is there.
+     */
+    var ownsSurface = false
+
+    /**
+     * Set by a host whose text field is typed into with the system's keyboard (Android): A on the field brings that
+     * keyboard back rather than ending the typing, and while typing the left and right buttons move the caret.
+     */
+    var systemKeyboard = false
+
+    // Where the host's text field has its caret and selection; -1 when it does not say (the caret is at the end).
+    private var caretStart = -1
+    private var caretEnd = -1
+
     // Whether the host is drawing frame after frame: the last call to draw, and how many came close together.
     private var lastDraw = NEVER
     private var streak = 0
@@ -88,6 +104,9 @@ internal class CartPopup {
     private var fieldText = ""
     private var fieldCount = ""
     private var fieldFull = false
+    private var fieldCaret = -1
+    private var fieldFirst = 0
+    private var fieldLead = 0
 
     // Where a popup was scrolled to when a choice covered it, so Back returns to the same view.
     private val leftSpecs = arrayOfNulls<PopupSpec>(REMEMBERED)
@@ -224,18 +243,7 @@ internal class CartPopup {
         c.fillRect(0f, 0f, width, height, SCRIM)
 
         val l = layout
-        owner?.let { keymap = it.keys }
-        if (l.update(p, s, hasParent, keymap, cursor, editing && s.text != null)) fieldValue = null
-        while (paging != 0) {
-            val step = if (paging > 0) 1 else -1
-            scroll = l.paged(scroll, step)
-            paging -= step
-        }
-        if (reveal != REVEAL_NONE) {
-            scroll = l.reveal(cursor, scroll, reveal == REVEAL_CENTRE)
-            reveal = REVEAL_NONE
-        }
-        scroll = scroll.coerceIn(0, l.scrollMax)
+        settle(p, s)
 
         // The window opens from its middle in a few steps, empty until it is whole.
         if (opening) {
@@ -249,6 +257,7 @@ internal class CartPopup {
                 val part = (l.h * (step + 1) / OPEN_STEPS).coerceAtLeast(6)
                 p.frame(l.x, l.y + (l.h - part) / 2, l.w, part)
                 laid = null
+                p.end()
                 requestFrame?.invoke()
                 return
             }
@@ -259,13 +268,60 @@ internal class CartPopup {
 
         window(p, s, l, flashing, valueFlash)
         laid = spec
+        p.end()
         if (moving) requestFrame?.invoke()
+    }
+
+    /** Lays the popup on screen out on [p], with the paging and the move to the cursor that are waiting. */
+    private fun settle(p: Px, s: PopupSpec) {
+        val l = layout
+        owner?.let { keymap = it.keys }
+        if (l.update(p, s, hasParent, keymap, cursor, editing && s.text != null, systemKeyboard)) fieldValue = null
+        while (paging != 0) {
+            val step = if (paging > 0) 1 else -1
+            scroll = l.paged(scroll, step)
+            paging -= step
+        }
+        if (reveal != REVEAL_NONE) {
+            scroll = l.reveal(cursor, scroll, reveal == REVEAL_CENTRE)
+            reveal = REVEAL_NONE
+        }
+        scroll = scroll.coerceIn(0, l.scrollMax)
+    }
+
+    /**
+     * Lays the popup out over [width] by [height] physical pixels of [c] without drawing it, for a host that places
+     * views of its own where the popup's rows will be (Android keeps real, accessible buttons there). Returns false
+     * when no popup is showing.
+     */
+    fun prepare(c: Surface, width: Int, height: Int, basic: Boolean): Boolean {
+        val s = shown ?: return false
+        val p = canvas(c)
+        p.begin(width, height, zoom, !basic && requestFrame != null, clock.millis(), blinking = false)
+        settle(p, s)
+        return true
+    }
+
+    /** The canvas the popup was last laid out on, for a host that converts its places to physical pixels. */
+    val canvas: Px? get() = px
+
+    /** Scrolls the body to [rows] canvas rows from its top, as a host's own scrolling (a finger, a screen reader) left it. */
+    fun scrollTo(rows: Int) {
+        scroll = rows.coerceIn(0, layout.scrollMax)
+        reveal = REVEAL_NONE
+        paging = 0
+    }
+
+    /** Where the host's text field has its caret ([end]) and the selection's other end ([start]); -1 for the end of the text. */
+    fun caret(start: Int, end: Int) {
+        caretStart = start
+        caretEnd = end
     }
 
     private fun canvas(c: Surface): Px {
         px?.let { if (pxOver === c) return it }
         pxOver = c
-        return Px(Rectangles(c)).also { px = it }
+        return Px(if (ownsSurface) c else Rectangles(c)).also { px = it }
     }
 
     private fun window(p: Px, s: PopupSpec, l: CartPopupLayout, flashing: Boolean, valueFlash: Boolean) {
@@ -387,19 +443,40 @@ internal class CartPopup {
         p.rect(bx + 1, by + 1, bw - 2, FIELD_BOX - 2, Cart.NIGHT)
         val typing = editing
         val value = field.value
-        if (value !== fieldValue || bw != fieldRoom) {
+        val caret = if (caretEnd in 0..value.length) caretEnd else value.length
+        if (value !== fieldValue || bw != fieldRoom || caret != fieldCaret) {
             fieldValue = value
             fieldRoom = bw
+            fieldCaret = caret
             fieldCount = "${value.length}/${field.maxLength}"
             fieldFull = value.length >= field.maxLength
-            // The end of a long text stays in view: that is where the caret is.
+            // The end of a long text stays in view, or the part around the caret when the host says where it is.
             val room = (bw - 8 - p.textWidth(fieldCount) - 8) / CartFont.ADVANCE
-            fieldText = if (value.length <= room) value else "…" + value.substring(value.length - maxOf(0, room - 1))
+            if (value.length <= room) {
+                fieldText = value; fieldFirst = 0
+            } else if (caret >= value.length - (room - 1)) {
+                fieldFirst = value.length - maxOf(0, room - 1)
+                fieldText = "…" + value.substring(fieldFirst)
+            } else {
+                // The caret is further back: show the letters from it on, marked as cut at both ends where they are.
+                fieldFirst = maxOf(0, caret - room / 2)
+                val lead = if (fieldFirst > 0) 1 else 0
+                val end = minOf(value.length, fieldFirst + room - lead - 1)
+                fieldText = (if (lead == 1) "…" else "") + value.substring(fieldFirst, end) + (if (end < value.length) "…" else "")
+            }
+            fieldLead = if (fieldText.startsWith("…") && fieldFirst > 0) 1 else 0
         }
         p.textRight(fieldCount, bx + bw - 4, by + 4, if (fieldFull) Cart.ERROR else Cart.SLATE)
+        // A selection the host reports (all of the text when the field is first given focus) is shown as a block.
+        if (typing && caretStart >= 0 && caretStart != caret) {
+            val from = (minOf(caretStart, caret) - fieldFirst + fieldLead).coerceIn(fieldLead, fieldText.length)
+            val to = (maxOf(caretStart, caret) - fieldFirst + fieldLead).coerceIn(fieldLead, fieldText.length)
+            if (to > from) p.rect(bx + 3 + from * CartFont.ADVANCE, by + 3, (to - from) * CartFont.ADVANCE + 1, 9, Cart.SLATE)
+        }
         p.text(fieldText, bx + 4, by + 4, Cart.BONE)
         // The caret stands where the next letter goes, and blinks with the cursor.
-        if (typing && p.blink == 0) p.rect(bx + 4 + fieldText.length * CartFont.ADVANCE, by + 3, 1, 9, Cart.WHITE)
+        val at = (caret - fieldFirst + fieldLead).coerceIn(0, fieldText.length)
+        if (typing && p.blink == 0) p.rect(bx + 4 + at * CartFont.ADVANCE - (if (at > 0 && caretEnd >= 0) 1 else 0), by + 3, 1, 9, Cart.WHITE)
         if (on) p.cursor(bx - 1, by - 1, bw + 2, FIELD_BOX + 2, typing)
     }
 
