@@ -173,11 +173,14 @@ internal class CartSound(private val v: PaneView) {
      * [previousKeys] and [nextKeys] name the buttons that step through the slots; they are drawn as caps at the two
      * ends (quietly when [keysLive] is false, because the focused control uses those buttons for something else) and
      * can be tapped. [focused] puts the cursor on the selected slot, for screens where the slot is a field. [digits]
-     * is how many hex digits a slot's number has: 2, or 1 for a set the app numbers 0 to F.
+     * is how many hex digits a slot's number has: 2, or 1 for a set the app numbers 0 to F. [labels], when given,
+     * letters slot i with `labels[i]` instead of a number, for a set whose members have names. [widest] is the most
+     * a slot may be wide: a short strip then stands in the middle with the caps at its ends.
      */
     fun slots(
         p: Px, count: Int, selected: Int, firstNumber: Int, art: SlotArt,
         previousKeys: String, nextKeys: String, keysLive: Boolean, focused: Boolean, held: Boolean, digits: Int = 2,
+        labels: Array<String>? = null, widest: Int = Int.MAX_VALUE,
     ) {
         if (selected != lastSlot) {
             if (lastSlot >= 0 && p.full) bumpStart = v.motion.start()
@@ -185,7 +188,7 @@ internal class CartSound(private val v: PaneView) {
         }
         val y = STRIP_TOP
         val capRoom = maxOf(p.capWidth(previousKeys), p.capWidth(nextKeys))
-        val sw = (p.w - 2 * (8 + capRoom + 3)) / count
+        val sw = minOf((p.w - 2 * (8 + capRoom + 3)) / count, widest)
         val left = (p.w - sw * count + 1) / 2
         val capColour = if (keysLive) Cart.FOG else Cart.SLATE
         p.cap(left - 3 - p.capWidth(previousKeys), y + 8, previousKeys, capColour)
@@ -198,7 +201,7 @@ internal class CartSound(private val v: PaneView) {
             val x = left + i * sw
             val yy = if (on && bumping) y - 2 else y
             p.frame(x, yy, sw - 1, STRIP_HEIGHT, if (on) Cart.SLATE else Cart.DUSK, if (on) Cart.GOLD else Cart.SLATE)
-            val number = if (digits == 1) EditorSession.hex1(firstNumber + i) else EditorSession.hex2(firstNumber + i)
+            val number = if (labels != null && i < labels.size) labels[i] else if (digits == 1) EditorSession.hex1(firstNumber + i) else EditorSession.hex2(firstNumber + i)
             p.text(number, x + 4, yy + 4, if (on) Cart.BONE else if (art.slotUsed(firstNumber + i)) Cart.FOG else UNUSED)
             art.slotArt(p, firstNumber + i, x + 4, yy + 13, sw - 9, 9, on)
             hits.add(SLOT + i, x, y, sw, STRIP_HEIGHT)

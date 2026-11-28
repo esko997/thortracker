@@ -296,4 +296,6 @@ object SccWaveView : SystemView() {
     }
 
     override fun painter(pane: PaneView): Painter = SccWavePainter(pane)
+
+    override fun cartPainter(pane: PaneView): Painter = SccCartWavePainter(pane)
 }

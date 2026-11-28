@@ -261,4 +261,6 @@ object PceWaveView : SystemView() {
     }
 
     override fun painter(pane: PaneView): Painter = PceWavePainter(pane)
+
+    override fun cartPainter(pane: PaneView): Painter = PceCartWavePainter(pane)
 }
