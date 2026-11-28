@@ -168,11 +168,13 @@ internal class CartRows(private val v: PaneView) {
     /**
      * A row with one chip per choice, [selected] lit (-1: none). A chip carries its word from [words], or the
      * caller's picture when [art] is given; [value] is the selected choice in words, shown where there is room.
+     * [letters], when given, is the longest [value] gets beside picture chips: a wide list keeps exactly that much
+     * room for it, where it otherwise keeps room for a short word.
      */
-    fun chips(id: Int, label: String, value: String, words: Array<String>, selected: Int, enabled: Boolean = true, art: ChipArt? = null) {
+    fun chips(id: Int, label: String, value: String, words: Array<String>, selected: Int, enabled: Boolean = true, art: ChipArt? = null, letters: Int = 0) {
         val i = add(id, CHIPS, label, value, enabled)
         this.words[i] = words; arts[i] = art; ats[i] = selected
-        lows[i] = 0; highs[i] = words.size - 1
+        lows[i] = 0; highs[i] = words.size - 1; rooms[i] = letters
     }
 
     /**
@@ -302,7 +304,7 @@ internal class CartRows(private val v: PaneView) {
         }
         val n = highs[i] + 1
         val named = arts[i] == null
-        val pictureRoom = PICTURE_LETTERS * CartFont.ADVANCE + 3
+        val pictureRoom = if (rooms[i] > 0) rooms[i] * CartFont.ADVANCE + 4 else PICTURE_LETTERS * CartFont.ADVANCE + 3
         val pitch = if (named) (right - cx + 1) / n else (right - cx - pictureRoom) / n
         if (named && !wordsFit(p, i, pitch)) {
             // Words too long for chips beside the label: the row says its value and is changed with the buttons.

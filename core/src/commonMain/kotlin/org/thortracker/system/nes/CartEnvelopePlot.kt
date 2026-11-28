@@ -28,12 +28,15 @@ internal class CartEnvelopePlot(private val v: PaneView) {
      * and [zero] the middle of a signed scale. [loop] marks and names the loop region, filled with [loopFill];
      * [release] the release point. [back] lies behind the graph. [text] is the title and the cursor's step number, [quiet] the other lettering and the append
      * position. The cursor is [cursor] where the controller is, [held] while Edit is held and [idle] when the
-     * cursor is elsewhere on the screen; a bar that just changed is [flash].
+     * cursor is elsewhere on the screen; a bar that just changed is [flash]. [bands], for a machine whose display is a
+     * level meter, paints a plain bar of a scale that starts at zero or above by height instead of in [bar]: the
+     * scale's values in equal bands from the floor up, one colour each.
      */
     class Colours(
         val back: Int, val rule: Int, val zero: Int, val bar: Int, val cap: Int, val muted: Int,
         val loop: Int, val loopFill: Int, val release: Int, val text: Int, val quiet: Int,
         val cursor: Int = Cart.GOLD, val held: Int = Cart.WHITE, val idle: Int = quiet, val flash: Int = Cart.WHITE,
+        val bands: IntArray? = null,
     )
 
     /** Names a value on the scale ("15", "+12", "C"). [key] is the caller's, as given to [draw]. */
@@ -256,7 +259,17 @@ internal class CartEnvelopePlot(private val v: PaneView) {
                 muted -> colours.muted
                 else -> colours.bar
             }
-            p.rect(bx, t, cw - 1, b - t + 1, body)
+            val bands = colours.bands
+            if (bands == null || lo < 0 || lit || on || muted) p.rect(bx, t, cw - 1, b - t + 1, body)
+            else {
+                // By height: band k holds the k-th share of the scale's values, and ends on the row of its top value.
+                var under = b + 1
+                for (k in bands.indices) {
+                    val a = maxOf(t, if (k == bands.size - 1) t else bottom - (((k + 1) * (n + 1) / bands.size - 1) * span + n / 2) / n)
+                    if (under > a) p.rect(bx, a, cw - 1, under - a, bands[k])
+                    under = minOf(under, a)
+                }
+            }
             if (!lit && !on && !muted && colours.cap != colours.bar) p.rect(bx, vy, cw - 1, 1, colours.cap)
         }
 
