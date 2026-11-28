@@ -246,6 +246,15 @@ object SidPrograms {
         return listOf(modeField, value)
     }
 
+    /** How many columns [fields] gives [row], without building them. */
+    fun fieldCount(table: Int, row: SidRow): Int = when (kindOf(table, row)) {
+        Kind.WAVEFORM, Kind.FILTER_SET -> 8
+        Kind.SILENT -> 7
+        Kind.DELAY -> 4
+        Kind.HOLD, Kind.COMMAND, Kind.MODULATE -> 3
+        Kind.PULSE_SET, Kind.CUTOFF, Kind.JUMP -> 2
+    }
+
     /** The editable columns of [row] in a [table] program of [size] rows; the first is always its [Kind]. */
     fun fields(table: Int, row: SidRow, size: Int): List<Field> {
         val kind = kindOf(table, row)
