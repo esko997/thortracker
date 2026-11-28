@@ -82,7 +82,7 @@ data class Opl3Instrument(
     val operatorCount: Int get() = if (fourOp) 4 else 2
 
     /** True when operator [op] (0-based) is a carrier (heard; volume scales it) under the algorithm. */
-    fun isCarrier(op: Int): Boolean = op in carriers(fourOp, algorithm)
+    fun isCarrier(op: Int): Boolean = op in 0..3 && carrierMask(fourOp, algorithm) shr op and 1 != 0
 
     /** Operator [op] (0-based) replaced. */
     fun withOperator(op: Int, value: Opl3Operator): Opl3Instrument =
@@ -112,6 +112,16 @@ data class Opl3Instrument(
             2 -> setOf(0, 3)
             3 -> setOf(0, 2, 3)
             else -> setOf(3)
+        }
+
+        /** [carriers] as a bit set (bit k: operator k), which building costs nothing: painters ask it every frame. */
+        private fun carrierMask(fourOp: Boolean, algorithm: Int): Int = if (!fourOp) {
+            if (algorithm == 1) 0b0011 else 0b0010
+        } else when (algorithm) {
+            1 -> 0b1010
+            2 -> 0b1001
+            3 -> 0b1101
+            else -> 0b1000
         }
 
         /** A 2-op instrument; operators 3/4 copy 1/2 so switching it to 4-op starts from the same sound. */

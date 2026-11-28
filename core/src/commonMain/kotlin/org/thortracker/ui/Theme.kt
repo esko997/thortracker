@@ -30,6 +30,10 @@ class Palette private constructor(
     val KEY_WHITE_TEXT: Int = 0xFF3A4450.toInt(),
     val KEY_BLACK: Int = 0xFF262C35.toInt(),
     val KEY_BLACK_TEXT: Int = 0xFFDCE3EA.toInt(),
+    /** The pixel look: views with a Cartridge painter draw on a whole-pixel canvas; the rest use these colours. */
+    val cartridge: Boolean = false,
+    /** Cartridge without motion: the same pixels, every effect at its end state. */
+    val basic: Boolean = false,
 ) {
     fun channel(i: Int): Int = channels[i.mod(channels.size)]
 
@@ -76,12 +80,37 @@ class Palette private constructor(
                 0xFFC8C2FF.toInt(), 0xFFA0F0EF.toInt(), 0xFFFFBDD3.toInt(),
             ),
         )
-        val all: List<Palette> = listOf(SLATE, PAPER, CONTRAST)
+        private val CARTRIDGE_LANES = intArrayOf(
+            0xFF5FE0B7.toInt(), 0xFF5AB6FF.toInt(), 0xFFFF6FA8.toInt(), 0xFFFF9A4D.toInt(),
+            0xFFB6E05F.toInt(), 0xFFB08CFF.toInt(), 0xFF5FD6E6.toInt(), 0xFFE0C890.toInt(),
+        )
+
+        private fun cartridge(id: String, name: String, basic: Boolean) = Palette(
+            id, name,
+            BG = 0xFF1A1A33.toInt(), LANE = 0xFF1E1E3B.toInt(), BEAT = 0xFF212244.toInt(),
+            BAR = 0xFF2A2C58.toInt(), RULE = 0xFF4B5192.toInt(), TEXT = 0xFFF2EFDC.toInt(),
+            DIM = 0xFF8F94C9.toInt(), FAINT = 0xFF5E64A8.toInt(), PLAYHEAD = 0xFFFFC53D.toInt(),
+            // Not lane colours: a lane colour only ever names a channel, and these sit beside channel names.
+            WRITE = 0xFFE63C50.toInt(), LISTEN = 0xFFA8E6FF.toInt(), CURSOR_FILL = 0xFF34376F.toInt(),
+            ERROR = 0xFFFF7A6B.toInt(), FOCUS = 0xFFF2EFDC.toInt(), FOCUS_ACCENT = 0xFFFFC53D.toInt(),
+            channels = CARTRIDGE_LANES, cartridge = true, basic = basic,
+        )
+
+        /**
+         * The pixel look and its motionless tier. They are listed with the palettes so that every host offers,
+         * stores and restores them through the colour theme it already has.
+         */
+        val CARTRIDGE = cartridge("cartridge", "Cartridge", basic = false)
+        val CARTRIDGE_BASIC = cartridge("cartridge-basic", "Cartridge basic", basic = true)
+
+        val all: List<Palette> = listOf(SLATE, PAPER, CONTRAST, CARTRIDGE, CARTRIDGE_BASIC)
 
         /** Stable workspace preference IDs, independent of display names; missing/unknown values use Slate. */
         fun fromId(id: String?): Palette = when (id) {
             PAPER.id -> PAPER
             CONTRAST.id -> CONTRAST
+            CARTRIDGE.id -> CARTRIDGE
+            CARTRIDGE_BASIC.id -> CARTRIDGE_BASIC
             else -> SLATE
         }
 

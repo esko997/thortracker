@@ -80,7 +80,8 @@ internal object StudioSoundView : SystemView() {
     override fun normalise(v: ViewController) {
         val st = v.state
         st.instrument = st.instrument.coerceIn(1, StudioSound.SLOTS)
-        val lane = st.listenChannel.coerceIn(v.song.studio.tracks.indices)
+        // Bounds, not the list's indices: that range would be made again before every frame.
+        val lane = st.listenChannel.coerceIn(0, v.song.studio.tracks.size - 1)
         if (st.listenChannel != lane) {
             panel(st).invalidate()
             st.listenChannel = lane
@@ -93,7 +94,7 @@ internal object StudioSoundView : SystemView() {
         val current = patch(v.song, st)
         if (current is ModularPatch) ModularControls.normalise(st, current.graph)
         val sampler = current as? SamplerPatch
-        if (sampler != null && sampler.slices.none { it.id == st.samplerSlice })
+        if (sampler != null && !hasSlice(sampler.slices, st.samplerSlice))
             st.samplerSlice = sampler.defaultSlice ?: sampler.slices.firstOrNull()?.id ?: 0
         st.instField = when {
             st.instField < 0 -> MODE
@@ -101,6 +102,12 @@ internal object StudioSoundView : SystemView() {
             else -> st.instField.coerceAtMost(lastField(v))
         }
         st.textPos = st.textPos.coerceIn(0, NAME_LIMIT - 1)
+    }
+
+    /** Whether [slices] holds the slice [id]: an index loop, as none {} would make an iterator before every frame. */
+    private fun hasSlice(slices: List<StudioSlice>, id: Int): Boolean {
+        for (i in slices.indices) if (slices[i].id == id) return true
+        return false
     }
 
     override fun subject(state: ViewState) = state.instrument
@@ -377,4 +384,6 @@ internal object StudioSoundView : SystemView() {
     }
 
     override fun painter(pane: PaneView): Painter = StudioInstrumentPainter(pane)
+
+    override fun cartPainter(pane: PaneView): Painter = StudioCartSoundPainter(pane)
 }

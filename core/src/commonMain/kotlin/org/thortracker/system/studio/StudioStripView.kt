@@ -4,6 +4,7 @@ import org.thortracker.editor.*
 import org.thortracker.model.Song
 import org.thortracker.system.SystemView
 import org.thortracker.ui.PaneView
+import org.thortracker.ui.Painter
 
 /** The strip addresses one track or one shared return. A pedal stays selected by ID when moved. */
 internal object StudioStripView : SystemView() {
@@ -20,7 +21,13 @@ internal object StudioStripView : SystemView() {
     override val gestureLabel = "Edit strip"
     fun address(s: ViewState) = if (s.stripBus < 0) s.channel else -1 - s.stripBus
     fun chain(s: StudioSound, st: ViewState): List<StudioInsert> = if (st.stripBus < 0) s.tracks[st.channel].inserts else s.buses[st.stripBus].inserts
-    fun pedal(s: StudioSound, st: ViewState): StudioInsert? = if (st.stripPedal == 0) null else chain(s, st).firstOrNull { it.id == st.stripPedal }
+    fun pedal(s: StudioSound, st: ViewState): StudioInsert? {
+        if (st.stripPedal == 0) return null
+        // An index loop: firstOrNull {} makes an iterator, and normalise asks this before every frame.
+        val chain = chain(s, st)
+        for (i in chain.indices) if (chain[i].id == st.stripPedal) return chain[i]
+        return null
+    }
     fun lastStripField(st: ViewState) = if (st.stripBus < 0) WRITE else GAIN
     fun routeName(s: StudioSound, st: ViewState) = if (st.stripBus < 0) "Track ${s.tracks[st.channel].midi.id}" else "Return ${'A' + st.stripBus}"
     fun usb(v: ViewController) = v.state.stripBus < 0 && v.song.studio.tracks[v.state.channel].target == StudioTarget.USB_MIDI
@@ -261,6 +268,7 @@ internal object StudioStripView : SystemView() {
         h+=Hint(v.lr(),"Select control"); h+=Hint(v.k(Action.EDIT),"Open"); h+=Hint(v.editLr(),"Adjust"); h+=Hint(v.channels(),"Track"); h+=Hint(v.k(Action.AUDITION),"Listen")
     }
     override fun painter(pane: PaneView) = StudioStripPainter(pane)
+    override fun cartPainter(pane: PaneView): Painter = StudioCartStripPainter(pane)
 }
 
 internal fun studioExact(menu: MenuContext, label:String, n:Int, range:IntRange, labels:List<String> = emptyList(), set:(Int)->Unit) {

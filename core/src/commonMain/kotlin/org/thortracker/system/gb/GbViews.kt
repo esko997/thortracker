@@ -313,6 +313,8 @@ object GbSoundView : SystemView() {
 
     override fun painter(pane: PaneView): Painter = SoundPainter(pane)
 
+    override fun cartPainter(pane: PaneView): Painter = GbCartSoundPainter(pane)
+
     private fun defaultSound(kind: GbBank, slot: Int) = GbInstrument(name = "Sound ${EditorSession.hex2(slot)}", kind = kind)
 }
 
@@ -484,4 +486,6 @@ object GbWaveView : SystemView() {
     }
 
     override fun painter(pane: PaneView): Painter = WavePainter(pane)
+
+    override fun cartPainter(pane: PaneView): Painter = GbCartWavePainter(pane)
 }

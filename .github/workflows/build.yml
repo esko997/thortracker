@@ -142,7 +142,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
       # Keep core compilation separate; the release optimizer needs a CI-only 2 GiB heap.
       - name: Shared core and pinned x64 toolchain
-        run: ./gradlew --no-daemon --console=plain --configure-on-demand --max-workers=1 :core:compileKotlinLinuxX64
+        # The core's native compile needs the same 2 GiB heap as the link since the Cartridge screens joined it.
+        run: >-
+          ./gradlew --no-daemon --console=plain --configure-on-demand --max-workers=1
+          '-Dorg.gradle.jvmargs=-Xmx2048m -XX:MaxMetaspaceSize=512m -XX:+UseSerialGC -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8'
+          :core:compileKotlinLinuxX64
       - name: Release executable
         run: >-
           /usr/bin/time -v ./gradlew --no-daemon --console=plain --configure-on-demand --max-workers=1
@@ -190,7 +194,11 @@ jobs:
           packages: 'platform-tools platforms;android-35'
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
       - name: Shared core and pinned ARM64 toolchain
-        run: ./gradlew --no-daemon --console=plain --max-workers=2 :core:compileKotlinLinuxArm64
+        # With the 1 GiB default the Gradle daemon died after 22 minutes of this compile (2026-11-28).
+        run: >-
+          ./gradlew --no-daemon --console=plain --max-workers=1
+          '-Dorg.gradle.jvmargs=-Xmx2048m -XX:MaxMetaspaceSize=512m -XX:+UseSerialGC -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8'
+          :core:compileKotlinLinuxArm64
       - name: Build pinned upstream SDL2 for linking only
         run: brick/tools/build-sdl2-link.sh
       - name: Build isolated modular capacity probe

@@ -76,7 +76,9 @@ class ColourThemeTest {
                     surface.clear()
                     pane.draw(1024, 768)
                     assertEquals("${system.id} $kind ${palette.id}", palette.BG, surface.fills.first())
-                    assertTrue(surface.textColours.contains(palette.TEXT))
+                    // A view ported to the Cartridge look draws its lettering as filled rectangles, not platform text.
+                    assertTrue("${system.id} $kind ${palette.id}", surface.textColours.contains(palette.TEXT) ||
+                        (palette.cartridge && surface.fills.contains(palette.TEXT)))
                 }
             }
             assertSame(Palette.SLATE, other.palette)
@@ -92,7 +94,8 @@ class ColourThemeTest {
             surface.clear()
             popup.draw(surface, 640f, 480f)
             assertTrue(surface.fills.contains(palette.BG))
-            assertTrue(surface.textColours.contains(palette.TEXT))
+            // The Cartridge popup, like a ported view, draws its lettering as filled rectangles.
+            assertTrue(palette.id, surface.textColours.contains(palette.TEXT) || (palette.cartridge && surface.fills.contains(palette.TEXT)))
             assertSame(spec, popups.top)
         }
     }

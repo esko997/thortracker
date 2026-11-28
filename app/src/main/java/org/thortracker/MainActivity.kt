@@ -558,6 +558,7 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
             val dockFocused = shell.dock.hasFocus()
             if (attached) forgetVirtualInput()
             shell.dockShown = !attached
+            hosts.values.forEach { it.popup.fingerRows = !attached }
             hosts[0]?.layoutDock()
             // A focused dock button must not hand focus to the header; drawer and popup focus stay where they are.
             if (dockFocused && !shell.drawerOpen && !popups.isOpen) hosts[0]?.tracker?.requestFocus()
@@ -810,6 +811,8 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
                 transport.requested, initialized)
             val popupHere = popups.isOpen && popups.display == index
             val touchBarShown = host.touchShell?.dockShown == true
+            // Finger-sized popup rows on every display while the touch chrome shows (no physical controller).
+            host.popup.fingerRows = hosts[0]?.touchShell?.dockShown == true
             host.handle.visibility = if (!controllerConnected && !touchBarShown && documentReady && !popupHere && !host.toolbar.revealed) View.VISIBLE else View.GONE
             host.setModal(popupHere, if (popupHere) popups.top?.capture else null)
         }
@@ -1713,6 +1716,15 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
             applyPalette(palette)
             (if (index == 0) window else secondary?.window)?.let(::applyWindowPalette)
             touchShell?.dockShown = !controllerConnected
+            popup.fingerRows = (if (index == 0) touchShell else hosts[0]?.touchShell)?.dockShown == true
+            // The chrome draws at this display's pane's pixel size, on its grid; it follows a zoom step or a resize.
+            toolbar.pane = tracker
+            handle.pane = tracker
+            tracker.onGridChanged = {
+                touchShell?.gridChanged()
+                toolbar.requestLayout(); toolbar.invalidate()
+                handle.invalidate()
+            }
             layoutDock()
         }
 

@@ -246,6 +246,15 @@ object SidPrograms {
         return listOf(modeField, value)
     }
 
+    /** How many columns [fields] gives [row], without building them. */
+    fun fieldCount(table: Int, row: SidRow): Int = when (kindOf(table, row)) {
+        Kind.WAVEFORM, Kind.FILTER_SET -> 8
+        Kind.SILENT -> 7
+        Kind.DELAY -> 4
+        Kind.HOLD, Kind.COMMAND, Kind.MODULATE -> 3
+        Kind.PULSE_SET, Kind.CUTOFF, Kind.JUMP -> 2
+    }
+
     /** The editable columns of [row] in a [table] program of [size] rows; the first is always its [Kind]. */
     fun fields(table: Int, row: SidRow, size: Int): List<Field> {
         val kind = kindOf(table, row)
@@ -332,7 +341,9 @@ object SidPrograms {
                     Kind.PULSE_SET -> { value = ((row.left and 0x0F) shl 8) or row.right; i++; left = -1 }
                     Kind.CUTOFF -> { value = row.right; i++; left = -1 }
                     Kind.FILTER_SET -> { i++; continue } // sets passband/routing; the cutoff follows on this tick
-                    Kind.MODULATE -> left = row.left
+                    // A sweep of no ticks (a byte the editor never writes, but a file can hold) passes in one tick;
+                    // left at zero it would never advance and this loop would not end.
+                    Kind.MODULATE -> if (row.left == 0) { i++; left = -1 } else left = row.left
                     else -> { i++; left = -1 }
                 }
             }

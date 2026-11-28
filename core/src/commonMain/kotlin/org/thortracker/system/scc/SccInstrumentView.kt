@@ -99,7 +99,8 @@ object SccInstrumentView : SystemView() {
         st.envelope = st.envelope.coerceIn(0, SccEnvelopeKind.entries.size - 1)
         SccSoundFace.settle(v)
         st.listenChannel = st.listenChannel.coerceIn(0, song.system.channels.size - 1)
-        st.envStep = st.envStep.coerceIn(0, lastStep(envelope(song, st)))
+        // This runs before every frame: an empty slot's envelope is read from the preset it starts from, not from a new sound.
+        st.envStep = st.envStep.coerceIn(0, lastStep(kind(st).of(sound(song, st) ?: SccPresets.ALL.first().instrument)))
     }
 
     override fun subject(state: ViewState): Int = state.instrument
@@ -480,4 +481,5 @@ object SccInstrumentView : SystemView() {
     }
 
     override fun painter(pane: PaneView): Painter = SccSoundPainter(pane)
+    override fun cartPainter(pane: PaneView): Painter = SccCartSoundPainter(pane)
 }

@@ -101,9 +101,12 @@ object AyInstrumentView : SystemView() {
     /** The furthest step the cursor reaches on an envelope: the append position after the last step, while there is room. */
     fun lastStep(e: NesEnvelope): Int = minOf(e.values.size, NesEnvelope.MAX_LENGTH - 1)
 
+    /** The sound an empty slot starts from; its envelopes are the same whatever the slot, so one serves every frame's [normalise]. */
+    private val EMPTY_SOUND: AyInstrument by lazy { defaultAyInstrument(1) }
+
     private fun envelope(song: Song, state: ViewState): NesEnvelope? {
         val kind = envelopeKind(state) ?: return null
-        return (sound(song, state) ?: defaultAyInstrument(state.instrument)).steps(kind)
+        return (sound(song, state) ?: EMPTY_SOUND).steps(kind)
     }
 
     // ---- what the chip does (pure, shared with the painter and tests) ---------------------------------------------
@@ -677,4 +680,6 @@ object AyInstrumentView : SystemView() {
     }
 
     override fun painter(pane: PaneView): Painter = AySoundPainter(pane)
+
+    override fun cartPainter(pane: PaneView): Painter = AyCartSoundPainter(pane)
 }

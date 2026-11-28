@@ -12,12 +12,16 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.animation.TimeInterpolator
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import org.thortracker.editor.Action
 import org.thortracker.input.Control
 import org.thortracker.input.Keymap
+import org.thortracker.ui.cart.CartHandleArt
+import org.thortracker.ui.cart.CartShell
+import org.thortracker.ui.cart.CartToolbarArt
 
 /**
  * The host's auto-hiding shell toolbar, laid over the top of the tracker so revealing it never moves
@@ -25,28 +29,79 @@ import org.thortracker.input.Keymap
  * no touch on it; a controller reveal ([focusByController]) takes the logical controller cursor and
  * never times out, leaving only on Clear/Back, the toolbar control or [hide]. Buttons stay ordinary,
  * non-focusable [Button]s so Android focus remains on the tracker and they remain accessible by text.
+ *
+ * In the Cartridge look ([Palette.cartridge]) the toolbar is drawn by [CartToolbarArt] on the pixel grid of the pane
+ * it lies over ([pane]),
+ * and its real buttons and text are laid out where that draws them but not drawn themselves: they are still the
+ * ones touched, pressed with the controller and read by a screen reader. It slides in and out in whole canvas rows.
  */
 @SuppressLint("ViewConstructor")
 class ShellToolbar(context: Context, private val holdOpen: () -> Boolean) : LinearLayout(context) {
     var palette: Palette = Palette.SLATE
         set(value) {
             if (field === value) return
+            val looksChanged = field.cartridge != value.cartridge
             field = value
-            (bar.background as GradientDrawable).setColor(value.LANE)
+            if (looksChanged) {
+                bar.background = if (value.cartridge) null else GradientDrawable().apply { setColor(value.LANE) }
+                for (button in buttons) button.background = if (value.cartridge) watcher() else null
+                requestLayout()
+            }
+            (bar.background as? GradientDrawable)?.setColor(value.LANE)
             rule.setBackgroundColor(value.RULE)
             heading.setTextColor(value.FOCUS_ACCENT)
             status.setTextColor(value.DIM)
             hints.palette = value
             looks.clear()
             repaint()
+            invalidate()
         }
     private val density = resources.displayMetrics.density
-    private val bar = LinearLayout(context).apply {
+    private val pixels = CartPixels(this)
+    private val art = CartToolbarArt(pixels.motion)
+    private val place = IntArray(4)
+    private val place2 = IntArray(4)
+    private val bar = object : LinearLayout(context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            if (!palette.cartridge) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            if (!palette.cartridge) return super.onLayout(changed, l, t, r, b)
+            // Every view where the Cartridge toolbar draws it; the bar starts at the toolbar's top-left.
+            for (i in 0 until childCount) {
+                val child = getChildAt(i)
+                if (child.visibility == GONE) continue
+                val index = buttons.indexOf(child)
+                if (index >= 0) {
+                    if (art.bounds(index, place)) placeExactly(child, place[0], place[1], place[2] - place[0], place[3] - place[1])
+                    else placeExactly(child, 0, 0, 0, 0)
+                } else if (art.bounds(CartToolbarArt.TITLE, place)) {
+                    val bottom = if (art.bounds(CartToolbarArt.STATUS, place2)) place2[3] else place[3]
+                    placeExactly(child, place[0], place[1], place[2] - place[0], bottom - place[1])
+                }
+            }
+        }
+
+        // In the Cartridge look the toolbar draws the bar; its views are there to be touched and read.
+        override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean =
+            if (palette.cartridge) false else super.drawChild(canvas, child, drawingTime)
+    }.apply {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         background = GradientDrawable().apply { setColor(palette.LANE) }
     }
     private val hints = KeyHints(context).apply { visibility = GONE }
+
+    /** The pane the toolbar lies over (this display's tracker): it draws at that pane's pixel size, on its grid. */
+    var pane: PaneGrid?
+        get() = pixels.pane
+        set(value) {
+            pixels.pane = value
+            hints.pane = value
+            requestLayout()
+        }
     private val rule = View(context).apply { setBackgroundColor(palette.RULE) }
     private val buttons = ArrayList<Button>()
     private val wide = HashSet<Button>()
@@ -90,6 +145,7 @@ class ShellToolbar(context: Context, private val holdOpen: () -> Boolean) : Line
         addView(rule, LayoutParams(-1, dp(1)))
         addView(hints, LayoutParams(-1, dp(26)))
         setKeys(Keymap.DEFAULT)
+        setWillNotDraw(false)
         addOnLayoutChangeListener { _, left, _, right, _, _, _, _, _ ->
             val visibility = if (right - left >= dp(720)) VISIBLE else GONE
             wide.forEach { if (it.visibility != visibility) it.visibility = visibility }
@@ -99,12 +155,15 @@ class ShellToolbar(context: Context, private val holdOpen: () -> Boolean) : Line
 
     /** Names the current [keymap]'s buttons in the controller hint strip. */
     fun setKeys(keymap: Keymap) {
-        hints.set(listOf(
+        val pairs = listOf(
             keymap.pair(Action.LEFT, Action.RIGHT) to "Choose",
             keymap.label(Action.EDIT) to "Press",
             keymap.label(Action.CLEAR) to "Back to editor",
             keymap.label(Control.TOOLBAR) to "Hide",
-        ))
+        )
+        hints.set(pairs)
+        art.hints(pairs)
+        if (palette.cartridge) invalidate()
     }
 
     /** Adds a button; [wideOnly] buttons hide on narrow displays (their actions remain in Menu). */
@@ -116,14 +175,20 @@ class ShellToolbar(context: Context, private val holdOpen: () -> Boolean) : Line
             isFocusable = false; stateListAnimator = null
             setPadding(dp(10), 0, dp(10), 0)
             layoutParams = LayoutParams(-2, dp(40)).apply { setMargins(dp(2), 0, dp(2), 0) }
-            setOnClickListener { touched(); action() }
+            setOnClickListener {
+                touched()
+                if (palette.cartridge) { art.chosen(buttons.indexOf(this)); this@ShellToolbar.invalidate() }
+                action()
+            }
         }
         buttons += button
         if (wideOnly) wide += button
         bar.addView(button)
-        paint(button, false)
+        if (palette.cartridge) button.background = watcher() else paint(button, false)
         return button
     }
+
+    private fun watcher() = StateWatcher { invalidate() }
 
     /** Reveals for touch use; hides again after a quiet period. */
     fun revealByTouch() {
@@ -149,10 +214,21 @@ class ShellToolbar(context: Context, private val holdOpen: () -> Boolean) : Line
         if (visibility != VISIBLE || hiding) { if (wasFocused) onLeave?.invoke(); return }
         hiding = true
         animate().cancel()
-        animate().translationY(-height.toFloat()).alpha(0f).setDuration(140).withEndAction {
-            hiding = false
-            visibility = GONE
-        }.start()
+        if (palette.cartridge) {
+            if (pixels.full(palette)) {
+                // Up and away in whole canvas rows, evenly; Basic goes at once.
+                animate().translationY(-cartHeight().toFloat()).setInterpolator(steps()).setDuration(CartShell.SLIDE_OUT_MS.toLong())
+                    .withEndAction { hiding = false; visibility = GONE }.start()
+            } else {
+                hiding = false
+                visibility = GONE
+            }
+        } else {
+            animate().translationY(-height.toFloat()).alpha(0f).setInterpolator(EASE).setDuration(140).withEndAction {
+                hiding = false
+                visibility = GONE
+            }.start()
+        }
         onLeave?.invoke()
     }
 
@@ -179,6 +255,7 @@ class ShellToolbar(context: Context, private val holdOpen: () -> Boolean) : Line
 
     /** Re-applies button styling after labels or enablement change. */
     fun repaint() {
+        if (palette.cartridge) { invalidate(); return }
         var shown = 0
         for (button in buttons) {
             val visible = button.visibility == VISIBLE
@@ -190,13 +267,108 @@ class ShellToolbar(context: Context, private val holdOpen: () -> Boolean) : Line
     private fun show() {
         animate().cancel()
         hiding = false
+        if (palette.cartridge) {
+            alpha = 1f
+            if (!pixels.full(palette)) {
+                visibility = VISIBLE
+                translationY = 0f
+            } else {
+                // Down from above the window in whole canvas rows, evenly: no fade, no easing.
+                if (visibility != VISIBLE) {
+                    visibility = VISIBLE
+                    translationY = -cartHeight().toFloat()
+                }
+                animate().translationY(0f).setInterpolator(steps()).setDuration(CartShell.SLIDE_IN_MS.toLong()).start()
+            }
+            repaint()
+            return
+        }
         if (visibility != VISIBLE) {
             visibility = VISIBLE
             alpha = 0f
             translationY = -dp(49).toFloat()
         }
-        animate().translationY(0f).alpha(1f).setDuration(160).start()
+        animate().translationY(0f).alpha(1f).setInterpolator(EASE).setDuration(160).start()
         repaint()
+    }
+
+    // ---- the Cartridge look ---------------------------------------------------------------------------------------
+
+    /** Canvas rows of the strip: the rows that cover the original's 48 dp. */
+    private fun barRows(k: Int) = CartShell.cover(dp(48), k)
+
+    /** The toolbar's height in the Cartridge look, also before it has been measured (it slides in from that far up). */
+    private fun cartHeight(): Int {
+        val k = pixels.scale()
+        art.bar(barRows(k))
+        art.controllerFocused = controllerFocused
+        return pixels.originY(k) + art.rows * k
+    }
+
+    /** Whole canvas rows of the slide, evenly in time: [CartShell.slid] of the toolbar's rows. */
+    private fun steps(): TimeInterpolator {
+        val rows = maxOf(1, art.rows)
+        return TimeInterpolator { t -> CartShell.slid(t, rows).toFloat() / rows }
+    }
+
+    /** Tells the art what the views say, are and show. */
+    private fun syncArt() {
+        art.title(heading.text, status.text)
+        art.keys(buttons.size)
+        for (i in buttons.indices) {
+            val b = buttons[i]
+            art.key(i, b.text, b.visibility == VISIBLE, b.isEnabled, b.isPressed)
+        }
+        art.controllerFocused = controllerFocused
+        art.cursor = cursor
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (!palette.cartridge) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val k = pixels.scale()
+        syncArt()
+        art.bar(barRows(k))
+        val oy = pixels.originY(k)
+        val height = oy + art.rows * k
+        art.place(width, height, k, pixels.originX(k), oy)
+        val barHeight = oy + CartShell.cover(dp(48), k).coerceAtLeast(CartToolbarArt.MIN_BAR) * k
+        // Measured anew every time, so its layout runs and its views follow the art's places even at the same size.
+        bar.forceLayout()
+        bar.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(barHeight, MeasureSpec.EXACTLY))
+        rule.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY))
+        hints.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY))
+        setMeasuredDimension(width, height)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        if (!palette.cartridge) return super.onLayout(changed, l, t, r, b)
+        val k = pixels.scale()
+        art.place(r - l, b - t, k, pixels.originX(k), pixels.originY(k))
+        syncArt()
+        bar.layout(0, 0, r - l, bar.measuredHeight)
+        rule.layout(0, bar.measuredHeight, r - l, bar.measuredHeight)
+        hints.layout(0, bar.measuredHeight, r - l, bar.measuredHeight)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        if (!palette.cartridge) return
+        syncArt()
+        pixels.draw(canvas, art, palette)
+    }
+
+    override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean =
+        if (palette.cartridge) false else super.drawChild(canvas, child, drawingTime)
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        pixels.refreshScale()
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (hasWindowFocus) pixels.refreshScale()
     }
 
     private fun touched() {
@@ -233,6 +405,9 @@ class ShellToolbar(context: Context, private val holdOpen: () -> Boolean) : Line
 
     companion object {
         const val TOUCH_TIMEOUT_MS = 6000L
+
+        /** The original slide's curve: a property animator's own default, set again after a Cartridge slide replaced it. */
+        private val EASE = android.view.animation.AccelerateDecelerateInterpolator()
     }
 }
 
@@ -248,6 +423,13 @@ class ToolbarHandle(context: Context, private val reveal: () -> Unit) : View(con
             invalidate()
         }
     private val density = resources.displayMetrics.density
+    private val pixels = CartPixels(this)
+
+    /** The pane the tab sits on (this display's tracker): it draws at that pane's pixel size, on its grid. */
+    var pane: PaneGrid?
+        get() = pixels.pane
+        set(value) { pixels.pane = value; invalidate() }
+    private val art = CartHandleArt()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val pill = RectF()
     private var downY = 0f
@@ -274,6 +456,14 @@ class ToolbarHandle(context: Context, private val reveal: () -> Unit) : View(con
     }
 
     override fun onDraw(canvas: Canvas) {
+        if (palette.cartridge) {
+            // The pull tab on the pane's pixel grid, at its top centre; the whole view stays its touch target.
+            val k = pixels.scale()
+            pixels.place(art, width, height, k)
+            art.pressed = isPressed
+            pixels.draw(canvas, art, palette)
+            return
+        }
         val w = 30 * density
         val h = 4 * density
         val top = 3 * density

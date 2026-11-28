@@ -59,10 +59,14 @@ object TiaInstrumentView : SystemView() {
 
     fun page(state: ViewState): Page = PAGES[state.envelope.coerceIn(0, PAGES.size - 1)]
 
+    // The three row lists, made once: normalise() and the painters ask for them every frame.
+    private val GUIDE_ROWS = HEAD + Row.LADDER
+    private val PITCH_ROWS = HEAD + listOf(Row.LENGTH, Row.LOOP, Row.RELEASE, Row.RELATIVE, Row.STEPS)
+    private val ENVELOPE_ROWS = HEAD + listOf(Row.LENGTH, Row.LOOP, Row.RELEASE, Row.STEPS)
+
     fun rows(state: ViewState): List<Row> {
-        val kind = page(state).envelope ?: return HEAD + Row.LADDER
-        return HEAD + if (kind == TiaEnvelopeKind.PITCH) listOf(Row.LENGTH, Row.LOOP, Row.RELEASE, Row.RELATIVE, Row.STEPS)
-            else listOf(Row.LENGTH, Row.LOOP, Row.RELEASE, Row.STEPS)
+        val kind = page(state).envelope ?: return GUIDE_ROWS
+        return if (kind == TiaEnvelopeKind.PITCH) PITCH_ROWS else ENVELOPE_ROWS
     }
 
     fun row(state: ViewState): Row = rows(state).let { it[state.instField.coerceIn(0, it.size - 1)] }
@@ -72,7 +76,7 @@ object TiaInstrumentView : SystemView() {
 
     /** The shown envelope (an empty slot's: the new sound's). */
     fun envelope(song: Song, state: ViewState): TiaEnvelope? =
-        envelopeKind(state)?.of(sound(song, state) ?: defaultTiaInstrument(state.instrument))
+        envelopeKind(state)?.of(sound(song, state) ?: TiaInstrument.DEFAULT) // an empty slot's envelopes are all empty
 
     /** What a new step of [kind] starts from on an empty envelope: the waveform sequence starts on the sound's waveform. */
     fun fallback(ins: TiaInstrument?, kind: TiaEnvelopeKind): Int = if (kind == TiaEnvelopeKind.WAVEFORM) ins?.waveform ?: kind.fallback else kind.fallback
@@ -540,4 +544,6 @@ object TiaInstrumentView : SystemView() {
     }
 
     override fun painter(pane: PaneView): Painter = TiaInstrumentPainter(pane)
+
+    override fun cartPainter(pane: PaneView): Painter = TiaCartSoundPainter(pane)
 }

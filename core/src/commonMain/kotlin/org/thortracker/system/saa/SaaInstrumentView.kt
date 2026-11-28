@@ -52,10 +52,15 @@ object SaaInstrumentView : SystemView() {
 
     fun kind(state: ViewState): SaaEnvelopeKind = SaaEnvelopeKind.entries[state.envelope.coerceIn(0, SaaEnvelopeKind.entries.size - 1)]
 
-    /** The rows of the shown sound and page. */
+    /** Every row list there is, made once: [rows] is asked for every frame. Without and with the hardware envelope's rows, by page. */
+    private val ROW_LISTS = Array(2) { withEnvelope ->
+        SaaEnvelopeKind.entries.map { kind -> (if (withEnvelope == 1) HEAD + ENVELOPE_SETTINGS else HEAD) + PAGES.getValue(kind) }
+    }
+
+    /** The rows of the shown sound and page. An empty slot has the rows of the sound its first edit starts from. */
     fun rows(song: Song, state: ViewState): List<Row> {
-        val settings = if (shown(song, state).envelope != null) HEAD + ENVELOPE_SETTINGS else HEAD
-        return settings + PAGES.getValue(kind(state))
+        val envelope = (sound(song, state) ?: SaaPresets.ALL.first().instrument).envelope
+        return ROW_LISTS[if (envelope != null) 1 else 0][kind(state).ordinal]
     }
 
     fun row(song: Song, state: ViewState): Row = rows(song, state).let { it[state.instField.coerceIn(0, it.size - 1)] }
@@ -66,8 +71,8 @@ object SaaInstrumentView : SystemView() {
     /** What the editor shows and the first edit starts from: the sound, or for an empty slot [defaultSaaInstrument]. */
     fun shown(song: Song, state: ViewState): SaaInstrument = sound(song, state) ?: defaultSaaInstrument(state.instrument)
 
-    /** The shown envelope (of [shown]). */
-    fun envelope(song: Song, state: ViewState): NesEnvelope = kind(state).of(shown(song, state))
+    /** The shown envelope (of [shown]; an empty slot's is its starting sound's, read without making that sound). */
+    fun envelope(song: Song, state: ViewState): NesEnvelope = kind(state).of(sound(song, state) ?: SaaPresets.ALL.first().instrument)
 
     /** The furthest step the cursor reaches: the append position after the last step, while there is room. */
     fun lastStep(e: NesEnvelope): Int = minOf(e.values.size, NesEnvelope.MAX_LENGTH - 1)
@@ -534,4 +539,6 @@ object SaaInstrumentView : SystemView() {
     }
 
     override fun painter(pane: PaneView): Painter = SaaSoundPainter(pane)
+
+    override fun cartPainter(pane: PaneView): Painter = SaaCartSoundPainter(pane)
 }

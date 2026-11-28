@@ -126,10 +126,13 @@ object YmPlayerImage {
     const val I_SWEEP_END = 33
     const val I_SWEEP_SPEED = 34
     const val SWEEP_LIMIT = 96
-    /** Register offsets of operators 1..4 from the channel's. */
-    val OPERATOR_OFFSET: IntArray get() = intArrayOf(0, 8, 4, 12)
-    /** Carrier operators per algorithm (bit k = operator k + 1). */
-    val CARRIERS: IntArray get() = intArrayOf(8, 8, 8, 8, 10, 14, 14, 15)
+    /** Register offset of operator [op] (0..3, operators 1..4) from the channel's. */
+    fun operatorOffset(op: Int): Int = OPERATOR_OFFSETS[op]
+    /** Carrier operators of [algorithm] (0..7) as a bit set (bit k = operator k + 1). */
+    fun carriers(algorithm: Int): Int = CARRIER_MASKS[algorithm]
+    // Private, so no caller can change them; read through the accessors above, which allocate nothing.
+    private val OPERATOR_OFFSETS = intArrayOf(0, 8, 4, 12)
+    private val CARRIER_MASKS = intArrayOf(8, 8, 8, 8, 10, 14, 14, 15)
 
     /**
      * Pattern rows: [RUN] | k = k + 1 empty rows (k 0..127, [MAX_RUN] rows at most); else a mask byte: [MASK_NOTE]

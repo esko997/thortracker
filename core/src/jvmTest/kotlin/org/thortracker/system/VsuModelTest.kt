@@ -261,7 +261,8 @@ class VsuModelTest {
         assertFalse(VsuSystem.warnings(wave5Song(VsuFreqMod(on = true, modulation = true, up = true, interval = 3), 57)).any { it.contains("2047") })
         assertFalse(VsuSystem.warnings(wave5Song(VsuFreqMod(up = true, shift = 0), 27)).any { it.contains("2047") })
         // The threshold note: the first that stops, the one below does not.
-        val lowest = VsuPitch.lowestStoppingNote(0)!!
+        val lowest = VsuPitch.lowestStoppingNote(0)
+        assertTrue("some note stops", lowest >= 0)
         assertTrue(VsuPitch.sweepStops(VsuPitch.register(4, 64 * lowest), 0))
         assertFalse(VsuPitch.sweepStops(VsuPitch.register(4, 64 * (lowest - 1)), 0))
         // An Mxx lock with the up bit on a sound without it stops too.

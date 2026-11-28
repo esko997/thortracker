@@ -167,8 +167,10 @@ object VsuPlayerImage {
     const val ENVELOPE_UNIT_MS = 15.36
     const val SWEEP_SLOW_MS = 7.68
 
-    /** Noise tap sequences: the shift register's period per tap (S6EV1 bits 4-6). */
-    val TAP_LENGTHS: IntArray get() = intArrayOf(32767, 1953, 254, 217, 73, 63, 42, 28)
+    /** Noise tap sequences: the shift register's period for tap [tap] (0..[TAP_MAX], S6EV1 bits 4-6). */
+    fun tapLength(tap: Int): Int = TAP_LENGTHS[tap]
+    // Private, so no caller can change it; read through [tapLength], which allocates nothing.
+    private val TAP_LENGTHS = intArrayOf(32767, 1953, 254, 217, 73, 63, 42, 28)
 
     /** Seek: [org.thortracker.system.PlaybackEngine.seekTicks] budget (4 minutes); the output path runs for the last [PREROLL_TICKS]. */
     const val SEEK_TICKS = 12000

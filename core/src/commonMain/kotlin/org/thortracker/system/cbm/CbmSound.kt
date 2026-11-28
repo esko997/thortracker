@@ -106,7 +106,14 @@ data class CbmInstrument(
 ) {
     /** True when a tone sound can play noise (its wave or a wave envelope step is noise): TED voice 2 only. */
     val playsNoise: Boolean
-        get() = kind == CbmKind.TONE && (wave == CbmImage.WAVE_NOISE || waves.values.any { it == CbmImage.WAVE_NOISE })
+        get() = kind == CbmKind.TONE && (wave == CbmImage.WAVE_NOISE || wavesPlayNoise())
+
+    /** By index, not with an iterator: the views ask this every frame. */
+    private fun wavesPlayNoise(): Boolean {
+        val steps = waves.values
+        for (i in steps.indices) if (steps[i] == CbmImage.WAVE_NOISE) return true
+        return false
+    }
 
     /** True when OFF releases instead of stopping: the volume or the wave envelope has a release point. */
     val releases: Boolean get() = volume.release >= 0 || waves.release >= 0

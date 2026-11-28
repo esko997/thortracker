@@ -959,4 +959,6 @@ object OpnInstrumentView : SystemView() {
     }
 
     override fun painter(pane: PaneView): Painter = OpnSoundPainter(pane)
+
+    override fun cartPainter(pane: PaneView): Painter = OpnCartSoundPainter(pane)
 }

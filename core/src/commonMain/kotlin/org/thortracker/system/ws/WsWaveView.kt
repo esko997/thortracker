@@ -262,4 +262,6 @@ object WsWaveView : SystemView() {
     }
 
     override fun painter(pane: PaneView): Painter = WsWavePainter(pane)
+
+    override fun cartPainter(pane: PaneView): Painter = WsCartWavePainter(pane)
 }

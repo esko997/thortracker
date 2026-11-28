@@ -9,15 +9,18 @@ import android.view.View
 import android.view.animation.AnimationUtils
 import org.thortracker.editor.EditorSession
 import org.thortracker.editor.ViewState
+import org.thortracker.ui.cart.CartShell
 
 /**
  * An Android display's pane: a [View] that hosts the shared [PaneView] (rendering, controller and touch logic),
  * drawing it through a [CanvasSurface]. The host owns controller focus and routes controller events here.
  */
 @SuppressLint("ViewConstructor")
-class TrackerView(context: Context, session: EditorSession, state: ViewState) : View(context) {
+class TrackerView(context: Context, session: EditorSession, state: ViewState) : View(context), PaneGrid {
     private val surface = CanvasSurface()
-    val pane = PaneView(session, state, resources.displayMetrics.density, surface, AnimationUtils::currentAnimationTimeMillis, ::postInvalidateOnAnimation)
+    val pane = PaneView(session, state, resources.displayMetrics.density, surface, { AnimationUtils.currentAnimationTimeMillis() }, ::postInvalidateOnAnimation)
+        // This view draws only when asked, so the pane says when its blinking cursor next changes.
+        .also { it.wake = { delay -> postInvalidateDelayed(delay) } }
     private var touchPointerId = -1
 
     val session: EditorSession get() = pane.session
@@ -73,6 +76,41 @@ class TrackerView(context: Context, session: EditorSession, state: ViewState) : 
     override fun onDraw(canvas: Canvas) {
         surface.canvas = canvas
         try { pane.draw(width, height) } finally { surface.canvas = null }
+        noticeGrid()
+    }
+
+    // ---- the pixel grid the Cartridge chrome beside this pane draws on ------------------------------------------
+
+    private val at = IntArray(2)
+    private var seenScale = 0
+    private var seenX = 0
+    private var seenY = 0
+
+    /**
+     * Called when the pane's pixel grid moved or changed size since the last frame without the chrome having been
+     * laid out for it (a zoom step, or the first frame): the host lays the chrome out again.
+     */
+    var onGridChanged: (() -> Unit)? = null
+
+    /** The pane's canvas scale: [Px.begin]'s rule over the measured size and the view's zoom. */
+    override val gridScale: Int
+        get() = if (measuredWidth <= 0 || measuredHeight <= 0) 0 else CartShell.scale(measuredWidth, measuredHeight, state.zoom)
+
+    override fun gridOrigin(out: IntArray) {
+        val k = gridScale.coerceAtLeast(1)
+        getLocationInWindow(at)
+        out[0] = at[0] + CartShell.gridStart(measuredWidth, k)
+        out[1] = at[1] + CartShell.gridStart(measuredHeight, k)
+    }
+
+    private val seen = IntArray(2)
+
+    private fun noticeGrid() {
+        val k = gridScale
+        gridOrigin(seen)
+        if (k == seenScale && seen[0] == seenX && seen[1] == seenY) return
+        seenScale = k; seenX = seen[0]; seenY = seen[1]
+        onGridChanged?.invoke()
     }
 
     @SuppressLint("ClickableViewAccessibility")

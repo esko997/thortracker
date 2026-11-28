@@ -588,4 +588,6 @@ object Opl3InstrumentView : SystemView() {
     }
 
     override fun painter(pane: PaneView): Painter = Opl3SoundPainter(pane)
+
+    override fun cartPainter(pane: PaneView): Painter = Opl3CartSoundPainter(pane)
 }

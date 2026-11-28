@@ -35,8 +35,11 @@ object VsuWaveView : SystemView() {
 
     fun isModulation(state: ViewState): Boolean = state.wave == VsuWaves.MOD_PAGE
 
-    /** The pen's level range on [state]'s page. */
-    fun levels(state: ViewState): IntRange = if (isModulation(state)) -128..127 else 0..VsuPlayerImage.SAMPLE_MAX
+    /** The pen's level range on [state]'s page: one of two kept ranges, so asking (every frame) makes none. */
+    fun levels(state: ViewState): IntRange = if (isModulation(state)) MODULATION_LEVELS else SAMPLE_LEVELS
+
+    private val MODULATION_LEVELS = -128..127
+    private val SAMPLE_LEVELS = 0..VsuPlayerImage.SAMPLE_MAX
 
     /** The values of [state]'s page. */
     fun values(song: Song, state: ViewState): List<Int> = if (isModulation(state)) song.vsu.modulation else song.vsu.waves[state.wave]
@@ -46,7 +49,8 @@ object VsuWaveView : SystemView() {
         st.wave = st.wave.coerceIn(0, VsuWaves.PAGES - 1)
         st.waveRow = st.waveRow.coerceIn(0, 1)
         st.waveCol = st.waveCol.coerceIn(0, if (st.waveRow == 0) TOOLS.size - 1 else VsuPlayerImage.WAVE_SAMPLES - 1)
-        st.waveLevel = st.waveLevel.coerceIn(levels(st))
+        val levels = levels(st)
+        st.waveLevel = st.waveLevel.coerceIn(levels.first, levels.last)
     }
 
     override fun subject(state: ViewState): Int = state.wave
@@ -271,4 +275,6 @@ object VsuWaveView : SystemView() {
     private const val COARSE = 8
 
     override fun painter(pane: PaneView): Painter = VsuWavePainter(pane)
+
+    override fun cartPainter(pane: PaneView): Painter = VsuCartWavePainter(pane)
 }

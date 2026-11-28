@@ -48,12 +48,23 @@ internal object ModularControls {
         if (index >= 0) StudioSoundView.selectField(v, index + 2)
     }
     fun normalise(st: ViewState, g: ModularGraph) {
-        val source = g.nodes.firstOrNull { it.id == st.modularSource } ?: g.nodes.first()
+        // Index loops, not firstOrNull {} and none {}: each of those makes an iterator, and this runs before every frame.
+        val nodes = g.nodes
+        val at = nodeIndex(nodes, st.modularSource)
+        val source = if (at >= 0) nodes[at] else nodes.first()
         st.modularSource = source.id
-        if (g.nodes.none { it.id == st.modularDestination }) st.modularDestination =
-            g.connections.firstOrNull { it.source == source.id }?.destination ?: g.nodes.last().id
-        if (source.kind.parameters.none { it.id == st.modularParameter })
-            st.modularParameter = source.kind.parameters.firstOrNull()?.id ?: -1
+        if (nodeIndex(nodes, st.modularDestination) < 0) st.modularDestination =
+            g.connections.firstOrNull { it.source == source.id }?.destination ?: nodes.last().id
+        val parameters = source.kind.parameters
+        var known = false
+        for (i in parameters.indices) if (parameters[i].id == st.modularParameter) { known = true; break }
+        if (!known) st.modularParameter = parameters.firstOrNull()?.id ?: -1
+    }
+
+    /** The index in [nodes] of the node [id], or -1. */
+    private fun nodeIndex(nodes: List<ModularNode>, id: Int): Int {
+        for (i in nodes.indices) if (nodes[i].id == id) return i
+        return -1
     }
     fun selectNode(v: ViewController, source: Boolean, node: ModularNode) {
         if (source) {

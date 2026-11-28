@@ -136,7 +136,7 @@ object WsValidator {
     /** Why [ins] cannot play on [lane] of a song with [sound], or null when it fits ([fits]). */
     fun laneProblem(sound: WsSound, ins: WsInstrument, lane: Int): String? {
         val names = WsRules.laneNames(sound.color)
-        if (lane !in names.indices) return "has no lane $lane to play on"
+        if (lane < 0 || lane >= names.size) return "has no lane $lane to play on" // no range object: this runs every frame
         val where = names[lane]
         return when (ins.kind) {
             WsKind.TONE -> if (lane == WsRules.HYPER_VOICE) "is a tone; Hyper Voice plays samples only, so tones belong on CH1-CH4" else null
