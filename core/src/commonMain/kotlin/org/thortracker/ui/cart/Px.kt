@@ -233,8 +233,9 @@ class Px(private val c: Surface) {
     /**
      * A slider 12 rows tall for a whole-number [value] in [min]..[max]. The filled part runs from zero, so a
      * two-sided range fills from its middle. [flash] above 0 (1 just changed, falling to 0) whitens the knob.
+     * [color] fills the part up to the knob: the lane of the channel the control belongs to.
      */
-    fun slider(x: Int, y: Int, w: Int, min: Int, max: Int, value: Int, flash: Float = 0f) {
+    fun slider(x: Int, y: Int, w: Int, min: Int, max: Int, value: Int, flash: Float = 0f, color: Int = Cart.lane(0)) {
         val n = (max - min).coerceAtLeast(1)
         val span = w - 5
         fun at(v: Int) = x + ((v - min).toFloat() * span / n).roundToInt()
@@ -247,7 +248,7 @@ class Px(private val c: Surface) {
             s += step
         }
         val zero = at(if (min < 0 && max > 0) 0 else min)
-        rect(minOf(zero, knob) + 2, y + 5, abs(knob - zero), 2, Cart.lane(0))
+        rect(minOf(zero, knob) + 2, y + 5, abs(knob - zero), 2, color)
         rect(knob - 1, y, 7, 11, Cart.INK)
         rect(knob, y + 1, 5, 9, if (flash > 0f) Cart.WHITE else Cart.BONE)
         rect(knob + 1, y + 2, 3, 1, Cart.WHITE)
