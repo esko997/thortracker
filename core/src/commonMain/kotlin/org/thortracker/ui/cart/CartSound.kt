@@ -160,7 +160,8 @@ internal class CartSound(private val v: PaneView) {
         return fittedName
     }
 
-    private fun padlock(p: Px, x: Int, y: Int) {
+    /** The padlock of a locked pane, 7 by 8; a screen with a header of its own draws it too. */
+    fun padlock(p: Px, x: Int, y: Int) {
         p.rect(x + 1, y, 5, 1, Cart.BONE)
         p.rect(x + 1, y + 1, 1, 2, Cart.BONE)
         p.rect(x + 5, y + 1, 1, 2, Cart.BONE)

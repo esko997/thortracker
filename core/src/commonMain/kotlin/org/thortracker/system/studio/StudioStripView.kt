@@ -4,6 +4,7 @@ import org.thortracker.editor.*
 import org.thortracker.model.Song
 import org.thortracker.system.SystemView
 import org.thortracker.ui.PaneView
+import org.thortracker.ui.Painter
 
 /** The strip addresses one track or one shared return. A pedal stays selected by ID when moved. */
 internal object StudioStripView : SystemView() {
@@ -261,6 +262,7 @@ internal object StudioStripView : SystemView() {
         h+=Hint(v.lr(),"Select control"); h+=Hint(v.k(Action.EDIT),"Open"); h+=Hint(v.editLr(),"Adjust"); h+=Hint(v.channels(),"Track"); h+=Hint(v.k(Action.AUDITION),"Listen")
     }
     override fun painter(pane: PaneView) = StudioStripPainter(pane)
+    override fun cartPainter(pane: PaneView): Painter = StudioCartStripPainter(pane)
 }
 
 internal fun studioExact(menu: MenuContext, label:String, n:Int, range:IntRange, labels:List<String> = emptyList(), set:(Int)->Unit) {
