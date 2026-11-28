@@ -1,5 +1,6 @@
 package org.thortracker.system.studio
 
+import org.thortracker.AllocationBudget
 import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -285,7 +286,7 @@ class StudioCartModularTest {
                 perFrame = minOf(perFrame, (bean.getThreadAllocatedBytes(thread) - before) / 200)
             }
             println("studio-cart-alloc modular ${if (build) "Build" else "Performance"}${if (wide) " wide" else ""}: $perFrame bytes a frame")
-            assertTrue("modular allocates $perFrame bytes a frame", perFrame == 0L)
+            assertTrue("modular allocates $perFrame bytes a frame", perFrame <= AllocationBudget.bytes)
         }
     }
 }

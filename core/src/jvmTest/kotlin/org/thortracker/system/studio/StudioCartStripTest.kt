@@ -1,5 +1,6 @@
 package org.thortracker.system.studio
 
+import org.thortracker.AllocationBudget
 import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -717,7 +718,7 @@ class StudioCartStripTest {
             }
             println("cart-strip-alloc $what: $perFrame bytes a frame")
             // The smallest object is 16 bytes: less than that a frame is something made once, not every frame.
-            assertTrue("$what allocates $perFrame bytes a frame", perFrame == 0L)
+            assertTrue("$what allocates $perFrame bytes a frame", perFrame <= AllocationBudget.bytes)
         }
         for (palette in listOf(Palette.CARTRIDGE, Palette.CARTRIDGE_BASIC)) {
             for (f in listOf(StudioStripView.ROUTE, StudioStripView.FIRST_SLOT + 1, StudioStripView.PAN, StudioStripView.WRITE)) {

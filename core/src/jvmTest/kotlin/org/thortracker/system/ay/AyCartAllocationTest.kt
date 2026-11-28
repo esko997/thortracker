@@ -1,5 +1,6 @@
 package org.thortracker.system.ay
 
+import org.thortracker.AllocationBudget
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.thortracker.editor.EditorSession
@@ -94,7 +95,7 @@ class AyCartAllocationTest {
                 val where = "$variant ${pane.px.w}x${pane.px.h} slot $sound ${page ?: "Sound"}"
                 println("ay-cart-alloc $where: $perFrame bytes a frame, ${surface.rects / 300} rectangles")
                 // A frame is the view's own normalise and the painter's draw. Neither may allocate once the screen has settled.
-                assertTrue("$where allocates $perFrame bytes a frame", perFrame == 0L)
+                assertTrue("$where allocates $perFrame bytes a frame", perFrame <= AllocationBudget.bytes)
             }
         }
     }

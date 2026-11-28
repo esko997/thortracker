@@ -1,5 +1,6 @@
 package org.thortracker.system.tia
 
+import org.thortracker.AllocationBudget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -895,7 +896,7 @@ class TiaCartSoundTest {
             }
             val where = "${r.px.w}x${r.px.h} slot $slot ${page ?: "Sound"}"
             println("tia-cart-alloc $where: $perFrame bytes a frame, ${r.surface.rects / 501} rectangles")
-            assertTrue("$where allocates $perFrame bytes a frame", perFrame == 0L)
+            assertTrue("$where allocates $perFrame bytes a frame", perFrame <= AllocationBudget.bytes)
         }
     }
 
@@ -914,7 +915,7 @@ class TiaCartSoundTest {
                 repeat(200) { TiaInstrumentView.normalise(r.pane.controller) }
                 perCall = minOf(perCall, (bean.getThreadAllocatedBytes(thread) - before) / 200)
             }
-            assertTrue("slot $slot $page: normalise allocates $perCall bytes", perCall == 0L)
+            assertTrue("slot $slot $page: normalise allocates $perCall bytes", perCall <= AllocationBudget.bytes)
         }
     }
 

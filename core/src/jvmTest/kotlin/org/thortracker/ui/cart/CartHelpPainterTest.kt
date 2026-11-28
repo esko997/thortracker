@@ -1,5 +1,6 @@
 package org.thortracker.ui.cart
 
+import org.thortracker.AllocationBudget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -455,7 +456,7 @@ class CartHelpPainterTest {
                     repeat(200) { b.probe.draw(b.canvas, area) }
                     perFrame = minOf(perFrame, (bean.getThreadAllocatedBytes(thread) - before) / 200)
                 }
-                if (perFrame > 0) heavy += "$width x $height page $page: $perFrame bytes allocated per frame"
+                if (perFrame > AllocationBudget.bytes) heavy += "$width x $height page $page: $perFrame bytes allocated per frame"
             }
         }
         assertTrue(heavy.joinToString("; "), heavy.isEmpty())

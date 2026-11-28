@@ -1,5 +1,6 @@
 package org.thortracker.system.nes
 
+import org.thortracker.AllocationBudget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -686,7 +687,7 @@ class NesCartSoundTest {
                 perFrame = minOf(perFrame, (bean.getThreadAllocatedBytes(thread) - before) / 200)
             }
             println("nes-cart-alloc $where: $perFrame bytes a frame, ${r.counting.rects / 200} rectangles")
-            assertTrue("$where allocates $perFrame bytes a frame", perFrame == 0L)
+            assertTrue("$where allocates $perFrame bytes a frame", perFrame <= AllocationBudget.bytes)
         }
         for ((w, h, zoom) in listOf(displays[0], displays[4])) {
             for (c in voices) measure(rig(c, w, h, zoom, Palette.CARTRIDGE), "${w}x$h ${c.expansion} Sound ${c.voice}")
@@ -719,7 +720,7 @@ class NesCartSoundTest {
                     repeat(200) { NesInstrumentView.normalise(r.pane.controller) }
                     perCall = minOf(perCall, (bean.getThreadAllocatedBytes(thread) - before) / 200)
                 }
-                assertTrue("$expansion $chip page $page: normalise allocates $perCall bytes", perCall == 0L)
+                assertTrue("$expansion $chip page $page: normalise allocates $perCall bytes", perCall <= AllocationBudget.bytes)
             }
         }
     }

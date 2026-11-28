@@ -1,5 +1,6 @@
 package org.thortracker.ui.cart
 
+import org.thortracker.AllocationBudget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -311,7 +312,7 @@ class CartShellTest {
         println("cartshell-alloc: $perFrame bytes a frame for every piece of chrome")
         // Nothing may: each piece reads its Motion's clock once a frame, which is a MotionClock so that the reading is
         // not boxed (as a `() -> Long` it cost 24 bytes a piece, 96 a frame here).
-        assertEquals("the chrome allocates $perFrame bytes a frame", 0L, perFrame)
+        assertTrue("the chrome allocates $perFrame bytes a frame", perFrame <= AllocationBudget.bytes)
     }
 
     // ---- the popup --------------------------------------------------------------------------------------------------

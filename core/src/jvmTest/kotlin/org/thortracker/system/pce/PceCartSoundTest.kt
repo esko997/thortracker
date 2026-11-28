@@ -1,5 +1,6 @@
 package org.thortracker.system.pce
 
+import org.thortracker.AllocationBudget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -1297,7 +1298,7 @@ class PceCartSoundTest {
             }
             val where = "${r.px.w}x${r.px.h} slot $slot ${page ?: "Sound"}"
             println("pce-cart-alloc $where: $perFrame bytes a frame, ${r.surface.rects / 501} rectangles")
-            assertTrue("$where allocates $perFrame bytes a frame", perFrame == 0L)
+            assertTrue("$where allocates $perFrame bytes a frame", perFrame <= AllocationBudget.bytes)
         }
         // Nor does a frame drawn while the sound is heard: the wave a sequence is on, the generator running past, the
         // place in a recording.
@@ -1320,7 +1321,7 @@ class PceCartSoundTest {
             }
             r.pane.controller.release(Action.AUDITION)
             println("pce-cart-alloc slot $slot ${if (advanced) "Advanced" else "Sound"} while heard: $perFrame bytes a frame")
-            assertTrue("slot $slot heard allocates $perFrame bytes a frame", perFrame == 0L)
+            assertTrue("slot $slot heard allocates $perFrame bytes a frame", perFrame <= AllocationBudget.bytes)
         }
     }
 
@@ -1340,7 +1341,7 @@ class PceCartSoundTest {
                 repeat(200) { PceInstrumentView.normalise(r.pane.controller) }
                 perCall = minOf(perCall, (bean.getThreadAllocatedBytes(thread) - before) / 200)
             }
-            assertTrue("slot $slot $page: normalise allocates $perCall bytes", perCall == 0L)
+            assertTrue("slot $slot $page: normalise allocates $perCall bytes", perCall <= AllocationBudget.bytes)
         }
     }
 

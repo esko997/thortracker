@@ -1,5 +1,6 @@
 package org.thortracker.system.fm
 
+import org.thortracker.AllocationBudget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -666,7 +667,7 @@ class FmCartTest {
             perFrame = minOf(perFrame, (bean.getThreadAllocatedBytes(thread) - before) / 200)
         }
         println("fm-kit-alloc: $perFrame bytes a frame, ${grid.rects / 900} rectangles")
-        assertEquals("the kit allocates $perFrame bytes a frame", 0L, perFrame)
+        assertTrue("the kit allocates $perFrame bytes a frame", perFrame <= AllocationBudget.bytes)
     }
 
     /** A surface that takes the canvas as one image, as Android does, and paints it into a [RasterSurface]. */

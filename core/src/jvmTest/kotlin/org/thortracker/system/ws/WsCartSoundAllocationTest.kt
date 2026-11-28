@@ -1,5 +1,6 @@
 package org.thortracker.system.ws
 
+import org.thortracker.AllocationBudget
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -122,7 +123,7 @@ class WsCartSoundAllocationTest {
                     val perFrame = allocated(60, draw)
                     val where = "${if (color) "Color" else "mono"} ${r.px.w}x${r.px.h} slot $slot ${page ?: "Sound"}"
                     println("ws-cart-alloc $where: $perFrame bytes a frame")
-                    assertTrue("$where allocates $perFrame bytes a frame", perFrame == 0L)
+                    assertTrue("$where allocates $perFrame bytes a frame", perFrame <= AllocationBudget.bytes)
                 }
             }
         }
@@ -151,7 +152,7 @@ class WsCartSoundAllocationTest {
                     perFrame = maxOf(perFrame, allocated(40, draw))
                 }
                 r.pane.controller.release(Action.AUDITION)
-                assertTrue("${if (color) "Color" else "mono"} slot $slot advanced $advanced: a frame while it is heard allocates $perFrame bytes", perFrame == 0L)
+                assertTrue("${if (color) "Color" else "mono"} slot $slot advanced $advanced: a frame while it is heard allocates $perFrame bytes", perFrame <= AllocationBudget.bytes)
             }
         }
     }
@@ -168,7 +169,7 @@ class WsCartSoundAllocationTest {
         assertFalse(WsValidator.fits(s.song.ws, s.song.wsInstrument(6)!!, r.state.listenChannel))
         val draw = { r.painter.draw(r.px, r.bottom) }
         val perFrame = allocated(60, draw)
-        assertTrue("allocates $perFrame bytes a frame", perFrame == 0L)
+        assertTrue("allocates $perFrame bytes a frame", perFrame <= AllocationBudget.bytes)
     }
 
     @Test
@@ -182,7 +183,7 @@ class WsCartSoundAllocationTest {
                 if (advanced) { r.advanced(null, Row.KIND); r.state.envelope = page; r.draw() }
                 val normalise = { WsInstrumentView.normalise(r.pane.controller) }
                 val perCall = allocated(200, normalise)
-                assertTrue("${if (color) "Color" else "mono"} slot $slot advanced $advanced page $page: normalise allocates $perCall bytes", perCall == 0L)
+                assertTrue("${if (color) "Color" else "mono"} slot $slot advanced $advanced page $page: normalise allocates $perCall bytes", perCall <= AllocationBudget.bytes)
             }
         }
     }

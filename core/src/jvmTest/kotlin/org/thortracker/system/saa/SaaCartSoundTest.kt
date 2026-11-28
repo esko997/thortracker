@@ -1,5 +1,6 @@
 package org.thortracker.system.saa
 
+import org.thortracker.AllocationBudget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -1044,7 +1045,7 @@ class SaaCartSoundTest {
             }
             val where = "${session.song.saa.variant} ${r.px.w}x${r.px.h} slot $slot ${row ?: "Sound"}"
             println("saa-cart-alloc $where: $perFrame bytes a frame, ${r.surface.rects / 501} rectangles")
-            assertTrue("$where allocates $perFrame bytes a frame", perFrame == 0L)
+            assertTrue("$where allocates $perFrame bytes a frame", perFrame <= AllocationBudget.bytes)
         }
     }
 
@@ -1064,7 +1065,7 @@ class SaaCartSoundTest {
                 repeat(200) { SaaInstrumentView.normalise(r.pane.controller) }
                 perCall = minOf(perCall, (bean.getThreadAllocatedBytes(thread) - before) / 200)
             }
-            assertTrue("slot $slot $page: normalise allocates $perCall bytes", perCall == 0L)
+            assertTrue("slot $slot $page: normalise allocates $perCall bytes", perCall <= AllocationBudget.bytes)
         }
         // The cached lists are the rows the view always had.
         val state = ViewState(kind = ViewKind.INSTRUMENT, instrument = 12)

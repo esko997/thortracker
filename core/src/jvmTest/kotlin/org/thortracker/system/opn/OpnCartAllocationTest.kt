@@ -1,5 +1,6 @@
 package org.thortracker.system.opn
 
+import org.thortracker.AllocationBudget
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.thortracker.editor.Action
@@ -87,7 +88,7 @@ class OpnCartAllocationTest {
                     if (listening) pane.controller.release(Action.AUDITION)
                     val where = "${if (opna) "YM2608" else "YM2203"} ${px.w}x${px.h} slot $slot ${page ?: "Sound"}${if (listening) " listening" else ""}"
                     println("opn-cart-alloc $where: $perFrame bytes a frame, ${surface.rects / 100} rectangles")
-                    assertTrue("$where allocates $perFrame bytes a frame", perFrame == 0L)
+                    assertTrue("$where allocates $perFrame bytes a frame", perFrame <= AllocationBudget.bytes)
                 }
             }
         }

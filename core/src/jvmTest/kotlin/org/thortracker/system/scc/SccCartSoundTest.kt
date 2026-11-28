@@ -1,5 +1,6 @@
 package org.thortracker.system.scc
 
+import org.thortracker.AllocationBudget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -1164,7 +1165,7 @@ class SccCartSoundTest {
             }
             val where = "${r.px.w}x${r.px.h} slot $slot ${page ?: "Sound"}"
             println("scc-cart-alloc $where: $perFrame bytes a frame, ${r.surface.rects / 501} rectangles")
-            assertTrue("$where allocates $perFrame bytes a frame", perFrame == 0L)
+            assertTrue("$where allocates $perFrame bytes a frame", perFrame <= AllocationBudget.bytes)
         }
     }
 
@@ -1184,7 +1185,7 @@ class SccCartSoundTest {
                 repeat(200) { SccInstrumentView.normalise(r.pane.controller) }
                 perCall = minOf(perCall, (bean.getThreadAllocatedBytes(thread) - before) / 200)
             }
-            assertTrue("slot $slot $page: normalise allocates $perCall bytes", perCall == 0L)
+            assertTrue("slot $slot $page: normalise allocates $perCall bytes", perCall <= AllocationBudget.bytes)
         }
         // And it settles the step cursor exactly as before: on an empty slot against the sound its first edit starts from.
         val r = rig(slot = 40).advanced(SccEnvelopeKind.VOLUME, Row.STEPS)

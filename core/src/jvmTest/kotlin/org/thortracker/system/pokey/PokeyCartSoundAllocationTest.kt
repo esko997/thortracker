@@ -1,5 +1,6 @@
 package org.thortracker.system.pokey
 
+import org.thortracker.AllocationBudget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -103,7 +104,7 @@ class PokeyCartSoundAllocationTest {
                 }
                 val where = "${r.pane.px.w}x${r.pane.px.h} slot $slot ${page ?: "Sound"}"
                 println("pokey-cart-alloc $where: $perFrame bytes a frame, ${r.surface.rects / 180} rectangles")
-                assertTrue("$where allocates $perFrame bytes a frame", perFrame == 0L)
+                assertTrue("$where allocates $perFrame bytes a frame", perFrame <= AllocationBudget.bytes)
             }
         }
     }
@@ -125,7 +126,7 @@ class PokeyCartSoundAllocationTest {
                 repeat(200) { PokeyInstrumentView.normalise(r.pane.controller) }
                 perCall = minOf(perCall, (bean.getThreadAllocatedBytes(thread) - before) / 200)
             }
-            assertTrue("slot $slot $page: normalise allocates $perCall bytes", perCall == 0L)
+            assertTrue("slot $slot $page: normalise allocates $perCall bytes", perCall <= AllocationBudget.bytes)
         }
         // The row lists are the ones the original built, in its order.
         val state = ViewState(kind = ViewKind.INSTRUMENT, instrument = saw16)

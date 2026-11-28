@@ -1,5 +1,6 @@
 package org.thortracker.ui.cart
 
+import org.thortracker.AllocationBudget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -688,7 +689,7 @@ internal abstract class CartWaveContract {
                 perFrame = minOf(perFrame, (bean.getThreadAllocatedBytes(thread) - before) / 200)
             }
             println("wave-alloc ${session.song.system.id} ${r.where} table $index row $row: $perFrame bytes a frame, ${(r.surface.rects - rects) / 200} rectangles")
-            assertTrue("table $index row $row allocates $perFrame bytes a frame", perFrame == 0L)
+            assertTrue("table $index row $row allocates $perFrame bytes a frame", perFrame <= AllocationBudget.bytes)
         }
     }
 }

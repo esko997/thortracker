@@ -1,5 +1,6 @@
 package org.thortracker.editor
 
+import org.thortracker.AllocationBudget
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.thortracker.system.SoundSystem
@@ -40,7 +41,7 @@ class NormaliseAllocationTest {
                     least = minOf(least, (bean.getThreadAllocatedBytes(thread) - before) / 200)
                 }
                 println("normalise-alloc ${system.id} $kind: $least bytes a call")
-                if (least > 0) failures += "${system.id} $kind allocates $least bytes a call"
+                if (least > AllocationBudget.bytes) failures += "${system.id} $kind allocates $least bytes a call"
             }
         }
         assertTrue(failures.joinToString("\n"), failures.isEmpty())

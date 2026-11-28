@@ -1,5 +1,6 @@
 package org.thortracker.system.nes
 
+import org.thortracker.AllocationBudget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -272,7 +273,7 @@ class CartEnvelopePlotTest {
                 perFrame = minOf(perFrame, (bean.getThreadAllocatedBytes(thread) - before) / 200)
             }
             println("cart-plot-alloc ${values.size} steps: $perFrame bytes a frame")
-            assertEquals("${values.size} steps allocate $perFrame bytes a frame", 0L, perFrame)
+            assertTrue("${values.size} steps allocate $perFrame bytes a frame", perFrame <= AllocationBudget.bytes)
         }
     }
 

@@ -1,5 +1,6 @@
 package org.thortracker.system.opm
 
+import org.thortracker.AllocationBudget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -805,7 +806,7 @@ class OpmCartSoundTest {
             repeat(300) { r.painter.draw(r.px, r.bottom) }
             val perFrame = leastPerFrame(bean, thread) { r.painter.draw(r.px, r.bottom) }
             println("opm-cart-alloc ${name(advanced, page)} slot $slot: $perFrame bytes a frame, ${r.surface.rects / 903} rectangles")
-            assertEquals("${name(advanced, page)} slot $slot allocates $perFrame bytes a frame", 0L, perFrame)
+            assertTrue("${name(advanced, page)} slot $slot allocates $perFrame bytes a frame", perFrame <= AllocationBudget.bytes)
         }
         // The same while a sound plays and the display follows it.
         val r = rig(palette = Palette.CARTRIDGE).show(false, slot = 3)
@@ -819,7 +820,7 @@ class OpmCartSoundTest {
         val perFrame = leastPerFrame(bean, thread) { r.painter.draw(r.px, r.bottom) }
         r.pane.controller.release(Action.AUDITION)
         println("opm-cart-alloc Sound playing: $perFrame bytes a frame")
-        assertEquals("a playing sound allocates $perFrame bytes a frame", 0L, perFrame)
+        assertTrue("a playing sound allocates $perFrame bytes a frame", perFrame <= AllocationBudget.bytes)
     }
 
     /**

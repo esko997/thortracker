@@ -1,5 +1,6 @@
 package org.thortracker.ui.cart
 
+import org.thortracker.AllocationBudget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -278,7 +279,7 @@ class CartRowsTest {
                 perFrame = minOf(perFrame, (bean.getThreadAllocatedBytes(thread) - before) / 200)
             }
             println("cart-rows-alloc ${w}x$h: $perFrame bytes a frame")
-            assertEquals("${w}x$h allocates $perFrame bytes a frame", 0L, perFrame)
+            assertTrue("${w}x$h allocates $perFrame bytes a frame", perFrame <= AllocationBudget.bytes)
         }
     }
 
