@@ -380,6 +380,16 @@ internal class FmCartSweep {
 
     private fun rowOf(semitones: Float, h: Int, t: Int): Int = (h - t) - ((h - t) * (semitones - lo) / (hi - lo)).roundToInt()
 
+    /** The highest and the lowest pitch the sweep reaches, in semitones from the note: 0 where it never goes that way. */
+    val top: Int get() = hi - 2
+    val bottom: Int get() = lo + 2
+
+    /**
+     * The row, counted from the top of a [plot] [h] rows tall and [t] pixels thick, of the pitch [semitones] from the
+     * note: for a caller that letters the scale itself. The scale runs two semitones past [top] and [bottom].
+     */
+    fun row(semitones: Int, h: Int, t: Int): Int = rowOf(semitones.toFloat(), h, t)
+
     /** The pitch line in the box [x], [y], [w], [h], [t] pixels thick, over a dotted rule at the note's own pitch. */
     fun plot(p: Px, x: Int, y: Int, w: Int, h: Int, pal: FmCartPalette, line: Int, t: Int = 1) {
         if (w < 4 || h < 4) return

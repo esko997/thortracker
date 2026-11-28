@@ -173,10 +173,8 @@ internal abstract class CartWavePainter(v: PaneView, protected val look: CartWav
     private var touchListening = false
 
     /** The first table of the strip's window, and how many it shows. */
-    internal var stripFirst = 0
-        private set
-    internal var stripCount = 0
-        private set
+    internal val stripFirst get() = chrome.windowFirst
+    internal val stripCount get() = chrome.windowCount
 
     // ---- drawing -----------------------------------------------------------------------------------------------
 
@@ -249,29 +247,17 @@ internal abstract class CartWavePainter(v: PaneView, protected val look: CartWav
      * window that keeps the showing table in view, with an arrow over the cap at each end that has more beyond it.
      */
     private fun strip(p: Px, count: Int, index: Int) {
-        stripCount = 0
         if (count <= 0) {
             // No table, no slot: the strip's place is an empty tray, and the header and the display say why.
+            chrome.windowedSlots(p, 0, 0, firstNumber, this, previousKeys, nextKeys, keysLive = true, focused = false, held = false)
             p.frame(8, CartSound.STRIP_TOP, p.w - 16, CartSound.STRIP_HEIGHT, Cart.BAND, Cart.DEEP)
             return
         }
-        val room = p.w - 2 * (8 + maxOf(p.capWidth(previousKeys), p.capWidth(nextKeys)) + 3)
-        val fit = if (windowed) minOf(count, (room / WINDOW_SLOT).coerceAtLeast(1)) else count
-        stripFirst = stripFirst.coerceIn(maxOf(0, index - fit + 1), index).coerceIn(0, count - fit)
-        stripCount = fit
-        chrome.slots(
-            p, fit, index - stripFirst, firstNumber + stripFirst, this, previousKeys, nextKeys, keysLive = true, focused = false, held = false,
-            digits = slotDigits, labels = slotLabels, widest = if (windowed) WIDEST_SLOT else Int.MAX_VALUE,
+        chrome.windowedSlots(
+            p, count, index, firstNumber, this, previousKeys, nextKeys, keysLive = true, focused = false, held = false,
+            slotWidth = if (windowed) WINDOW_SLOT else 1, widest = if (windowed) WIDEST_SLOT else Int.MAX_VALUE,
+            digits = slotDigits, labels = slotLabels, bar = false, marks = true,
         )
-        val y = CartSound.STRIP_TOP
-        if (stripFirst > 0) {
-            val capW = p.capWidth(previousKeys)
-            p.text("◀", targets.width(CartSound.PREVIOUS) - 3 - capW + (capW - 5) / 2, y, Cart.FOG)
-        }
-        if (stripFirst + fit < count) {
-            val capW = p.capWidth(nextKeys)
-            p.text("▶", targets.left(CartSound.NEXT) + 2 + (capW - 5) / 2, y, Cart.FOG)
-        }
     }
 
     /** Whether the flash stamped at `sampleFlash[i]` is still showing; a finished one is forgotten. */

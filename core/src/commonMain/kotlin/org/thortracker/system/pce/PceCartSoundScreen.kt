@@ -3,6 +3,7 @@ package org.thortracker.system.pce
 import kotlin.math.abs
 import org.thortracker.editor.EditorSession.Companion.hex2
 import org.thortracker.system.nes.CartEnvelopePlot
+import org.thortracker.ui.cart.CartTrace
 import org.thortracker.ui.cart.CartWaveArt
 import org.thortracker.ui.cart.CartWaveLook
 import org.thortracker.ui.cart.CartWaveTable
@@ -237,55 +238,35 @@ internal class PceCartMeter(private val look: CartWaveLook) {
  * is stretched over it: its frames then take a column or more each.
  */
 internal class PceCartRecording {
-    private var from: List<Int>? = null
-    private var lo = IntArray(0)
-    private var hi = IntArray(0)
+    private val trace = CartTrace()
 
     /** Columns in use, one pixel each: the room it was last cut for, or 0 when there is nothing to show. */
-    var width = 0
-        private set
+    val width: Int get() = trace.size
 
     /** How often the frames were read, for tests. */
-    var builds = 0
-        private set
+    val builds: Int get() = trace.builds
 
     /** Cuts [data] to fit [room] pixels; does nothing when it already has. */
     fun fit(data: List<Int>, room: Int) {
-        val columns = if (data.isEmpty()) 0 else room.coerceAtLeast(0)
-        if (data === from && columns == width) return
-        from = data
-        width = columns
-        builds++
-        if (columns == 0) return
-        val n = data.size
-        if (lo.size < columns) { lo = IntArray(columns); hi = IntArray(columns) }
-        for (k in 0 until columns) {
-            val a = (k.toLong() * n / columns).toInt()
-            val b = minOf(((k + 1).toLong() * n / columns).toInt(), n - 1)
-            var low = PceCartSoundScreen.TOP
-            var high = 0
-            for (i in a..maxOf(a, b)) { val v = data[i].coerceIn(0, PceCartSoundScreen.TOP); if (v < low) low = v; if (v > high) high = v }
-            lo[k] = low
-            hi[k] = high
-        }
+        trace.cut(data, CartTrace.LIST, if (data.isEmpty()) 0 else room, CartTrace.INTO_NEXT, floor = 0, ceiling = PceCartSoundScreen.TOP)
     }
 
-    fun low(column: Int): Int = lo[column]
-    fun high(column: Int): Int = hi[column]
+    fun low(column: Int): Int = trace.low(column)
+    fun high(column: Int): Int = trace.high(column)
 
     /** The column, counted from the picture's left edge, where frame [frame] of [size] starts. */
     fun offsetOf(frame: Int, size: Int): Int = if (width == 0 || size <= 0) 0 else (frame.toLong() * width / size).toInt().coerceIn(0, width - 1)
 
     /** The recording on [meter]'s scale, its left edge at [x]. */
     fun draw(p: Px, meter: PceCartMeter, x: Int) {
-        for (k in 0 until width) meter.span(p, x + k, 1, lo[k], hi[k])
+        for (k in 0 until width) meter.span(p, x + k, 1, trace.low(k), trace.high(k))
     }
 
     /** The recording as a small picture in one colour, [h] rows tall. */
     fun thumb(p: Px, x: Int, y: Int, h: Int, color: Int) {
         for (k in 0 until width) {
-            val t = y + (h - 1) - hi[k] * (h - 1) / PceCartSoundScreen.TOP
-            val b = y + (h - 1) - lo[k] * (h - 1) / PceCartSoundScreen.TOP
+            val t = y + (h - 1) - trace.high(k) * (h - 1) / PceCartSoundScreen.TOP
+            val b = y + (h - 1) - trace.low(k) * (h - 1) / PceCartSoundScreen.TOP
             p.rect(x + k, t, 1, b - t + 1, color)
         }
     }

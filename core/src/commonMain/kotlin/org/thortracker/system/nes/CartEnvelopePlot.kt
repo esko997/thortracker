@@ -124,10 +124,6 @@ internal class CartEnvelopePlot(private val v: PaneView) {
     private var loName = ""
     private var zeroName = ""
 
-    private var titleFrom: String? = null
-    private var titleRoom = -1
-    private var titleShown = ""
-
     private var seen: List<Int>? = null
     private var seenKey = Int.MIN_VALUE
     private var flashStep = -1
@@ -191,8 +187,7 @@ internal class CartEnvelopePlot(private val v: PaneView) {
 
         val titleRows = if (title.isEmpty()) 0 else TITLE_ROWS
         if (titleRows > 0) {
-            if (title !== titleFrom || w != titleRoom) { titleFrom = title; titleRoom = w; titleShown = p.fit(title, w) }
-            p.text(titleShown, x, y, if (focused) colours.text else colours.quiet)
+            p.text(p.fit(title, w), x, y, if (focused) colours.text else colours.quiet)
         }
         val labelWidth = maxOf(p.textWidth(hiName), p.textWidth(loName), p.textWidth(zeroName)) + 5
         val gx = x + labelWidth
@@ -276,9 +271,11 @@ internal class CartEnvelopePlot(private val v: PaneView) {
         // The release line runs up into the row of marks, where it and the loop are named clear of every bar.
         var offLeft = Int.MAX_VALUE
         var offRight = Int.MIN_VALUE
+        var releaseLine = Int.MIN_VALUE
         if (release >= 0) {
             val rx = gx + (release - scroll) * cw
             if (rx in gx until right) {
+                releaseLine = rx - 1
                 p.rect(rx - 1, areaTop, 1, bottom - areaTop + 1, colours.release)
                 val tw = p.textWidth("OFF")
                 offLeft = if (rx + 1 + tw <= right) rx + 1 else rx - tw - 2
@@ -288,12 +285,16 @@ internal class CartEnvelopePlot(private val v: PaneView) {
         }
         if (loopLeft >= 0) {
             val word = if (loopWidth >= p.textWidth("LOOP") + 2) "LOOP" else "↻"
-            val lr = loopLeft + p.textWidth(word)
-            if (lr + 2 <= offLeft || loopLeft >= offRight + 2) p.text(word, loopLeft, areaTop, colours.loop)
+            // The word stands at the loop's start; where the release line follows too closely to leave a pixel
+            // between them, it moves left to end two pixels before the line.
+            val ww = p.textWidth(word)
+            val lx = if (releaseLine != Int.MIN_VALUE && releaseLine in loopLeft..loopLeft + ww) maxOf(x, releaseLine - 2 - ww) else loopLeft
+            val lr = lx + ww
+            if (lr + 2 <= offLeft || lx >= offRight + 2) p.text(word, lx, areaTop, colours.loop)
         }
 
-        // The append position: where the next step would go.
-        if (size < maxLength && size in scroll until scroll + shown) {
+        // The append position: where the next step would go. A plot the listening channel ignores offers none.
+        if (!muted && size < maxLength && size in scroll until scroll + shown) {
             val ax = gx + (size - scroll) * cw
             val aw = cw - 1
             p.rect(ax, top + 2, aw, 1, colours.quiet)

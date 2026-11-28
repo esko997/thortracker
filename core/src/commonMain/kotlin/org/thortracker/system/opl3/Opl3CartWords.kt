@@ -1,6 +1,7 @@
 package org.thortracker.system.opl3
 
 import org.thortracker.system.opl3.Opl3InstrumentView.Row
+import org.thortracker.ui.cart.CartWords
 
 /**
  * Every sentence the OPL3 Sound screen's description line can show, in one place: what the focused control is for,
@@ -11,8 +12,6 @@ internal object Opl3CartWords {
     const val MODE = "Two faces of one sound: Sound for the organ stops, Advanced for every register."
     const val SLOT = "The 64 sound slots. Notes you enter play the chosen slot."
     const val SLOT_EMPTY = "This slot is empty: notes naming it are refused until it holds a sound."
-    const val NAME = "The sound's name, up to 16 letters."
-    const val LISTEN = "The channel Listen plays this sound on."
     const val LISTEN_FOUR = "Four-operator sounds play on FM 1 to 6 only, so Listen plays this one on FM 1."
     const val PAGE = "Pages: the curated Sound, every register on Expert, the Drum sweep, Kxx Chords."
 
@@ -85,8 +84,8 @@ internal object Opl3CartWords {
 
     private val ROWS: Map<Row, String> = mapOf(
         Row.SLOT to SLOT,
-        Row.NAME to NAME,
-        Row.LISTEN to LISTEN,
+        Row.NAME to CartWords.NAME,
+        Row.LISTEN to CartWords.LISTEN,
         Row.PAGE to PAGE,
         Row.PRESET to "Starting sounds. Choosing one replaces this sound.",
         Row.ALGORITHM to "How the operators connect, two or four of them. Four play on FM 1 to 6.",

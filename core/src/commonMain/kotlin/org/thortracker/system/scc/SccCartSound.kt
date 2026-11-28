@@ -22,6 +22,7 @@ import org.thortracker.ui.cart.CartSound
 import org.thortracker.ui.cart.CartWaveArt
 import org.thortracker.ui.cart.CartWaveGrid
 import org.thortracker.ui.cart.CartWaveTable
+import org.thortracker.ui.cart.CartWords
 import org.thortracker.ui.cart.Px
 
 /**
@@ -80,7 +81,6 @@ internal class SccCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         const val CONTROLS = SccSoundMacros.COUNT
         const val LISTEN = 4
 
-        private const val SLOT_WIDTH = 21
         private const val FLASH_MS = 220
         private const val LIST_ROWS = 9
         private const val SCAN_PER_SECOND = 30
@@ -134,10 +134,8 @@ internal class SccCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
     internal val frames get() = film
 
     /** Slots on the strip in the last frame and the number of the first (counted from 0). */
-    internal var slotCount = 0
-        private set
-    internal var slotScroll = 0
-        private set
+    internal val slotCount get() = chrome.windowCount
+    internal val slotScroll get() = chrome.windowFirst
 
     /** The wave the display showed in the last frame (1-64), and whether the wave was drawn under the Advanced list. */
     internal var shownWave = 0
@@ -209,9 +207,6 @@ internal class SccCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
     private var pitchScale = ""
     private var soundEndsMs = Long.MAX_VALUE
     private var tickHz = 60
-    private val waveCut = SccCartCut()
-    private val nameCut = SccCartCut()
-    private val voiceCut = SccCartCut()
 
     // Advanced face
     private val value = Array(ROWS.size) { "" }
@@ -292,20 +287,10 @@ internal class SccCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         // The strip shows a run of the 64 slots that follows the selection; the bar under it says where the run stands.
         val previous = if (friendly) upKeys else leftKeys
         val next = if (friendly) downKeys else rightKeys
-        val capRoom = maxOf(p.capWidth(previous), p.capWidth(next))
-        val stripRoom = p.w - 2 * (8 + capRoom + 3)
-        slotCount = (stripRoom / SLOT_WIDTH).coerceIn(1, SLOTS)
-        slotScroll = slotScroll.coerceIn(maxOf(0, st.instrument - slotCount), minOf(st.instrument - 1, SLOTS - slotCount).coerceAtLeast(0))
-        val sw = stripRoom / slotCount
-        val stripLeft = (p.w - sw * slotCount + 1) / 2
-        val stripWidth = sw * slotCount - 1
-        val barY = CartSound.STRIP_TOP + CartSound.STRIP_HEIGHT + 1
-        p.rect(stripLeft, barY, stripWidth, 1, Cart.DEEP)
-        p.rect(stripLeft + stripWidth * slotScroll / SLOTS, barY, maxOf(4, stripWidth * slotCount / SLOTS), 1, Cart.FOG)
         // Sound steps through the slots with Up and Down from any field; Advanced with Left and Right from the slot
         // and the settings, while the mode row, the name, Listen on, the page and the steps use those two themselves.
         val stepsSlots = friendly || st.instField == 0 || (st.instField > 0 && row != Row.NAME && row != Row.LISTEN && row != Row.PAGE && row != Row.STEPS)
-        chrome.slots(p, slotCount, st.instrument - 1 - slotScroll, slotScroll + 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
+        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
 
         // Listen plays the sound; so does holding Edit on a Sound control. An empty slot has nothing to play.
         val pressed = ctl.auditionHeld || (ctl.editHeld && friendly && st.instField >= 2 && !panel().editBlocked && actual != null)
@@ -508,7 +493,7 @@ internal class SccCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
     }
 
     private fun describe(actual: SccInstrument?, ins: SccInstrument, friendly: Boolean, row: Row): String {
-        if (st.instField == -1) return SccCartSoundWords.MODE
+        if (st.instField == -1) return CartWords.MODE
         val variant = song.scc.variant
         val shared = sharedHere()
         if (friendly) {
@@ -519,7 +504,7 @@ internal class SccCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         val env = kind.of(ins)
         if (actual == null && row != Row.SLOT && row != Row.LISTEN && row != Row.PAGE && row != Row.STEPS) return SccCartSoundWords.emptySlot(editKeys, editLr)
         return when (row) {
-            Row.SLOT -> SccCartSoundWords.slot(editKeys)
+            Row.SLOT -> CartWords.slot(editKeys)
             Row.NAME -> SccCartSoundWords.NAME
             Row.PRESET -> SccCartSoundWords.preset(SccInstrumentView.presetIndex(actual), editLr)
             Row.LISTEN -> SccCartSoundWords.listen(variant, shared)
@@ -569,13 +554,13 @@ internal class SccCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
             val gap = CartFont.ADVANCE + 1
             var sx = right - (p.textWidth("STEP") + gap + p.textWidth(a) + gap + p.textWidth("OF") + gap + p.textWidth(b))
             val room = sx - 8 - nx
-            if (room >= 11) p.text(nameCut.of(p, word, room), nx, cy, LOOK.ink)
+            if (room >= 11) p.text(p.fit(word, room), nx, cy, LOOK.ink)
             p.text("STEP", sx, cy, LOOK.dim); sx += p.textWidth("STEP") + gap
             p.text(a, sx, cy, LOOK.ink); sx += p.textWidth(a) + gap
             p.text("OF", sx, cy, LOOK.dim); sx += p.textWidth("OF") + gap
             p.text(b, sx, cy, LOOK.ink)
         } else {
-            val name = nameCut.of(p, word, right - nx)
+            val name = p.fit(word, right - nx)
             p.text(name, nx, cy, LOOK.ink)
             val free = right - (nx + p.textWidth(name) + 10)
             for (k in SIZES.indices) if (p.textWidth(SIZES[k]) <= free) { p.textRight(SIZES[k], right, cy, LOOK.dim); break }
@@ -650,7 +635,7 @@ internal class SccCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         val valueColour = if (flash) Cart.WHITE else if (!on) OFF_VALUE else if (caution) LOOK.warn else if (focus) Cart.BONE else Cart.FOG
         val word = when {
             i == LISTEN -> channelWords.getOrElse(index) { "" }
-            i == 0 -> waveCut.of(p, macroValue[0], room)
+            i == 0 -> p.fit(macroValue[0], room)
             i == 3 && index >= 0 && p.textWidth(macroValue[3]) > room -> SccCartSoundWords.ATTACK_SHORT[index]
             else -> macroValue[i]
         }
@@ -723,7 +708,7 @@ internal class SccCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
             )
             val nx = grid.labelEnd + CartFont.ADVANCE + 1
             val room = grid.gridX + CartWaveGrid.SAMPLES * grid.cellW - 1 - nx
-            if (room >= 11) p.text(voiceCut.of(p, waveWord(shownWave), room), nx, grid.captionY, LOOK.ink)
+            if (room >= 11) p.text(p.fit(waveWord(shownWave), room), nx, grid.captionY, LOOK.ink)
         }
 
         // The screen, and the page tabs across its top: the showing page in inverse, as the Wave view marks its pen.
@@ -839,8 +824,7 @@ internal class SccCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         if (values.size <= 1) { CartWaveArt.line(p, x, y + 1, w, h - 2, samples, -128, 127, color); return }
         // A sound that steps through several waves: its first, on a dotted line.
         CartWaveArt.line(p, x, y, w, h - 2, samples, -128, 127, color)
-        var k = 0
-        while (k < w) { p.rect(x + k, y + h - 1, 1, 1, color); k += 2 }
+        p.dots(x, y + h - 1, w, color)
     }
 
     override fun slotUsed(slot: Int): Boolean = usage(slot) > 0

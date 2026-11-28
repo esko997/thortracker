@@ -87,8 +87,6 @@ internal class StudioCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.S
     private var drawnSlice = 0
     private var drawnWave = 0
     private var drawnBay = 0L
-    private var firstShown = 1
-    private var shownCount = 16
 
     // header words, rebuilt only when they change
     private var mKeys: Keymap? = null
@@ -157,10 +155,8 @@ internal class StudioCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.S
             p, title, if (focus == CartSound.FOCUS_NAME) patch.name else nameShown, detail, st.lockedSubject >= 0,
             face.tabs, face.shortTabs, if (panel.advanced) 1 else 0, focus, st.textPos, held,
         )
-        // All thirty-two slots where each still has room for its number; otherwise the half the sound is in.
-        shownCount = if ((p.w - 40) / SLOTS >= 18) SLOTS else SLOTS / 2
-        firstShown = (st.instrument - 1) / shownCount * shownCount + 1
-        chrome.slots(p, shownCount, st.instrument - firstShown, firstShown, this, upKeys, downKeys, true, false, held)
+        // All thirty-two slots where each still has room for its number; otherwise a run of them that follows the sound.
+        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, upKeys, downKeys, true, false, held, slotWidth = 18)
         face.draw(p, patch, chrome.top, chrome.bottom)
         chrome.description(p, face.description, listenKeys, listening)
 
@@ -343,7 +339,7 @@ internal class StudioCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.S
         when {
             id == CartSound.TAB || id == CartSound.TAB + 1 -> StudioSoundView.selectMode(ctl, id == CartSound.TAB + 1)
             id == CartSound.PREVIOUS || id == CartSound.NEXT -> StudioSoundView.selectSlot(ctl, st.instrument + if (id == CartSound.NEXT) 1 else -1)
-            id >= CartSound.SLOT && id < CartSound.SLOT + shownCount -> StudioSoundView.selectSlot(ctl, firstShown + id - CartSound.SLOT)
+            chrome.isSlot(id) -> StudioSoundView.selectSlot(ctl, chrome.slotOf(id) + 1)
             id == CartSound.LISTEN -> listenDown()
             id == CartSound.NAME -> {
                 StudioSoundView.selectField(ctl, StudioSoundView.NAME)

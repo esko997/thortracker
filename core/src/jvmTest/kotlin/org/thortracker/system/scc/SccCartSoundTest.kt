@@ -27,6 +27,7 @@ import org.thortracker.ui.cart.Cart
 import org.thortracker.ui.cart.CartFont
 import org.thortracker.ui.cart.CartRows
 import org.thortracker.ui.cart.CartSound
+import org.thortracker.ui.cart.CartWords
 
 /**
  * The Konami SCC instrument editor in the Cartridge look: its layout on every device's canvas, its touch targets,
@@ -356,8 +357,8 @@ class SccCartSoundTest {
             assertTrue("\"$text\" fits two lines", chrome.descriptionLines(r.px, text) <= 2)
         }
         fun letters(text: String) { for (ch in text) assertTrue("no glyph for '$ch' in \"$text\"", CartFont.has(ch)) }
-        check(SccCartSoundWords.MODE); check(SccCartSoundWords.NAME); check(SccCartSoundWords.LISTEN_SCC); check(SccCartSoundWords.LISTEN_PLUS)
-        check(SccCartSoundWords.slot(edit)); check(SccCartSoundWords.emptySlot(edit, editLr))
+        check(CartWords.MODE); check(SccCartSoundWords.NAME); check(SccCartSoundWords.LISTEN_SCC); check(SccCartSoundWords.LISTEN_PLUS)
+        check(CartWords.slot(edit)); check(SccCartSoundWords.emptySlot(edit, editLr))
         check(SccCartSoundWords.restart(true)); check(SccCartSoundWords.restart(false))
         check(SccCartSoundWords.mode(true)); check(SccCartSoundWords.mode(false))
         for (i in -1 until SccPresets.ALL.size) check(SccCartSoundWords.preset(i, editLr))

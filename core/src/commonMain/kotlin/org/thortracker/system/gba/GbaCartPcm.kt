@@ -4,6 +4,7 @@ import kotlin.math.pow
 import org.thortracker.backend.GbaExportConstraints
 import org.thortracker.backend.GbaPlayerImage
 import org.thortracker.system.ym2612.YmCartTrace
+import org.thortracker.ui.cart.CartTrace
 
 /**
  * The pictures of the song's recordings the GBA Sound screen draws, read from the stored frames and kept: a small
@@ -54,8 +55,7 @@ internal class GbaCartPcm {
 
     private var seen: List<GbaSample>? = null
     private var thumbed = arrayOfNulls<List<Int>>(0)
-    private var thumbLo = IntArray(0)
-    private var thumbHi = IntArray(0)
+    private var thumbs = arrayOfNulls<CartTrace>(0)
 
     /** Brings the thumbnails up to date with [samples], reading only the samples whose frames are new. */
     fun sync(samples: List<GbaSample>) {
@@ -64,52 +64,29 @@ internal class GbaCartPcm {
         val n = samples.size
         if (thumbed.size < n) {
             thumbed = thumbed.copyOf(n)
-            thumbLo = thumbLo.copyOf(n * THUMB)
-            thumbHi = thumbHi.copyOf(n * THUMB)
+            thumbs = thumbs.copyOf(n)
         }
         for (i in 0 until n) {
             val pcm = samples[i].pcm
             if (pcm === thumbed[i]) continue
             thumbed[i] = pcm
-            reads++
-            span(pcm, THUMB) { k, lo, hi -> thumbLo[i * THUMB + k] = lo; thumbHi[i * THUMB + k] = hi }
+            if ((thumbs[i] ?: CartTrace().also { thumbs[i] = it }).cut(pcm, CartTrace.LIST, THUMB)) reads++
         }
         for (i in n until thumbed.size) thumbed[i] = null
     }
 
     fun hasThumb(index: Int): Boolean = index in thumbed.indices && thumbed[index] != null && thumbed[index]!!.isNotEmpty()
-    fun thumbLow(index: Int, k: Int): Int = thumbLo[index * THUMB + k.coerceIn(0, THUMB - 1)]
-    fun thumbHigh(index: Int, k: Int): Int = thumbHi[index * THUMB + k.coerceIn(0, THUMB - 1)]
-
-    /** The least and greatest frame of each of [columns] equal shares of [pcm]; a share holds at least one frame. */
-    private inline fun span(pcm: List<Int>, columns: Int, put: (Int, Int, Int) -> Unit) {
-        val n = pcm.size
-        for (k in 0 until columns) {
-            if (n == 0) { put(k, 0, 0); continue }
-            val a = (k.toLong() * n / columns).toInt().coerceIn(0, n - 1)
-            val b = ((k + 1).toLong() * n / columns).toInt().coerceIn(a + 1, n)
-            var low = 127
-            var high = -128
-            for (i in a until b) { val s = pcm[i]; if (s < low) low = s; if (s > high) high = s }
-            put(k, low, high)
-        }
-    }
+    fun thumbLow(index: Int, k: Int): Int = thumbs[index]!!.low(k.coerceIn(0, THUMB - 1))
+    fun thumbHigh(index: Int, k: Int): Int = thumbs[index]!!.high(k.coerceIn(0, THUMB - 1))
 
     // ---- the whole sample ------------------------------------------------------------------------------------
 
     /** The sample shown large, one column per canvas pixel of the screen. */
     val trace = YmCartTrace()
-    private var traced: List<Int>? = null
-    private var tracedWidth = -1
 
     /** Makes [trace] that of [pcm] [width] columns wide; reads the frames only when either is new. */
     fun overview(pcm: List<Int>, width: Int) {
-        if (pcm === traced && width == tracedWidth) return
-        traced = pcm
-        tracedWidth = width
-        reads++
-        trace.begin(width)
-        span(pcm, width) { k, lo, hi -> trace.put(k, lo, hi) }
+        if (trace.of(pcm, width)) reads++
     }
 
     // ---- the lens --------------------------------------------------------------------------------------------

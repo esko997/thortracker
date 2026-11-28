@@ -11,8 +11,6 @@ import org.thortracker.system.cbm.CbmInstrumentView.Row
  * smallest canvas; nothing here says more than the original does.
  */
 internal object CbmCartWords {
-    const val MODE = "Two faces of one sound: Sound for musical choices, Advanced for every step."
-    const val NAME = "The sound's name, up to 16 letters."
     const val SAMPLE_NAME = "The sample's name, up to 16 letters."
     const val NO_SAMPLES = "The song has no samples yet. Add brings a starter kit or a .wav file."
     const val SAMPLE_PAGE = "The Sample page: what this sound plays, and the song's samples."
@@ -84,9 +82,7 @@ internal object CbmCartWords {
 
     private const val NO_SAMPLES_SOUND = "The song has no recordings yet. Advanced, Sample page, Add brings some."
 
-    fun slot(edit: String): String = "The 64 sound slots. $edit makes a sound in an empty one, or picks this one to enter."
 
-    fun emptySlot(edit: String): String = "An empty slot. $edit on Slot or on any setting makes a sound here."
 
     /** Why the Listen lane plays the sound in a particular way: the original's note beside the lane's name. */
     fun listen(chip: CbmChip, ins: CbmInstrument?, lane: Int, low: String, high: String): String = when {
@@ -110,7 +106,6 @@ internal object CbmCartWords {
         else -> "Square, or noise: a noise sound plays on Voice 2 only."
     }
 
-    fun preset(editLr: String, edit: String): String = "A starting sound. $editLr steps through them, $edit lists them all."
 
     /** One line per envelope: what the player does with it ([CbmInstrumentView.envelopeSummary], cut to fit). */
     fun envelope(kind: CbmEnvelopeKind, chip: CbmChip, noiseLane: Boolean): String = when (kind) {

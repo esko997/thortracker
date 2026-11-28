@@ -359,18 +359,3 @@ internal class SccCartFilm {
         val TIMES = Array(NesEnvelope.MAX_LENGTH + 1) { "×$it" }
     }
 }
-
-/** A text cut to a width, kept until the text or the width changes: for lettering that is drawn every frame. */
-internal class SccCartCut {
-    private var from: String? = null
-    private var room = -1
-    private var cut = ""
-
-    fun of(p: Px, text: String, width: Int): String {
-        if (text !== from || width != room) { from = text; room = width; cut = if (p.textWidth(text) <= width) text else p.fit(text, width) }
-        return cut
-    }
-
-    /** Width of the lettering that fits in [width]. */
-    fun width(p: Px, text: String, width: Int): Int = CartFont.width(of(p, text, width))
-}

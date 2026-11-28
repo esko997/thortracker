@@ -34,9 +34,6 @@ internal class NesCartEnvelope(v: PaneView, host: NesCartSoundPainter) : NesCart
 
     private var title = ""
     private var note = ""
-    private var noteShown = ""
-    private var noteFrom: String? = null
-    private var noteRoom = -1
     private var muted = false
     private var key = 0
     private var nameKind = NesEnvelopeKind.VOLUME
@@ -76,9 +73,8 @@ internal class NesCartEnvelope(v: PaneView, host: NesCartSoundPainter) : NesCart
         val env = kind.of(ins)
         var ph = h
         if (note.isNotEmpty() && h >= 70) {
-            if (note !== noteFrom || w != noteRoom) { noteFrom = note; noteRoom = w; noteShown = p.fit(note, w) }
             ph -= 10
-            p.text(noteShown, x, y + h - 7, if (muted) NesCartPpu.WARN else NesCartPpu.QUIET)
+            p.text(p.fit(note, w), x, y + h - 7, if (muted) NesCartPpu.WARN else NesCartPpu.QUIET)
         }
         val range = kind.range(ins.chip)
         plot.draw(

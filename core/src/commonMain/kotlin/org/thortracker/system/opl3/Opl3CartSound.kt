@@ -26,6 +26,7 @@ import org.thortracker.ui.cart.Cart
 import org.thortracker.ui.cart.CartPainter
 import org.thortracker.ui.cart.CartRows
 import org.thortracker.ui.cart.CartSound
+import org.thortracker.ui.cart.CartWords
 import org.thortracker.ui.cart.Px
 
 /**
@@ -60,6 +61,9 @@ import org.thortracker.ui.cart.Px
 internal class Opl3CartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotArt {
     internal companion object {
         const val SLOTS = Opl3System.SLOTS
+
+        /** The narrowest slot on the strip, where the slot's picture still reads. */
+        private const val SLOT_WIDTH = 18
 
         /** Touch ids beside [CartSound]'s: a page tab, a Sound control, an Advanced row (by field), a grid cell, a shape. */
         const val PAGE = CartSound.CHIP + 0x10
@@ -269,9 +273,6 @@ internal class Opl3CartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slo
     private var mDescribedChords: List<Opl3Chord>? = null
     private var detailLabel = ""
     private var detailText = ""
-    private var detailFitted = ""
-    private var detailFrom: String? = null
-    private var detailRoom = -1
 
     // listening
     private var wasListening = false
@@ -285,7 +286,7 @@ internal class Opl3CartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slo
     private var drawnListenChannel = -1
     private var drawnDocument = -1L
     private var drawnActual: Opl3Instrument? = null
-    private var drawnFirst = 0
+    private val drawnFirst get() = chrome.windowFirst
     private var nameRequest = 0
 
     // ---- drawing -----------------------------------------------------------------------------------------------
@@ -322,15 +323,12 @@ internal class Opl3CartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slo
 
         // Sound steps through the slots with Up and Down from any field; Advanced with Left and Right from the slot
         // and the settings, while the name, the Listen channel, the page tabs, the grid and the shapes use them.
-        val perPage = if (p.w >= 620) 32 else 16
-        drawnFirst = (st.instrument - 1) / perPage * perPage
-        val count = minOf(perPage, SLOTS - drawnFirst)
         val slotKeys = friendly || row == Row.SLOT ||
             (st.instField >= 0 && row != Row.NAME && row != Row.LISTEN && row != Row.PAGE && row != Row.SHAPES && !grid(row))
-        chrome.slots(
-            p, count, st.instrument - 1 - drawnFirst, drawnFirst + 1, this,
+        chrome.windowedSlots(
+            p, SLOTS, st.instrument - 1, 1, this,
             if (friendly) upKeys else leftKeys, if (friendly) downKeys else rightKeys,
-            slotKeys, !friendly && row == Row.SLOT && st.instField >= 0, held,
+            slotKeys, !friendly && row == Row.SLOT && st.instField >= 0, held, slotWidth = SLOT_WIDTH,
         )
 
         val listening = ctl.auditionHeld ||
@@ -647,7 +645,7 @@ internal class Opl3CartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slo
         if (friendly) {
             description = when (field) {
                 -1 -> Opl3CartWords.MODE
-                1 -> Opl3CartWords.NAME
+                1 -> CartWords.NAME
                 else -> Opl3CartWords.sound(patch, (field - 2).coerceIn(0, CONTROLS - 1))
             }
             return
@@ -997,10 +995,9 @@ internal class Opl3CartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slo
         val ly = bottom - 7
         p.text(detailLabel, x + 10, ly, Cart.FOG)
         val room = w - 13 - p.textWidth(detailLabel) - 12
-        if (detailText != detailFrom || room != detailRoom) { detailFrom = detailText; detailRoom = room; detailFitted = p.fit(detailText, room) }
         val flash = field >= 4 && !chordsPage &&
             (if (grid(row)) flashing(p, cellFlash[row.ordinal - GRID_FIRST][Opl3InstrumentView.operator(st)]) else flashing(p, rowFlash[row.ordinal]))
-        p.textRight(detailFitted, x + w - 3, ly, if (flash) Cart.WHITE else Cart.BONE)
+        p.textRight(p.fit(detailText, room), x + w - 3, ly, if (flash) Cart.WHITE else Cart.BONE)
     }
 
     /** One setting of the Sound or Drum page's list, by its field [f]. */

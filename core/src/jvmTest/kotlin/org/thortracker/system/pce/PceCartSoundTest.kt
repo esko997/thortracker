@@ -27,6 +27,7 @@ import org.thortracker.ui.cart.Cart
 import org.thortracker.ui.cart.CartFont
 import org.thortracker.ui.cart.CartSound
 import kotlin.math.roundToInt
+import org.thortracker.ui.cart.CartWords
 
 /**
  * The PC Engine instrument editor in the Cartridge look: its layout on every device's canvas, its touch targets,
@@ -336,8 +337,8 @@ class PceCartSoundTest {
             assertTrue("\"$text\" fits two lines", chrome.descriptionLines(r.px, text) <= 2)
         }
         val w = PceCartSoundWords
-        for (text in listOf(w.MODE, w.NAME, w.SAMPLE_NAME, w.LISTEN, w.LISTEN_NOISE, w.LISTEN_LFO_SOURCE, w.LISTEN_LFO_TARGET, w.NO_WAVES, w.NO_SAMPLES, w.SAMPLE_PAGE)) check(text)
-        check(w.slot(edit)); check(w.emptySlot(edit)); check(w.preset(editLr, edit))
+        for (text in listOf(CartWords.MODE, CartWords.NAME, w.SAMPLE_NAME, CartWords.LISTEN, w.LISTEN_NOISE, w.LISTEN_LFO_SOURCE, w.LISTEN_LFO_TARGET, w.NO_WAVES, w.NO_SAMPLES, w.SAMPLE_PAGE)) check(text)
+        check(CartWords.slot(edit)); check(CartWords.emptySlot(edit)); check(CartWords.preset(editLr, edit))
         val demo = PceSystem.demo().pce
         val long = PceSample("A sixteen name!!", List(PceSample.MAX_FRAMES) { 16 })
         val sounds = listOf(demo, demo.copy(waves = emptyList()), demo.copy(samples = emptyList()), demo.copy(samples = demo.samples + long, lfoControl = 3, timerReload = 127))

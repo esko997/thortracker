@@ -49,9 +49,6 @@ internal class Opl3CartChords {
     private val lines = Array(ROWS) { Array(4) { "" } }
     private var rootLine = ""
     private var startsAs = ""
-    private val rowFit = Array(ROWS) { "" }
-    private val rowFitFrom = arrayOfNulls<String>(ROWS)
-    private val rowFitRoom = IntArray(ROWS) { -1 }
 
     /** The table's heading, and the root's name. */
     var heading = ""
@@ -104,7 +101,7 @@ internal class Opl3CartChords {
      * [step]; [held] turns it white. Each row is recorded in [hits] as `base + index`.
      */
     fun table(p: Px, hits: HitMap, base: Int, x: Int, y: Int, w: Int, h: Int, rowH: Int, step: Int, field: Int, focused: Boolean, held: Boolean) {
-        p.text(fitted(p, 0, heading, w - 10), x + 10, y + 1, Cart.FOG)
+        p.text(p.fit(heading, w - 10), x + 10, y + 1, Cart.FOG)
         val top = y + 10
         val lines = count + if (count < Opl3System.MAX_CHORDS) 1 else 0
         val fit = maxOf(1, (y + h - top) / rowH)
@@ -141,8 +138,7 @@ internal class Opl3CartChords {
             // The notes a shape plays, where four of them fit beside the intervals.
             if (notesX + 4 * 24 <= right) {
                 val room = right - 3 - notesX
-                if (rowFitFrom[i] !== notes[i] || rowFitRoom[i] != room) { rowFitFrom[i] = notes[i]; rowFitRoom[i] = room; rowFit[i] = p.fit(notes[i], room) }
-                p.text(rowFit[i], notesX, ty, if (on) Cart.FOG else Cart.SLATE)
+                p.text(p.fit(notes[i], room), notesX, ty, if (on) Cart.FOG else Cart.SLATE)
             }
             if (problems[i] != null) p.rect(right - 1, ry + 2, 2, rowH - 4, Cart.ERROR)
         }
@@ -191,7 +187,7 @@ internal class Opl3CartChords {
         var ny = y + 2 + kh + 5
         if (shape == null) {
             p.text(if (count >= Opl3System.MAX_CHORDS) FULL else ADD, x, ny, Opl3CartScreen.LIGHT_GREY)
-            if (count < Opl3System.MAX_CHORDS && ny + 16 <= y + h) p.text(fitted(p, 1, startsAs, w), x, ny + 9, Opl3CartScreen.GREEN)
+            if (count < Opl3System.MAX_CHORDS && ny + 16 <= y + h) p.text(p.fit(startsAs, w), x, ny + 9, Opl3CartScreen.GREEN)
             return
         }
         val problem = problems[step]
@@ -202,27 +198,16 @@ internal class Opl3CartChords {
             for (f in 0 until sizes[step]) {
                 val ly = ny + 9 * (f + 1)
                 if (focused && f == field) p.text("►", x, ly, Cart.GOLD)
-                p.text(fitted(p, 3 + f, lines[step][f], w - 8), x + 8, ly, Opl3CartScreen.LIGHT_GREEN)
+                p.text(p.fit(lines[step][f], w - 8), x + 8, ly, Opl3CartScreen.LIGHT_GREEN)
             }
             ny += 9 * (1 + sizes[step]) + 1
         } else {
             p.text(rootName, x, ny, Opl3CartScreen.YELLOW)
             val nx = x + p.textWidth(rootName) + 6
-            p.text(fitted(p, 1, notes[step], x + w - nx), nx, ny, Opl3CartScreen.LIGHT_GREEN)
+            p.text(p.fit(notes[step], x + w - nx), nx, ny, Opl3CartScreen.LIGHT_GREEN)
             ny += 10
         }
-        if (problem != null && ny + 7 <= y + h) p.text(fitted(p, 2, problem, w), x, ny, Opl3CartScreen.LIGHT_RED)
-    }
-
-    // texts cut to their room, kept until the text or the room changes: heading, notes, trouble
-    private val fitFrom = arrayOfNulls<String>(7)
-    private val fitRoom = IntArray(7) { -1 }
-    private val fitShown = Array(7) { "" }
-
-    private fun fitted(p: Px, i: Int, text: String, room: Int): String {
-        if (p.textWidth(text) <= room) return text
-        if (fitFrom[i] !== text || fitRoom[i] != room) { fitFrom[i] = text; fitRoom[i] = room; fitShown[i] = p.fit(text, room) }
-        return fitShown[i]
+        if (problem != null && ny + 7 <= y + h) p.text(p.fit(problem, w), x, ny, Opl3CartScreen.LIGHT_RED)
     }
 
     /** The display's title for the shape at [step]. */

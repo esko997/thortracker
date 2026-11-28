@@ -59,7 +59,6 @@ internal class GbaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         val SOUND_ROWS = arrayOf(Row.KEY, Row.SAMPLE, Row.MAP, Row.VOLUME, Row.PAN, Row.LOOP, Row.TOOLS)
         private val WEIGHT = intArrayOf(13, 15, 13, 15, 14, 14, 14)
 
-        private const val SLOT_WIDTH = 21
         private const val FLASH_MS = 220
         private const val LIST_ROWS = 13
 
@@ -103,10 +102,8 @@ internal class GbaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
     internal val recordings get() = pcm
 
     /** Slots on the strip in the last frame and the number of the first (counted from 0). */
-    internal var slotCount = 0
-        private set
-    internal var slotScroll = 0
-        private set
+    internal val slotCount get() = chrome.windowCount
+    internal val slotScroll get() = chrome.windowFirst
 
     // ---- what the showing sound says, rebuilt only when it changes ---------------------------------------------
 
@@ -202,17 +199,7 @@ internal class GbaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         )
 
         // The strip shows a run of the 64 slots that follows the selection; the bar under it says where the run stands.
-        val capRoom = maxOf(p.capWidth(upKeys), p.capWidth(downKeys))
-        val stripRoom = p.w - 2 * (8 + capRoom + 3)
-        slotCount = (stripRoom / SLOT_WIDTH).coerceIn(1, SLOTS)
-        slotScroll = slotScroll.coerceIn(maxOf(0, st.instrument - slotCount), minOf(st.instrument - 1, SLOTS - slotCount).coerceAtLeast(0))
-        val sw = stripRoom / slotCount
-        val stripLeft = (p.w - sw * slotCount + 1) / 2
-        val stripWidth = sw * slotCount - 1
-        val barY = CartSound.STRIP_TOP + CartSound.STRIP_HEIGHT + 1
-        p.rect(stripLeft, barY, stripWidth, 1, Cart.DEEP)
-        p.rect(stripLeft + stripWidth * slotScroll / SLOTS, barY, maxOf(4, stripWidth * slotCount / SLOTS), 1, Cart.FOG)
-        chrome.slots(p, slotCount, st.instrument - 1 - slotScroll, slotScroll + 1, this, upKeys, downKeys, !ctl.editHeld, false, held)
+        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, upKeys, downKeys, !ctl.editHeld, false, held)
 
         val listening = ctl.auditionHeld || (ctl.editHeld && !panel().editBlocked && row != Row.MODE && row != Row.PAGE && row != Row.NAME && row != Row.TOOLS)
         if (listening && !wasListening) listenStart = if (p.full) motion.start() else Motion.OFF
@@ -598,7 +585,7 @@ internal class GbaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
             p.rect(x + c, top, 1, bottom - top + 1, color)
         }
         // A kit of several samples stands on a dotted line.
-        if (kit) { var k = 0; while (k < w) { p.rect(x + k, y + h - 1, 1, 1, color); k += 2 } }
+        if (kit) p.dots(x, y + h - 1, w, color)
     }
 
     override fun slotUsed(slot: Int): Boolean = usage(slot) > 0

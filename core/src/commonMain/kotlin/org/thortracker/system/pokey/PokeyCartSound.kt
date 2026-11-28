@@ -20,6 +20,7 @@ import org.thortracker.ui.cart.CartFont
 import org.thortracker.ui.cart.CartPainter
 import org.thortracker.ui.cart.CartRows
 import org.thortracker.ui.cart.CartSound
+import org.thortracker.ui.cart.CartWords
 import org.thortracker.ui.cart.Px
 
 /**
@@ -67,7 +68,6 @@ internal class PokeyCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Sl
         /** A canvas at least this wide stands all six controls in one row. */
         const val ONE_ROW = 616
 
-        private const val SLOT_WIDTH = 21
         private const val FLASH_MS = 220
         private const val LIST_ROWS = 11
 
@@ -149,10 +149,8 @@ internal class PokeyCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Sl
     internal val sampleBox get() = samples
 
     /** Slots on the strip in the last frame and the number of the first (counted from 0). */
-    internal var slotCount = 0
-        private set
-    internal var slotScroll = 0
-        private set
+    internal val slotCount get() = chrome.windowCount
+    internal val slotScroll get() = chrome.windowFirst
 
     // ---- what the showing sound says, rebuilt only when it changes ---------------------------------------------
 
@@ -299,21 +297,11 @@ internal class PokeyCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Sl
         // The strip shows a run of the 64 slots that follows the selection; the bar under it says where the run stands.
         val previous = if (friendly) upKeys else leftKeys
         val next = if (friendly) downKeys else rightKeys
-        val capRoom = maxOf(p.capWidth(previous), p.capWidth(next))
-        val stripRoom = p.w - 2 * (8 + capRoom + 3)
-        slotCount = (stripRoom / SLOT_WIDTH).coerceIn(1, SLOTS)
-        slotScroll = slotScroll.coerceIn(maxOf(0, st.instrument - slotCount), minOf(st.instrument - 1, SLOTS - slotCount).coerceAtLeast(0))
-        val sw = stripRoom / slotCount
-        val stripLeft = (p.w - sw * slotCount + 1) / 2
-        val stripWidth = sw * slotCount - 1
-        val barY = CartSound.STRIP_TOP + CartSound.STRIP_HEIGHT + 1
-        p.rect(stripLeft, barY, stripWidth, 1, Cart.DEEP)
-        p.rect(stripLeft + stripWidth * slotScroll / SLOTS, barY, maxOf(4, stripWidth * slotCount / SLOTS), 1, Cart.FOG)
         // Sound steps through the slots with Up and Down from any field; Advanced with Left and Right from the slot
         // and the settings, while the mode row, the names, Listen on, the page, the steps and the samples use those two themselves.
         val stepsSlots = friendly || st.instField == 0 || (st.instField > 0 && row != Row.NAME && row != Row.LISTEN && row != Row.PAGE &&
             row != Row.STEPS && row != Row.SAMPLES && row != Row.SAMPLE_NAME)
-        chrome.slots(p, slotCount, st.instrument - 1 - slotScroll, slotScroll + 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
+        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
 
         val sounding = if (friendly) st.instField >= 2 else st.instField >= 1 && soundRow(row)
         val listening = ctl.auditionHeld || (ctl.editHeld && sounding && !panel().editBlocked && actual != null)
@@ -514,15 +502,15 @@ internal class PokeyCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Sl
     private fun describe(actual: PokeyInstrument?, ins: PokeyInstrument, channel: Int, friendly: Boolean, row: Row): String {
         if (st.instField == -1) return PokeyCartWords.MODE
         if (friendly) {
-            if (st.instField == 1) return PokeyCartWords.NAME
+            if (st.instField == 1) return CartWords.NAME
             return PokeyCartWords.control(song, ins, (st.instField - 2).coerceIn(0, CONTROLS - 1), channel)
         }
         val kind = PokeyInstrumentView.envelopeKind(song, st)
         val env = kind?.of(ins) ?: PokeyEnvelopeKind.ARPEGGIO.default
-        if (actual == null && row != Row.SLOT && row != Row.LISTEN && row != Row.PAGE && row != Row.STEPS) return PokeyCartWords.emptySlot(editKeys)
+        if (actual == null && row != Row.SLOT && row != Row.LISTEN && row != Row.PAGE && row != Row.STEPS) return CartWords.emptySlot(editKeys)
         return when (row) {
-            Row.SLOT -> PokeyCartWords.slot(editKeys)
-            Row.NAME -> PokeyCartWords.NAME
+            Row.SLOT -> CartWords.slot(editKeys)
+            Row.NAME -> CartWords.NAME
             Row.LISTEN -> PokeyCartWords.listen(actual, st.listenChannel)
             Row.KIND -> PokeyCartWords.kind(ins.kind)
             Row.PAGE, Row.STEPS -> when {

@@ -17,6 +17,7 @@ import org.thortracker.ui.cart.Cart
 import org.thortracker.ui.cart.CartPainter
 import org.thortracker.ui.cart.CartRows
 import org.thortracker.ui.cart.CartSound
+import org.thortracker.ui.cart.CartWords
 import org.thortracker.ui.cart.Px
 
 /**
@@ -68,7 +69,6 @@ internal class SaaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         /** The display shows the stage and the steps together from this many rows of paper up. */
         const val BOTH = 190
 
-        private const val SLOT_WIDTH = 21
         private const val FLASH_MS = 220
 
         private val TABS = arrayOf("SOUND", "ADVANCED")
@@ -116,10 +116,8 @@ internal class SaaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
     internal val display get() = stage
 
     /** Slots on the strip in the last frame and the number of the first (counted from 0). */
-    internal var slotCount = 0
-        private set
-    internal var slotScroll = 0
-        private set
+    internal val slotCount get() = chrome.windowCount
+    internal val slotScroll get() = chrome.windowFirst
 
     /** Whether the last Advanced frame showed the stage, and whether it showed the steps. */
     internal var stageShown = false
@@ -254,20 +252,10 @@ internal class SaaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         // The strip shows a run of the 64 slots that follows the selection; the bar under it says where the run stands.
         val previous = if (friendly) upKeys else leftKeys
         val next = if (friendly) downKeys else rightKeys
-        val capRoom = maxOf(p.capWidth(previous), p.capWidth(next))
-        val stripRoom = p.w - 2 * (8 + capRoom + 3)
-        slotCount = (stripRoom / SLOT_WIDTH).coerceIn(1, SLOTS)
-        slotScroll = slotScroll.coerceIn(maxOf(0, st.instrument - slotCount), minOf(st.instrument - 1, SLOTS - slotCount).coerceAtLeast(0))
-        val sw = stripRoom / slotCount
-        val stripLeft = (p.w - sw * slotCount + 1) / 2
-        val stripWidth = sw * slotCount - 1
-        val barY = CartSound.STRIP_TOP + CartSound.STRIP_HEIGHT + 1
-        p.rect(stripLeft, barY, stripWidth, 1, Cart.DEEP)
-        p.rect(stripLeft + stripWidth * slotScroll / SLOTS, barY, maxOf(4, stripWidth * slotCount / SLOTS), 1, Cart.FOG)
         // Sound steps through the slots with Up and Down from any field; Advanced with Left and Right from the slot
         // and the settings, while the face tabs, the name, Listen on, the page and the steps use those two themselves.
         val stepsSlots = friendly || st.instField == 0 || (st.instField > 0 && row != Row.NAME && row != Row.LISTEN && row != Row.PAGE && row != Row.STEPS)
-        chrome.slots(p, slotCount, st.instrument - 1 - slotScroll, slotScroll + 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
+        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
 
         val listening = ctl.auditionHeld || (ctl.editHeld && friendly && st.instField >= 2 && !panel().editBlocked && actual != null)
         if (listening && (!wasListening || ins !== listenIns)) {
@@ -435,7 +423,7 @@ internal class SaaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
     }
 
     private fun describe(actual: SaaInstrument?, ins: SaaInstrument, variant: SaaVariant, channel: Int, friendly: Boolean, row: Row): String {
-        if (st.instField == -1) return SaaCartWords.MODE
+        if (st.instField == -1) return CartWords.MODE
         if (friendly) {
             if (st.instField == 1) return SaaCartWords.NAME
             return SaaCartWords.control(LIST[(st.instField - 2).coerceIn(0, LIST.size - 1)], ins, variant, channel)
@@ -443,7 +431,7 @@ internal class SaaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         val kind = SaaInstrumentView.kind(st)
         val env = kind.of(ins)
         if (row == Row.LISTEN) return (if (actual == null) null else SaaCartWords.laneNote(ins, variant, channel)) ?: SaaCartWords.LISTEN
-        if (row == Row.SLOT) return SaaCartWords.slot(editKeys)
+        if (row == Row.SLOT) return CartWords.slot(editKeys)
         if (row == Row.PAGE || row == Row.STEPS) return SaaCartWords.envelope(kind)
         if (actual == null) return SaaCartWords.emptySlot(editKeys, editLr)
         val e = ins.envelope

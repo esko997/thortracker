@@ -26,6 +26,7 @@ import org.thortracker.ui.cart.Cart
 import org.thortracker.ui.cart.CartFont
 import org.thortracker.ui.cart.CartRows
 import org.thortracker.ui.cart.CartSound
+import org.thortracker.ui.cart.CartWords
 
 /**
  * The SAA1099 instrument editor in the Cartridge look: its layout on every device's canvas for both machines, its
@@ -321,8 +322,8 @@ class SaaCartSoundTest {
             assertTrue("\"$text\" fits two lines", chrome.descriptionLines(r.px, text) <= 2)
         }
         fun letters(text: String) { for (ch in text) assertTrue("no glyph for '$ch' in \"$text\"", CartFont.has(ch)) }
-        check(SaaCartWords.MODE); check(SaaCartWords.NAME); check(SaaCartWords.LISTEN)
-        check(SaaCartWords.slot(edit)); check(SaaCartWords.emptySlot(edit, editLr)); check(SaaCartWords.preset(editLr, -1)); check(SaaCartWords.preset(editLr, 11))
+        check(CartWords.MODE); check(SaaCartWords.NAME); check(SaaCartWords.LISTEN)
+        check(CartWords.slot(edit)); check(SaaCartWords.emptySlot(edit, editLr)); check(SaaCartWords.preset(editLr, -1)); check(SaaCartWords.preset(editLr, 11))
         val envelopes = listOf(null) + (0..7).flatMap { shape ->
             listOf(SaaHardwareEnvelope(shape = shape), SaaHardwareEnvelope(shape = shape, threeBit = true, invertRight = true, external = true, rate = 255, retrigger = false),
                 SaaHardwareEnvelope(shape = shape, invertRight = true, external = true, rate = 1))

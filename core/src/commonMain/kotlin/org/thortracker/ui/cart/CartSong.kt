@@ -476,42 +476,30 @@ internal class CartSongPainter(v: PaneView) : CartPainter(v) {
     private var boxParked = false
     private var boxLabel = ""
     private var boxShort = ""
-    private val sentence = PatternFitted()
 
     private var described = ""
     private var describedColumns = -1
     private var describedLines = -1
     private var line1 = ""
     private var line2 = ""
-    private var typeStart = Motion.OFF
+    private val lines = CartWrap()
+    private val typing = CartTyping(motion)
 
     /** Sets the box's words: [text] on up to [lines] lines of [columns] letters. In Full a new text writes itself out. */
     private fun describe(p: Px, text: String, columns: Int, lines: Int) {
         if (text == described && columns == describedColumns && lines == describedLines) return
-        if (text != described && p.full) typeStart = motion.start()
+        if (text != described) typing.restart(p)
         described = text
         describedColumns = columns
         describedLines = lines
-        if (text.length <= columns) { line1 = text; line2 = ""; return }
-        if (lines < 2) { line1 = p.fit(text, columns * CartFont.ADVANCE - 1); line2 = ""; return }
-        var cut = text.lastIndexOf(' ', columns)
-        if (cut <= 0) cut = columns
-        line1 = text.substring(0, cut)
-        val rest = text.substring(cut).trimStart()
-        line2 = if (rest.length <= columns) rest else {
-            var end = rest.lastIndexOf(' ', columns - 1)
-            if (end <= 0) end = columns - 1
-            rest.substring(0, end).trimEnd(' ', ',', ';', ':', '.') + "…"
-        }
+        if (lines < 2 && text.length > columns) { line1 = p.fit(text, columns * CartFont.ADVANCE - 1); line2 = ""; return }
+        this.lines.clip(text, columns, 2)
+        line1 = this.lines.lineOr(0)
+        line2 = this.lines.lineOr(1)
     }
 
     /** How many letters of the description show now. */
-    private fun typed(p: Px): Int {
-        val total = line1.length + line2.length
-        if (!p.full) return total
-        val ms = minOf(TYPE_LONGEST_MS, total * 1000 / TYPE_PER_SECOND).coerceAtLeast(1)
-        return (motion.progress(typeStart, ms) * total).toInt()
-    }
+    private fun typed(p: Px): Int = typing.shown(p, line1.length + line2.length)
 
     private fun drawBox(p: Px, s: Song, cur: Int, held: Boolean, cursor: Int) {
         val y = lay.boxTop
@@ -573,7 +561,7 @@ internal class CartSongPainter(v: PaneView) : CartPainter(v) {
             room = inner - p.textWidth(label) - 2 * CartFont.ADVANCE
         }
         p.text(label, ix, y + 22, Cart.FOG)
-        describe(p, sentence.of(p, words, room), columns, 1)
+        describe(p, p.fit(words, room), columns, 1)
         p.textPart(line1, typed(p), ix + inner - room, y + 22, Cart.BONE)
     }
 
@@ -658,8 +646,6 @@ internal class CartSongPainter(v: PaneView) : CartPainter(v) {
         const val FLASH_MS = 200
         const val PUFF_MS = 300
         const val HOP_MS = 140
-        private const val TYPE_PER_SECOND = 90
-        private const val TYPE_LONGEST_MS = 330
 
         private const val SONG = "SONG"
         private const val UNTITLED = "UNTITLED"

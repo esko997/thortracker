@@ -27,6 +27,7 @@ import org.thortracker.ui.Surface
 import org.thortracker.ui.cart.Cart
 import org.thortracker.ui.cart.CartFont
 import org.thortracker.ui.cart.CartSound
+import org.thortracker.ui.cart.CartWords
 
 /**
  * The AY-3-8910 / YM2149 instrument editor in the Cartridge look: its layout on every device's canvas, its touch
@@ -377,8 +378,8 @@ class AyCartSoundTest {
             letters(text)
             assertTrue("\"$text\" fits two lines", chrome.descriptionLines(r.px, text) <= 2)
         }
-        check(AyCartWords.MODE); check(AyCartWords.NAME); check(AyCartWords.LISTEN); check(AyCartWords.LISTEN_STEREO)
-        check(AyCartWords.slot(edit)); check(AyCartWords.emptySlot(edit))
+        check(CartWords.MODE); check(CartWords.NAME); check(AyCartWords.LISTEN); check(AyCartWords.LISTEN_STEREO)
+        check(CartWords.slot(edit)); check(CartWords.emptySlot(edit))
         val shapes = listOf(0) + AyRules.SHAPES
         val sounds = AyPresets.ALL.map { it.instrument } + shapes.flatMap { shape ->
             listOf(

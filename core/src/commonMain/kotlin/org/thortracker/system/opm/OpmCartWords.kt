@@ -1,6 +1,7 @@
 package org.thortracker.system.opm
 
 import org.thortracker.system.opm.OpmInstrumentView.Row
+import org.thortracker.ui.cart.CartWords
 
 /**
  * Every sentence the YM2151 Sound screen's description line can show, in one place: what the focused control is for,
@@ -11,8 +12,6 @@ internal object OpmCartWords {
     const val MODE = "Two faces of one sound: Sound for musical choices, Advanced for every register."
     const val SLOT = "The 64 sound slots. Notes you enter play the chosen slot."
     const val SLOT_EMPTY = "This slot is empty: notes naming it are refused until it holds a sound."
-    const val NAME = "The sound's name, up to 16 letters."
-    const val LISTEN = "The channel Listen plays this sound on."
     const val LISTEN_NOISE = "This sound uses noise, so Listen plays it on FM 8, the one channel that has it."
     const val PAGE = "Sound has the curated controls, Expert every register, Drum the noise and sweep."
 
@@ -71,8 +70,8 @@ internal object OpmCartWords {
 
     private val ROWS: Map<Row, String> = mapOf(
         Row.SLOT to SLOT,
-        Row.NAME to NAME,
-        Row.LISTEN to LISTEN,
+        Row.NAME to CartWords.NAME,
+        Row.LISTEN to CartWords.LISTEN,
         Row.PAGE to PAGE,
         Row.PRESET to "Starting sounds. Choosing one replaces this sound.",
         Row.ALGORITHM to "How the four operators connect. Modulators colour the carriers you hear.",

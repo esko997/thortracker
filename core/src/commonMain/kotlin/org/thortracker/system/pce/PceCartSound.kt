@@ -22,6 +22,7 @@ import org.thortracker.ui.cart.CartRows
 import org.thortracker.ui.cart.CartSound
 import org.thortracker.ui.cart.CartWaveArt
 import org.thortracker.ui.cart.CartWaveGrid
+import org.thortracker.ui.cart.CartWords
 import org.thortracker.ui.cart.Px
 
 /**
@@ -80,7 +81,6 @@ internal class PceCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         const val BAND = 13
         const val SAMPLE_LINE = 10
 
-        private const val SLOT_WIDTH = 21
         private const val FLASH_MS = 220
         private const val SCAN_PER_SECOND = 30
         private const val LIST_ROWS = 12
@@ -129,6 +129,9 @@ internal class PceCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
     private val rows = CartRows(v)
     private val plot = CartEnvelopePlot(v)
     private val grid = CartWaveGrid(LOOK)
+
+    /** Lays out the windows that are not the wave on the wave's own scale; it never draws. */
+    private val windowScale = CartWaveGrid(LOOK)
     private val meter = PceCartMeter(LOOK)
     private val level = PceCartMeter(LOOK)
     private val pageMeter = PceCartMeter(LOOK)
@@ -151,10 +154,8 @@ internal class PceCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
     internal val pageScale get() = pageMeter
 
     /** Slots on the strip in the last frame and the number of the first (counted from 0). */
-    internal var slotCount = 0
-        private set
-    internal var slotScroll = 0
-        private set
+    internal val slotCount get() = chrome.windowCount
+    internal val slotScroll get() = chrome.windowFirst
 
     /** The first sample of the Sample page's list in the last frame, and how many it showed. */
     internal var sampleScroll = 0
@@ -340,22 +341,12 @@ internal class PceCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         // The strip shows a run of the 64 slots that follows the selection; the bar under it says where the run stands.
         val previous = if (friendly) upKeys else leftKeys
         val next = if (friendly) downKeys else rightKeys
-        val capRoom = maxOf(p.capWidth(previous), p.capWidth(next))
-        val stripRoom = p.w - 2 * (8 + capRoom + 3)
-        slotCount = (stripRoom / SLOT_WIDTH).coerceIn(1, SLOTS)
-        slotScroll = slotScroll.coerceIn(maxOf(0, st.instrument - slotCount), minOf(st.instrument - 1, SLOTS - slotCount).coerceAtLeast(0))
-        val sw = stripRoom / slotCount
-        val stripLeft = (p.w - sw * slotCount + 1) / 2
-        val stripWidth = sw * slotCount - 1
-        val barY = CartSound.STRIP_TOP + CartSound.STRIP_HEIGHT + 1
-        p.rect(stripLeft, barY, stripWidth, 1, Cart.DEEP)
-        p.rect(stripLeft + stripWidth * slotScroll / SLOTS, barY, maxOf(4, stripWidth * slotCount / SLOTS), 1, Cart.FOG)
         // Sound steps through the slots with Up and Down from any field; Advanced with Left and Right from the slot
         // and the settings, while the mode row, the names, Listen on, the page, the steps and the sample list use
         // those two themselves.
         val stepsSlots = friendly || st.instField == 0 || (st.instField > 0 && row != Row.NAME && row != Row.LISTEN && row != Row.PAGE &&
             row != Row.STEPS && row != Row.SAMPLES && row != Row.SAMPLE_NAME)
-        chrome.slots(p, slotCount, st.instrument - 1 - slotScroll, slotScroll + 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
+        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
 
         val sounding = if (friendly) st.instField >= 2 else st.instField >= 1 && soundRow(row)
         val listening = ctl.auditionHeld || (ctl.editHeld && sounding && !panel.editBlocked && actual != null)
@@ -682,21 +673,21 @@ internal class PceCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
     }
 
     private fun describe(s: Song, sound: PceSound, actual: PceInstrument?, ins: PceInstrument, friendly: Boolean, row: Row, listen: Int): String {
-        if (st.instField == -1) return PceCartSoundWords.MODE
+        if (st.instField == -1) return CartWords.MODE
         if (friendly) {
-            if (st.instField == 1) return PceCartSoundWords.NAME
+            if (st.instField == 1) return CartWords.NAME
             return PceCartSoundWords.control((st.instField - 2).coerceIn(0, CONTROLS - 1), sound, ins)
         }
         val envKind = PceInstrumentView.envelopeKind(s, st)
         val env = envKind?.of(ins) ?: PceEnvelope.NONE
-        if (actual == null && row != Row.SLOT && row != Row.LISTEN && row != Row.PAGE && row != Row.STEPS) return PceCartSoundWords.emptySlot(editKeys)
+        if (actual == null && row != Row.SLOT && row != Row.LISTEN && row != Row.PAGE && row != Row.STEPS) return CartWords.emptySlot(editKeys)
         val sample = sound.samples.getOrNull(ins.sample)
         return when (row) {
-            Row.SLOT -> PceCartSoundWords.slot(editKeys)
-            Row.NAME -> PceCartSoundWords.NAME
+            Row.SLOT -> CartWords.slot(editKeys)
+            Row.NAME -> CartWords.NAME
             Row.LISTEN -> PceCartSoundWords.listen(actual, listen, PceRules.lfoBends(sound.lfoControl))
             Row.KIND -> PceCartSoundWords.kind(ins.kind, rate)
-            Row.PRESET -> PceCartSoundWords.preset(editLr, editKeys)
+            Row.PRESET -> CartWords.preset(editLr, editKeys)
             Row.WAVE -> PceCartSoundWords.wave(sound, ins, editKeys)
             Row.PAGE, Row.STEPS -> if (envKind != null) PceCartSoundWords.envelope(envKind, ins.kind) else PceCartSoundWords.SAMPLE_PAGE
             Row.LENGTH -> PceCartSoundWords.length(envKind ?: PceEnvelopeKind.VOLUME, env.values.size, (env.values.size * 1000.0 / tickHz).toInt())
@@ -724,16 +715,8 @@ internal class PceCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
      */
     private fun window(p: Px, m: PceCartMeter, x: Int, y: Int, w: Int, h: Int, below: Int, cells: Boolean): Int {
         p.frame(x, y, w, h, LOOK.paper, LOOK.edge)
-        val iw = w - 4
-        val ih = h - 4
-        val levels = PceCartSoundScreen.LEVELS
-        val rows = levels * ((ih - PceCartSoundScreen.CAPTION - below - 6) / levels).coerceAtLeast(1)
-        val gh = if (rows / levels >= 3) rows - 1 else rows
-        val room = (iw - PceCartSoundScreen.AXIS - 4).coerceAtLeast(levels)
-        val gw = if (cells) CartWaveGrid.SAMPLES * (room / CartWaveGrid.SAMPLES).coerceAtLeast(2) - 1 else room
-        val ax = x + 2 + (iw - PceCartSoundScreen.AXIS - gw) / 2
-        val cy = y + 2 + (ih - PceCartSoundScreen.CAPTION - gh - below) / 2
-        m.place(ax + PceCartSoundScreen.AXIS, cy + PceCartSoundScreen.CAPTION, gw, rows)
+        val cy = windowScale.layout(x, y, w, h, PceCartSoundScreen.PLAIN, below, cells)
+        m.place(windowScale.gridX, windowScale.gridY, windowScale.gridWidth, windowScale.rows)
         return cy
     }
 

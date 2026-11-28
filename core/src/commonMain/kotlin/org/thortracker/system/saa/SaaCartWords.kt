@@ -13,7 +13,6 @@ import org.thortracker.system.saa.SaaInstrumentView.Row
  * cut to two lines of the smallest canvas; nothing here says more than the original does.
  */
 internal object SaaCartWords {
-    const val MODE = "Two faces of one sound: Sound for musical choices, Advanced for every step."
     const val NAME = "The sound's name, up to ${EditorSession.MAX_NAME} letters."
     const val LISTEN = "The lane Listen plays this sound on."
 
@@ -71,7 +70,6 @@ internal object SaaCartWords {
         if (clock in 0..2) "${NumberText.fixed(SaaRules.noiseHz(clock, variant) / 1000.0, 1)} KHZ"
         else "×2 ${laneWords[SaaSound.noiseClockLane(lane.coerceIn(0, variant.channels - 1))]}"
 
-    fun slot(edit: String): String = "The 64 sound slots. $edit makes a sound in an empty one, or picks this one to enter."
 
     fun emptySlot(edit: String, editLr: String): String = "Empty slot: $edit on Slot makes a sound, $editLr on Preset picks one."
 

@@ -13,6 +13,7 @@ import org.thortracker.ui.Motion
 import org.thortracker.ui.cart.Cart
 import org.thortracker.ui.cart.CartFont
 import org.thortracker.ui.cart.CartRows
+import org.thortracker.ui.cart.CartWords
 import org.thortracker.ui.cart.Px
 
 /**
@@ -134,9 +135,6 @@ internal class YmCartPcm(host: YmCartSoundPainter) : YmCartPart(host) {
     private val macroIndex = IntArray(CONTROLS)
     private val macroOn = BooleanArray(CONTROLS)
     private val macroValue = Array(CONTROLS) { "" }
-    private val macroFitted = Array(CONTROLS) { "" }
-    private val macroFittedFrom = arrayOfNulls<String>(CONTROLS)
-    private val macroFittedRoom = IntArray(CONTROLS) { -1 }
     private val macroMax = IntArray(CONTROLS)
     private val macroFlash = LongArray(CONTROLS) { Motion.OFF }
     private val ctrlX = IntArray(CONTROLS)
@@ -152,10 +150,6 @@ internal class YmCartPcm(host: YmCartSoundPainter) : YmCartPart(host) {
     private var detailLabel = ""
     private var detailText = ""
 
-    private var keyTraceOf: Any? = null
-    private var keyTraceWidth = -1
-    private var listTraceOf: Any? = null
-    private var listTraceWidth = -1
 
     // ---- reading -----------------------------------------------------------------------------------------------
 
@@ -327,12 +321,12 @@ internal class YmCartPcm(host: YmCartSoundPainter) : YmCartPart(host) {
         detailText = if (empty) "EMPTY SLOT" else YmCurated.summary(kit).uppercase()
         if (field < 0) { description = YmCartWords.MODE; return }
         if (friendly) {
-            description = if (field == 1) YmCartWords.NAME else YmCartWords.pcm((field - 2).coerceIn(0, CONTROLS - 1), samples.isNotEmpty(), kit.pcm.containsKey(st.dpcmKey))
+            description = if (field == 1) CartWords.NAME else YmCartWords.pcm((field - 2).coerceIn(0, CONTROLS - 1), samples.isNotEmpty(), kit.pcm.containsKey(st.dpcmKey))
             return
         }
         description = when (row) {
             Row.SLOT -> if (empty) YmCartWords.SLOT_EMPTY else YmCartWords.SLOT
-            Row.NAME -> YmCartWords.NAME
+            Row.NAME -> CartWords.NAME
             Row.LISTEN -> YmCartWords.LISTEN_PCM
             Row.TYPE -> YmCartWords.type(Kind.PCM, empty, host.editKeys)
             Row.PAGE -> YmCartWords.page(Kind.PCM)
@@ -357,8 +351,8 @@ internal class YmCartPcm(host: YmCartSoundPainter) : YmCartPart(host) {
         }
         // Worked out from the stored bytes when the recording or its room changes, never while a frame only draws.
         if (sound) {
-            if (keyTraceOf !== sample.data || keyTraceWidth != w) { keyTraceOf = sample.data; keyTraceWidth = w; trace.of(sample.data, w); traced++ }
-        } else if (listTraceOf !== sample.data || listTraceWidth != w) { listTraceOf = sample.data; listTraceWidth = w; trace.of(sample.data, w); traced++ }
+            if (trace.of(sample.data, w)) traced++
+        } else if (trace.of(sample.data, w)) traced++
         trace.draw(p, x, y, w, h, YmCartConsole.STEEL, YmCartConsole.SIGNAL, YmCartConsole.RULE)
         if (sound && playMs in 0 until keyMs) p.rect(x + (playMs * (w - 1) / keyMs).toInt(), y, 1, h, YmCartConsole.WHITE)
     }
@@ -422,10 +416,7 @@ internal class YmCartPcm(host: YmCartSoundPainter) : YmCartPart(host) {
         val flash = host.flashing(p, macroFlash[i])
         val on = macroOn[i]
         val room = w - 13
-        if (macroValue[i] != macroFittedFrom[i] || room != macroFittedRoom[i]) {
-            macroFittedFrom[i] = macroValue[i]; macroFittedRoom[i] = room; macroFitted[i] = p.fit(macroValue[i], room)
-        }
-        controlHead(p, x, y, w, CONTROL_LABEL[i], CONTROL_SHORT[i], macroFitted[i], focus, on, flash)
+        controlHead(p, x, y, w, CONTROL_LABEL[i], CONTROL_SHORT[i], p.fit(macroValue[i], room), focus, on, flash)
         ctrlX[i] = x + 10
         ctrlW[i] = w - 14
         targets.add(YmCartSoundPainter.CONTROL + i, x, y, w, YmCartSoundPainter.CONTROL_HEIGHT)

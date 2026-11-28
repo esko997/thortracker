@@ -20,6 +20,7 @@ import org.thortracker.ui.cart.CartFont
 import org.thortracker.ui.cart.CartPainter
 import org.thortracker.ui.cart.CartRows
 import org.thortracker.ui.cart.CartSound
+import org.thortracker.ui.cart.CartWords
 import org.thortracker.ui.cart.Px
 
 /**
@@ -67,7 +68,6 @@ internal class SidCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         const val CHIPS_TOP = 26
 
         private const val TAIL = 3
-        private const val SLOT_WIDTH = 21
         private const val FLASH_MS = 220
         private const val CONTROL_PAD = 5
 
@@ -123,10 +123,8 @@ internal class SidCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
     internal val table get() = tables
 
     /** Slots on the strip in the last frame and the number of the first (counted from 0). */
-    internal var slotCount = 0
-        private set
-    internal var slotScroll = 0
-        private set
+    internal val slotCount get() = chrome.windowCount
+    internal val slotScroll get() = chrome.windowFirst
 
     // ---- what the showing sound says, rebuilt only when it changes ---------------------------------------------
 
@@ -292,21 +290,11 @@ internal class SidCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         // The strip shows a run of the 63 slots that follows the selection; the bar under it says where the run stands.
         val previous = if (advanced) leftKeys else upKeys
         val next = if (advanced) rightKeys else downKeys
-        val capRoom = maxOf(p.capWidth(previous), p.capWidth(next))
-        val stripRoom = p.w - 2 * (8 + capRoom + 3)
-        slotCount = (stripRoom / SLOT_WIDTH).coerceIn(1, SLOTS)
-        slotScroll = slotScroll.coerceIn(maxOf(0, st.instrument - slotCount), minOf(st.instrument - 1, SLOTS - slotCount).coerceAtLeast(0))
-        val sw = stripRoom / slotCount
-        val stripLeft = (p.w - sw * slotCount + 1) / 2
-        val stripWidth = sw * slotCount - 1
-        val barY = CartSound.STRIP_TOP + CartSound.STRIP_HEIGHT + 1
-        p.rect(stripLeft, barY, stripWidth, 1, Cart.DEEP)
-        p.rect(stripLeft + stripWidth * slotScroll / SLOTS, barY, maxOf(4, stripWidth * slotCount / SLOTS), 1, Cart.FOG)
         // Sound steps through the slots with Up and Down from any field; Advanced with Left and Right from the slot
         // and from the settings, while the mode row, the name, Listen on, the tabs and the listings use those two.
         val stepsSlots = if (!advanced) true else st.instField == 0 ||
             (st.instField > 0 && row != Row.NAME && row != Row.LISTEN && row != Row.PAGE && row != Row.STEPS && row != Row.TABLE && row != Row.RAW)
-        chrome.slots(p, slotCount, st.instrument - 1 - slotScroll, slotScroll + 1, this, previous, next, stepsSlots, advanced && st.instField == 0, held)
+        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, previous, next, stepsSlots, advanced && st.instField == 0, held)
 
         val sounding = if (advanced) st.instField >= 1 && soundRow(row) && page != Page.TABLES else st.instField >= 2
         val listening = ctl.auditionHeld || (ctl.editHeld && sounding && !st.sidPanel.editBlocked)
@@ -583,14 +571,14 @@ internal class SidCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
     private fun describe(p: Px, ins: SidInstrument, advanced: Boolean, row: Row, page: Page): String {
         if (st.instField == -1) return SidCartWords.MODE
         if (!advanced) {
-            if (st.instField == 1) return SidCartWords.NAME
+            if (st.instField == 1) return CartWords.NAME
             val n = (st.instField - 2).coerceIn(0, CONTROLS - 1)
             return SidCartWords.control(SOUND_CONTROLS[n], ins, macroIndex[n])
         }
         val t = page.table
         return when (row) {
             Row.SLOT -> SidCartWords.slot(editKeys, clearKeys)
-            Row.NAME -> SidCartWords.NAME
+            Row.NAME -> CartWords.NAME
             Row.LISTEN -> SidCartWords.LISTEN
             Row.PAGE -> SidCartWords.page(page)
             // With room for both, the preset is named before it is described.
@@ -766,8 +754,7 @@ internal class SidCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
      */
     private fun rollPicture(p: Px, x: Int, y: Int, w: Int, h: Int, tick: Int) {
         val shown = rollTicks(w)
-        var dx = 0
-        while (dx < w) { p.rect(x + dx, y + h / 2, 1, 1, SidCartVic.QUIET); dx += 4 }
+        p.dots(x, y + h / 2, w, SidCartVic.QUIET, 4)
         art.roll(p, x, y, w, h, waveRun, shown, SidCartVic.CYAN, SidCartVic.LIGHT_GREY, SidCartVic.QUIET)
         if (tick >= 0 && waveRun.running(tick) && waveRun.at(tick) < shown) p.rect(x + waveRun.at(tick) * w / shown, y, maxOf(1, w / shown), h, SidCartVic.WHITE)
     }
@@ -996,8 +983,7 @@ internal class SidCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
                 if (table == SidTables.WAVE) rollPicture(p, gx, gy, gw, gh, -1)
                 else {
                     if (table == SidTables.PULSE) {
-                        var dx = 0
-                        while (dx < gw) { p.rect(gx + dx, gy + gh / 2, 1, 1, quiet); dx += 4 }
+                        p.dots(gx, gy + gh / 2, gw, quiet, 4)
                     }
                     art.trace(p, gx, gy, gw, gh, run.valueAt, shown, if (table == SidTables.PULSE) 0xFFF else 0xFF, if (table == SidTables.PULSE) SidCartVic.CYAN else SidCartVic.LIGHT_RED)
                 }
@@ -1095,8 +1081,7 @@ internal class SidCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         val wy = s.top(title + 1) + 2
         val wh = s.top(under) - 3 - wy
         if (wh >= 8) {
-            var dx = 0
-            while (dx < ww) { p.rect(wx + dx, wy + wh / 2, 1, 1, quiet); dx += 4 }
+            p.dots(wx, wy + wh / 2, ww, quiet, 4)
             if (vib.active) {
                 val at = ww * minOf(vib.delay, WOBBLE_TICKS - 1) / WOBBLE_TICKS
                 var dy = 0

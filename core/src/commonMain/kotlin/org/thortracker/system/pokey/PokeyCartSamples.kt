@@ -3,6 +3,7 @@ package org.thortracker.system.pokey
 import org.thortracker.editor.EditorSession.Companion.hex2
 import org.thortracker.model.Song
 import org.thortracker.ui.cart.CartFont
+import org.thortracker.ui.cart.CartTrace
 import org.thortracker.ui.cart.Px
 
 /**
@@ -36,9 +37,7 @@ internal class PokeyCartSamples {
     private val start = IntArray(PokeySystem.MAX_SAMPLES)
     private val length = IntArray(PokeySystem.MAX_SAMPLES)
 
-    private var waveOf: List<Int>? = null
-    private val low = ByteArray(WAVE)
-    private val high = ByteArray(WAVE)
+    private val wave = CartTrace()
     private var seconds = ""
     private var secondsOf: List<Int>? = null
     private var secondsRate = -1
@@ -170,18 +169,7 @@ internal class PokeyCartSamples {
         p.rect(x, wy, w, waveRows, g.WELL)
         if (sample == null || sample.levels.isEmpty()) return
         val levels = sample.levels
-        if (levels !== waveOf) {
-            waveOf = levels
-            val n = levels.size
-            for (k in 0 until WAVE) {
-                val a = (k.toLong() * n / WAVE).toInt().coerceIn(0, n - 1)
-                val b = ((k + 1).toLong() * n / WAVE).toInt().coerceIn(a + 1, n)
-                var lo = 15
-                var hi = 0
-                for (i in a until b) { val l = levels[i]; if (l < lo) lo = l; if (l > hi) hi = l }
-                low[k] = lo.toByte(); high[k] = hi.toByte()
-            }
-        }
+        wave.cut(levels, CartTrace.LIST, WAVE)
         if (levels !== secondsOf || ins.rate != secondsRate) {
             secondsOf = levels; secondsRate = ins.rate
             seconds = PokeySampleMenu.seconds(levels.size, ins.rate).uppercase()
@@ -191,8 +179,8 @@ internal class PokeyCartSamples {
         val span = waveRows - 3
         for (i in 0 until w) {
             val k = (i.toLong() * WAVE / w).toInt()
-            val top = wy + 1 + span - high[k] * span / 15
-            val bottom = wy + 1 + span - low[k] * span / 15
+            val top = wy + 1 + span - wave.high(k) * span / 15
+            val bottom = wy + 1 + span - wave.low(k) * span / 15
             p.rect(x + i, top, 1, bottom - top + 1, line)
         }
         if (plays && ins.loop in levels.indices) {

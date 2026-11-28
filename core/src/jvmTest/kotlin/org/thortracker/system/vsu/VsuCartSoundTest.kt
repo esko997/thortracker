@@ -28,6 +28,7 @@ import org.thortracker.ui.Surface
 import org.thortracker.ui.cart.Cart
 import org.thortracker.ui.cart.CartFont
 import org.thortracker.ui.cart.CartSound
+import org.thortracker.ui.cart.CartWords
 
 /**
  * The Virtual Boy instrument editor in the Cartridge look: its layout on every device's canvas, its touch targets,
@@ -338,8 +339,8 @@ class VsuCartSoundTest {
             words.SWEEP_OFF, words.EMPTY_SOUND, words.preset("A+←→")) + VsuPresets.ALL.map {
                 words.presetIs(it.name, it.category.label, it.note?.let { n -> VsuSystem.noteName(n) }) + " " + words.presetSteps("A+←→")
             } + listOf(words.wave5Preset("A+←→"), words.interval("123 ms"), words.length("123 ms"),
-            words.overflow("D#3", true), words.overflow("B-7", false), TiaCartWords.MODE, TiaCartWords.NAME, TiaCartWords.slot("A"),
-            TiaCartWords.emptySlot("A"))) check(text)
+            words.overflow("D#3", true), words.overflow("B-7", false), CartWords.MODE, CartWords.NAME, CartWords.slot("A"),
+            CartWords.emptySlot("A"))) check(text)
         // Every reason a lane ignores a field, and every hint of the Sound face, for every kind of sound on every lane.
         val all = s.song.vsu.instruments.filterNotNull() + VsuInstrument(envelope = false, autoLength = false, freqMod = VsuFreqMod(modulation = true)) +
             VsuInstrument(envelope = true, freqMod = VsuFreqMod(on = true, interval = 2), sweep = VsuSweep(5, 0, 20))

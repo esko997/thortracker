@@ -52,11 +52,14 @@ internal class CartSound(private val v: PaneView) {
         /** Canvases at least this wide have room for the long tab labels. */
         const val WIDE = 400
 
+        /** The narrowest slot [windowedSlots] shows unless told otherwise: room for its number and a thumbnail. */
+        const val SLOT_WIDTH = 21
+
+        private const val NO_SLOT = Int.MIN_VALUE
+
         /** The number of a slot the song does not play: quieter than fog, still readable on the slot's fill. */
         private val UNUSED = Cart.mix(Cart.SLATE, Cart.FOG, 0.45f)
 
-        private const val TYPE_PER_SECOND = 90
-        private const val TYPE_LONGEST_MS = 330
         private const val BUMP_MS = 140
     }
 
@@ -69,18 +72,12 @@ internal class CartSound(private val v: PaneView) {
         private set
     private var paneBottom = 0
 
-    private var lastSlot = -1
+    private var lastSlot = NO_SLOT
     private var bumpStart = Motion.OFF
 
     private var described = ""
-    private var describedColumns = -1
-    private var line1 = ""
-    private var line2 = ""
-    private var typeStart = Motion.OFF
-
-    private var fittedName = ""
-    private var fittedFrom = ""
-    private var fittedRoom = -1
+    private val describedLines = CartWrap()
+    private val typing = CartTyping(v.motion)
 
     /** Starts a frame: forgets last frame's touch targets and lays out the rows above [paneBottom] (the footer's top). */
     fun begin(p: Px, paneBottom: Int) {
@@ -123,7 +120,7 @@ internal class CartSound(private val v: PaneView) {
         val room = rx - 6 - nameX - lockWidth
         val naming = focus == FOCUS_NAME
         // The name field shows every letter position while it is edited, so the caret is never off its end.
-        val shown = if (name.isEmpty() && !naming) placeholder else fit(p, name, room)
+        val shown = if (name.isEmpty() && !naming) placeholder else p.fit(name, room)
         val nameWidth = if (naming) maxOf(p.textWidth(shown), minOf(room, (caret + 1) * CartFont.ADVANCE - 1)) else p.textWidth(shown)
         if (naming) {
             p.rect(nameX - 3, 3, nameWidth + 6, 12, Cart.DEEP)
@@ -153,15 +150,6 @@ internal class CartSound(private val v: PaneView) {
         for (d in detail) if (x + p.textWidth(d) <= p.w - 6) { p.text(d, x, 6, Cart.FOG); break }
     }
 
-    private fun fit(p: Px, name: String, room: Int): String {
-        if (name != fittedFrom || room != fittedRoom) {
-            fittedFrom = name
-            fittedRoom = room
-            fittedName = p.fit(name, room)
-        }
-        return fittedName
-    }
-
     /** The padlock of a locked pane, 7 by 8; a screen with a header of its own draws it too. */
     fun padlock(p: Px, x: Int, y: Int) {
         p.rect(x + 1, y, 5, 1, Cart.BONE)
@@ -185,9 +173,11 @@ internal class CartSound(private val v: PaneView) {
         previousKeys: String, nextKeys: String, keysLive: Boolean, focused: Boolean, held: Boolean, digits: Int = 2,
         labels: Array<String>? = null, widest: Int = Int.MAX_VALUE,
     ) {
-        if (selected != lastSlot) {
-            if (lastSlot >= 0 && p.full) bumpStart = v.motion.start()
-            lastSlot = selected
+        // The bump follows the slot, not its place on the strip: a window that scrolls under the selection bumps too.
+        val slot = firstNumber + selected
+        if (slot != lastSlot) {
+            if (lastSlot != NO_SLOT && p.full) bumpStart = v.motion.start()
+            lastSlot = slot
         }
         val y = STRIP_TOP
         val capRoom = maxOf(p.capWidth(previousKeys), p.capWidth(nextKeys))
@@ -210,7 +200,65 @@ internal class CartSound(private val v: PaneView) {
             hits.add(SLOT + i, x, y, sw, STRIP_HEIGHT)
         }
         if (focused && selected in 0 until count) p.cursor(left + selected * sw - 2, y - 2, sw + 3, STRIP_HEIGHT + 4, held)
+        stripLeft = left
+        stripRight = left + sw * count
     }
+
+    /** The slots [windowedSlots] showed in the last frame: the first (counted from 0 over all of them) and how many. */
+    var windowFirst = 0
+        private set
+    var windowCount = 0
+        private set
+
+    /** Whether touch target [id] is a slot of the last frame's strip. */
+    fun isSlot(id: Int): Boolean = id >= SLOT && id < SLOT + windowCount
+
+    /** The slot (counted from 0 over all of them) of touch target [id], a slot of the last frame's strip. */
+    fun slotOf(id: Int): Int = windowFirst + id - SLOT
+
+    /**
+     * A strip over [total] slots that need not all fit: as many as leave each slot [slotWidth] columns (at most
+     * [widest]), in a window that follows [selected] (counted from 0 over all of them) and keeps where it was while
+     * the selection stays inside it. [firstNumber] is the number of the first of all the slots; the rest is as in
+     * [slots], which this calls with the window. Under the strip, [bar] draws where the window stands among all the
+     * slots when they do not all fit; [marks] puts an arrow over each cap that has slots beyond it. The window is [windowFirst] and
+     * [windowCount], for the chip's touch handling ([isSlot], [slotOf]).
+     */
+    fun windowedSlots(
+        p: Px, total: Int, selected: Int, firstNumber: Int, art: SlotArt,
+        previousKeys: String, nextKeys: String, keysLive: Boolean, focused: Boolean, held: Boolean,
+        slotWidth: Int = SLOT_WIDTH, widest: Int = Int.MAX_VALUE, digits: Int = 2, labels: Array<String>? = null,
+        bar: Boolean = true, marks: Boolean = false,
+    ) {
+        // No slots: nothing is drawn and nothing can be touched, and the window keeps its place for when they return.
+        if (total <= 0) { windowCount = 0; return }
+        val room = p.w - 2 * (8 + maxOf(p.capWidth(previousKeys), p.capWidth(nextKeys)) + 3)
+        val count = minOf(total, (room / slotWidth).coerceAtLeast(1)).coerceAtLeast(1)
+        windowFirst = windowFirst.coerceIn(maxOf(0, selected - count + 1), maxOf(0, selected)).coerceIn(0, maxOf(0, total - count))
+        windowCount = count
+        if (bar && count < total) {
+            val sw = minOf(room / count, widest)
+            val left = (p.w - sw * count + 1) / 2
+            val width = sw * count - 1
+            val y = STRIP_TOP + STRIP_HEIGHT + 1
+            p.rect(left, y, width, 1, Cart.DEEP)
+            p.rect(left + width * windowFirst / total, y, maxOf(4, width * count / total), 1, Cart.FOG)
+        }
+        slots(p, count, selected - windowFirst, firstNumber + windowFirst, art, previousKeys, nextKeys, keysLive, focused, held, digits, labels, widest)
+        if (marks) {
+            if (windowFirst > 0) {
+                val capW = p.capWidth(previousKeys)
+                p.text("◀", stripLeft - 3 - capW + (capW - 5) / 2, STRIP_TOP, Cart.FOG)
+            }
+            if (windowFirst + count < total) {
+                val capW = p.capWidth(nextKeys)
+                p.text("▶", stripRight + 2 + (capW - 5) / 2, STRIP_TOP, Cart.FOG)
+            }
+        }
+    }
+
+    private var stripLeft = 0
+    private var stripRight = 0
 
     /** How many lines [text] takes in the description box of a canvas as wide as [p]; more than 2 will be cut. */
     fun descriptionLines(p: Px, text: String): Int {
@@ -248,33 +296,15 @@ internal class CartSound(private val v: PaneView) {
         val capW = p.cap(lx + 5, y + 11, keys, p.capColour(keys))
         p.text("LISTEN", lx + 5 + capW + 3, y + 12, Cart.BONE)
         hits.add(LISTEN, lx - 2, y + 2, bw + 6, DESCRIPTION_HEIGHT - 4)
-        val columns = columns(p)
-        if (text != described || columns != describedColumns) {
-            if (text != described && p.full) typeStart = v.motion.start()
+        if (text != described) {
+            typing.restart(p)
             described = text
-            describedColumns = columns
-            wrap(text, columns)
         }
-        val total = line1.length + line2.length
-        var shown = total
-        if (p.full) {
-            val ms = minOf(TYPE_LONGEST_MS, total * 1000 / TYPE_PER_SECOND).coerceAtLeast(1)
-            shown = (v.motion.progress(typeStart, ms) * total).toInt()
-        }
+        describedLines.clip(text, columns(p), 2)
+        val line1 = describedLines.lineOr(0)
+        val line2 = describedLines.lineOr(1)
+        val shown = typing.shown(p, line1.length + line2.length)
         p.textPart(line1, shown, 14, y + 6, Cart.BONE)
         p.textPart(line2, shown - line1.length, 14, y + 17, Cart.BONE)
-    }
-
-    private fun wrap(text: String, columns: Int) {
-        if (text.length <= columns) { line1 = text; line2 = ""; return }
-        var cut = text.lastIndexOf(' ', columns)
-        if (cut <= 0) cut = columns
-        line1 = text.substring(0, cut)
-        val rest = text.substring(cut).trimStart()
-        line2 = if (rest.length <= columns) rest else {
-            var end = rest.lastIndexOf(' ', columns - 1)
-            if (end <= 0) end = columns - 1
-            rest.substring(0, end).trimEnd(' ', ',', ';', ':', '.') + "…"
-        }
     }
 }

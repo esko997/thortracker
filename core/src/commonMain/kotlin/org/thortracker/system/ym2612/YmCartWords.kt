@@ -4,6 +4,7 @@ import org.thortracker.system.nes.NesEnvelopeKind
 import org.thortracker.system.panel.EnvelopeContour
 import org.thortracker.system.ym2612.YmInstrumentView.Kind
 import org.thortracker.system.ym2612.YmInstrumentView.Row
+import org.thortracker.ui.cart.CartWords
 
 /**
  * Every sentence the Mega Drive Sound screen's description line can show, in one place: what the focused control is
@@ -13,7 +14,6 @@ import org.thortracker.system.ym2612.YmInstrumentView.Row
  */
 internal object YmCartWords {
     const val MODE = "Two faces of one sound: Sound for musical choices, Advanced for every setting."
-    const val NAME = "The sound's name, up to 16 letters."
     const val SLOT = "The 64 sound slots. FM voices, PSG sounds and PCM kits share them."
     const val SLOT_EMPTY = "This slot is empty: notes naming it are refused until it holds a sound."
     const val LANE = "The channel Listen plays on. It changes nothing in the sound or the song."
@@ -120,7 +120,6 @@ internal object YmCartWords {
 
     // ---- Advanced face: the head rows ------------------------------------------------------------------------
 
-    const val LISTEN = "The channel Listen plays this sound on."
     const val LISTEN_TONE = "A PSG tone. The noise settings are heard when Listen is on Noise."
     const val LISTEN_FIXED = "Noise at a fixed rate: the notes you play do not change its pitch."
     const val LISTEN_PITCHED = "Pitched noise takes PSG 3's period: PSG 3 is silent while it sounds."
@@ -163,8 +162,8 @@ internal object YmCartWords {
 
     private val ROWS: Map<Row, String> = mapOf(
         Row.SLOT to SLOT,
-        Row.NAME to NAME,
-        Row.LISTEN to LISTEN,
+        Row.NAME to CartWords.NAME,
+        Row.LISTEN to CartWords.LISTEN,
         Row.PRESET to "Starting sounds. Choosing one replaces this sound.",
         Row.ALGORITHM to "How the four operators connect. Modulators colour the carriers you hear.",
         Row.RATIO to "Each operator's pitch as a multiple of the note, with its detune.",

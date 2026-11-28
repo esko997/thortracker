@@ -28,6 +28,7 @@ internal class CartWrap {
         if (text === source && columns == this.columns) return false
         source = text
         this.columns = columns
+        clipMax = -1
         lines.clear()
         if (text.isNullOrEmpty()) return true
         val cols = columns.coerceAtLeast(1)
@@ -44,6 +45,46 @@ internal class CartWrap {
         lines.clear()
         source = null
         columns = -1
+        clipMax = -1
+    }
+
+    /** What the line at [index] says, or nothing past the last line. */
+    fun lineOr(index: Int): String = if (index < lines.size) lines[index] else ""
+
+    private var clipMax = -1
+    private var clipFirst = -1
+
+    /**
+     * Sets [text] on at most [max] lines for a box that shows only so much: [firstColumns] characters on the first
+     * line, [columns] on the others. A line breaks at the last space that fits, or where it ends in a word longer
+     * than a line; the space is dropped and the next line starts on a word. Text left over after the last line ends
+     * it at a space with room for an ellipsis, the [trim] characters before the ellipsis dropped. Unlike [of], the
+     * text is compared by equality, so a caller may pass a string it rebuilt. Returns true when it set the text anew.
+     */
+    fun clip(text: String, columns: Int, max: Int, firstColumns: Int = columns, trim: String = CLIP_TRIM): Boolean {
+        if (clipMax == max && columns == this.columns && firstColumns == clipFirst && text == source) return false
+        source = text
+        this.columns = columns
+        clipMax = max
+        clipFirst = firstColumns
+        lines.clear()
+        var rest = text
+        var room = firstColumns.coerceAtLeast(2)
+        while (rest.isNotEmpty() && lines.size < max) {
+            if (rest.length <= room) { lines += rest; break }
+            if (lines.size == max - 1) {
+                var end = rest.lastIndexOf(' ', room - 1)
+                if (end <= 0) end = room - 1
+                lines += rest.substring(0, end).trimEnd { it in trim } + "…"
+                break
+            }
+            var cut = rest.lastIndexOf(' ', room)
+            if (cut <= 0) cut = room
+            lines += rest.substring(0, cut)
+            rest = rest.substring(cut).trimStart()
+            room = columns.coerceAtLeast(2)
+        }
+        return true
     }
 
     private fun paragraph(text: String, from: Int, to: Int, cols: Int) {
@@ -68,6 +109,9 @@ internal class CartWrap {
     }
 
     companion object {
+        /** What [clip] drops before an ellipsis: a sentence cut short ends on a word, not on a comma. */
+        const val CLIP_TRIM = " ,;:."
+
         /** The length of the longest paragraph of [text]: the columns it would need to be set without wrapping. */
         fun longest(text: String): Int {
             var best = 0

@@ -12,7 +12,6 @@ import org.thortracker.system.pokey.PokeyInstrumentView.Row
  */
 internal object PokeyCartWords {
     const val MODE = "Two faces of one sound: Sound for musical choices, Advanced for every setting."
-    const val NAME = "The sound's name, up to 16 letters."
     const val SAMPLE_NAME = "The sample's name, up to 16 letters."
     const val SOUND_PAGE = "The sound's settings, the channels a note of it takes and its real tuning."
     /** What the empty slot's screen says above READY, on each face. */
@@ -59,9 +58,7 @@ internal object PokeyCartWords {
         }
     }
 
-    fun slot(edit: String): String = "The 64 sound slots. $edit makes a sound in an empty one, or picks this one to enter."
 
-    fun emptySlot(edit: String): String = "An empty slot. $edit on Slot or on any setting makes a sound here."
 
     /** What a Sound control is doing: the editor's own hint. */
     fun control(song: Song, ins: PokeyInstrument, n: Int, lane: Int): String = PokeySoundMacros.hint(song, ins, n, lane)

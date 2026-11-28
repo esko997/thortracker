@@ -16,6 +16,7 @@ import org.thortracker.ui.cart.Cart
 import org.thortracker.ui.cart.CartFont
 import org.thortracker.ui.cart.CartPainter
 import org.thortracker.ui.cart.CartSound
+import org.thortracker.ui.cart.CartWrap
 import org.thortracker.ui.cart.Px
 
 /**
@@ -39,6 +40,9 @@ import org.thortracker.ui.cart.Px
 internal class GbCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotArt {
     internal companion object {
         const val SLOTS = HugeRules.INSTRUMENT_SLOTS
+
+        /** What a cut sentence drops before its ellipsis, the middle dot of a list too. */
+        private const val CLIP_TRIM = " ,;:.·"
 
         /** Touch ids beside [CartSound]'s: a bank tab, a Sound control, an Advanced row (by field) and the drawable wave. */
         const val BANK = CartSound.CHIP
@@ -92,37 +96,13 @@ internal class GbCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         val x: Int, val y: Int, val pitch: Int, val cols: Int, val count: Int,
     )
 
-    /** Text wrapped to a column count; rewrapped only when the text, the columns or the line limit change. */
-    private class Wrapped(max: Int) {
-        val lines = Array(max) { "" }
-        var count = 0
-            private set
-        private var from: String? = null
-        private var columns = -1
-        private var limit = -1
-
-        fun set(text: String, columns: Int, limit: Int): Int {
-            val most = limit.coerceIn(1, lines.size)
-            if (text == from && columns == this.columns && most == this.limit) return count
-            from = text; this.columns = columns; this.limit = most
-            count = 0
-            var rest = text
-            val room = columns.coerceAtLeast(4)
-            while (rest.isNotEmpty() && count < most) {
-                if (rest.length <= room) { lines[count++] = rest; rest = ""; break }
-                var cut = rest.lastIndexOf(' ', room)
-                if (cut <= 0) cut = room
-                if (count == most - 1) {
-                    var end = rest.lastIndexOf(' ', room - 1)
-                    if (end <= 0) end = room - 1
-                    lines[count++] = rest.substring(0, end).trimEnd(' ', ',', ';', ':', '.', '·') + "…"
-                    break
-                }
-                lines[count++] = rest.substring(0, cut)
-                rest = rest.substring(cut).trimStart()
-            }
-            return count
-        }
+    /**
+     * Sets [text] in [lines] on at most [limit] lines (and never more than [most]) of [columns] letters, at least
+     * four; returns how many it takes. Rewrapped only when the text, the columns or the line limit change.
+     */
+    private fun wrap(lines: CartWrap, text: String, columns: Int, limit: Int, most: Int): Int {
+        lines.clip(text, columns.coerceAtLeast(4), limit.coerceIn(1, most), trim = CLIP_TRIM)
+        return lines.size
     }
 
     private val chrome = CartSound(v)
@@ -181,8 +161,8 @@ internal class GbCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
     private var voiceRate = ""
     private var registerBrief = ""
     private var caption = ""
-    private val voiceLines = Wrapped(4)
-    private val captionLines = Wrapped(8)
+    private val voiceLines = CartWrap()
+    private val captionLines = CartWrap()
     private val registers = Array(5) { "" }
     private var registerCount = 0
 
@@ -702,8 +682,8 @@ internal class GbCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         // duty is already drawn on the Duty setting.
         val tall = room >= 190
         val titled = tall || voiceSilent || kind != GbBank.PULSE || iw - p.textWidth(voiceTitle) - 8 >= 48
-        val titleLines = if (titled) voiceLines.set(voiceTitle, if (voiceSilent) columns - 1 else columns, 4) else 0
-        val lastWidth = if (titleLines > 0) p.textWidth(voiceLines.lines[titleLines - 1]) else 0
+        val titleLines = if (titled) wrap(voiceLines, voiceTitle, if (voiceSilent) columns - 1 else columns, 4, 4) else 0
+        val lastWidth = if (titleLines > 0) p.textWidth(voiceLines.line(titleLines - 1)) else 0
         val pictured = titled && !voiceSilent
         val inline = pictured && !tall && iw - lastWidth - 8 >= 48
         val pictureRows = if (!pictured || inline) 0 else if (tall) (room / 9).coerceIn(16, 40) + 3 else 11
@@ -714,7 +694,7 @@ internal class GbCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         // volume step when two lines of it fit that way, else beside one of a single row a step.
         // A wave sound has no envelope, so its graph is a level line and never needs the taller form.
         val graphLeast = if (kind != GbBank.WAVE && room - fixed - 32 >= 18) 32 else 17
-        val captionRows = captionLines.set(caption, if (caption.startsWith("Silent")) columns - 1 else columns, (room - fixed - graphLeast) / 9) * 9
+        val captionRows = wrap(captionLines, caption, if (caption.startsWith("Silent")) columns - 1 else columns, (room - fixed - graphLeast) / 9, 8) * 9
         val allowed = (room - fixed - captionRows).coerceIn(17, 150)
         val graph = timeline.graphRows(allowed)
 
@@ -723,8 +703,8 @@ internal class GbCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
             for (k in 0 until titleLines) {
                 if (voiceSilent) {
                 p.rect(x0, cy, iw, 9, GbCartLcd.L0)
-                p.text(voiceLines.lines[k], x0 + 2, cy + 1, GbCartLcd.L3)
-            } else p.text(voiceLines.lines[k], x0, cy, GbCartLcd.L0)
+                p.text(voiceLines.line(k), x0 + 2, cy + 1, GbCartLcd.L3)
+            } else p.text(voiceLines.line(k), x0, cy, GbCartLcd.L0)
                 cy += 9
             }
             if (inline) voice(p, x0 + lastWidth + 8, cy - 10, iw - lastWidth - 8, 9, ins, kind)
@@ -737,9 +717,9 @@ internal class GbCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         cy += graph + 9 + 3
         // A sound that makes no sound says so in inverse: the screen has no red.
         val silent = caption.startsWith("Silent")
-        if (silent) p.rect(x0, cy - 1, iw, captionLines.count * 9 + 1, GbCartLcd.L0)
-        for (k in 0 until captionLines.count) {
-            p.text(captionLines.lines[k], x0 + if (silent) 2 else 0, cy + if (silent) 1 else 0, if (silent) GbCartLcd.L3 else GbCartLcd.L0)
+        if (silent) p.rect(x0, cy - 1, iw, captionLines.size * 9 + 1, GbCartLcd.L0)
+        for (k in 0 until captionLines.size) {
+            p.text(captionLines.line(k), x0 + if (silent) 2 else 0, cy + if (silent) 1 else 0, if (silent) GbCartLcd.L3 else GbCartLcd.L0)
             cy += 9
         }
         registerLines(p, x0, y + h - 5 - registerRows + 1, iw, brief, draw = true)

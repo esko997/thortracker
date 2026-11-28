@@ -1,6 +1,7 @@
 package org.thortracker.system.ws
 
 import org.thortracker.editor.EditorSession
+import org.thortracker.ui.cart.CartTrace
 import org.thortracker.ui.cart.CartWaveTable
 import org.thortracker.ui.cart.Px
 
@@ -153,13 +154,13 @@ internal object WsCartLcd {
      * A recording on a quiet panel: column k of [count] runs from its lowest byte `lo[k]` to its highest `hi[k]`
      * (0..255, 128 in the middle), [colW] pixels wide. The column [head] is where the sound is being read; -1: none.
      */
-    fun recording(p: Px, x: Int, y: Int, w: Int, h: Int, lo: IntArray, hi: IntArray, count: Int, colW: Int, head: Int) {
+    fun recording(p: Px, x: Int, y: Int, w: Int, h: Int, trace: CartTrace, colW: Int, head: Int) {
         p.rect(x, y, w, h, GHOST)
         val mid = y + (h - 1) - 128 * (h - 1) / 255
         p.rect(x, mid, w, 1, FAINT)
-        for (k in 0 until count) {
-            val top = y + (h - 1) - hi[k].coerceIn(0, 255) * (h - 1) / 255
-            val bottom = y + (h - 1) - lo[k].coerceIn(0, 255) * (h - 1) / 255
+        for (k in 0 until trace.size) {
+            val top = y + (h - 1) - trace.high(k).coerceIn(0, 255) * (h - 1) / 255
+            val bottom = y + (h - 1) - trace.low(k).coerceIn(0, 255) * (h - 1) / 255
             p.rect(x + k * colW, top, colW, bottom - top + 1, INK)
         }
         if (head in 0 until w) {

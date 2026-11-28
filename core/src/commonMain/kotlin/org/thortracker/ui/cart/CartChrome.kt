@@ -108,7 +108,8 @@ internal object CartChrome {
     private fun caps(s: String): String {
         capitals[s]?.let { return it }
         if (capitals.size >= 256) capitals.clear()
-        return s.uppercase().also { capitals[s] = it }
+        // In the font's own capitals: a letter whose capital the font lacks (µ, ß) stays as it is.
+        return CartCaps.of(s).also { capitals[s] = it }
     }
 
     /** A battery and its percentage ending at [right]; returns where the rest of the footer must end. */

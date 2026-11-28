@@ -25,6 +25,7 @@ import org.thortracker.ui.cart.Cart
 import org.thortracker.ui.cart.CartFont
 import org.thortracker.ui.cart.CartPainter
 import org.thortracker.ui.cart.CartSound
+import org.thortracker.ui.cart.CartWords
 import org.thortracker.ui.cart.Px
 
 /**
@@ -57,6 +58,9 @@ import org.thortracker.ui.cart.Px
 internal class OpmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotArt {
     internal companion object {
         const val SLOTS = OpmSystem.SLOTS
+
+        /** The narrowest slot on the strip, where the slot's picture still reads. */
+        private const val SLOT_WIDTH = 18
 
         /** Touch ids beside [CartSound]'s: a page tab, a Sound control, an Advanced row (by field) and a grid cell. */
         const val PAGE = CartSound.CHIP + 0x10
@@ -205,9 +209,6 @@ internal class OpmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
     private val rowValue = IntArray(ROWS.size)
     private val rowDim = BooleanArray(ROWS.size)
     private val rowFlash = LongArray(ROWS.size) { Motion.OFF }
-    private val rowFitted = Array(ROWS.size) { "" }
-    private val rowFittedFrom = arrayOfNulls<String>(ROWS.size)
-    private val rowFittedRoom = IntArray(ROWS.size) { -1 }
     private val cells = Array(GRID_ROWS) { Array(4) { "" } }
     private val cellFull = Array(GRID_ROWS) { Array(4) { "" } }
     private val cellNote = Array(GRID_ROWS) { Array(4) { "" } }
@@ -221,9 +222,6 @@ internal class OpmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
     private var mDescribedEmpty = false
     private var detailLabel = ""
     private var detailText = ""
-    private var detailFitted = ""
-    private var detailFrom: String? = null
-    private var detailRoom = -1
 
     // listening
     private var wasListening = false
@@ -237,7 +235,7 @@ internal class OpmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
     private var drawnListenChannel = -1
     private var drawnDocument = -1L
     private var drawnActual: OpmInstrument? = null
-    private var drawnFirst = 0
+    private val drawnFirst get() = chrome.windowFirst
     private var nameRequest = 0
 
     // ---- drawing -----------------------------------------------------------------------------------------------
@@ -273,14 +271,11 @@ internal class OpmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
 
         // Sound steps through the slots with Up and Down from any field; Advanced with Left and Right from the slot
         // and the settings, while the name, the Listen channel, the page tabs and the grid use those two themselves.
-        val perPage = if (p.w >= 620) 32 else 16
-        drawnFirst = (st.instrument - 1) / perPage * perPage
-        val count = minOf(perPage, SLOTS - drawnFirst)
         val slotKeys = friendly || st.instField == 0 || (st.instField >= 4 && !grid(row))
-        chrome.slots(
-            p, count, st.instrument - 1 - drawnFirst, drawnFirst + 1, this,
+        chrome.windowedSlots(
+            p, SLOTS, st.instrument - 1, 1, this,
             if (friendly) upKeys else leftKeys, if (friendly) downKeys else rightKeys,
-            slotKeys, !friendly && st.instField == 0, held,
+            slotKeys, !friendly && st.instField == 0, held, slotWidth = SLOT_WIDTH,
         )
 
         val listening = ctl.auditionHeld ||
@@ -597,7 +592,7 @@ internal class OpmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         if (friendly) {
             description = when (field) {
                 -1 -> OpmCartWords.MODE
-                1 -> OpmCartWords.NAME
+                1 -> CartWords.NAME
                 else -> OpmCartWords.sound(patch, (field - 2).coerceIn(0, CONTROLS - 1))
             }
             return
@@ -867,9 +862,8 @@ internal class OpmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         val ly = bottom - 7
         p.text(detailLabel, x + 10, ly, Cart.FOG)
         val room = w - 13 - p.textWidth(detailLabel) - 12
-        if (detailText != detailFrom || room != detailRoom) { detailFrom = detailText; detailRoom = room; detailFitted = p.fit(detailText, room) }
         val flash = field >= 4 && (if (grid(row)) flashing(p, cellFlash[row.ordinal - GRID_FIRST][OpmInstrumentView.operator(st)]) else flashing(p, rowFlash[row.ordinal]))
-        p.textRight(detailFitted, x + w - 3, ly, if (flash) Cart.WHITE else Cart.BONE)
+        p.textRight(p.fit(detailText, room), x + w - 3, ly, if (flash) Cart.WHITE else Cart.BONE)
     }
 
     /** The pointer, the band and the label of one of the head rows of the left column. */
@@ -930,10 +924,7 @@ internal class OpmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
             }
             else -> {
                 val room = right - (x + 10 + p.textWidth(ROW_LABEL[i]) + 6)
-                if (rowShort[i] != rowFittedFrom[i] || room != rowFittedRoom[i]) {
-                    rowFittedFrom[i] = rowShort[i]; rowFittedRoom[i] = room; rowFitted[i] = p.fit(rowShort[i], room)
-                }
-                p.textRight(rowFitted[i], right, ty, color)
+                p.textRight(p.fit(rowShort[i], room), right, ty, color)
             }
         }
     }

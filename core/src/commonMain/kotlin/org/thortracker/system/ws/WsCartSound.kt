@@ -26,6 +26,7 @@ import org.thortracker.ui.cart.CartRows
 import org.thortracker.ui.cart.CartSound
 import org.thortracker.ui.cart.CartWaveArt
 import org.thortracker.ui.cart.CartWaveGrid
+import org.thortracker.ui.cart.CartWords
 import org.thortracker.ui.cart.Px
 
 /**
@@ -90,7 +91,6 @@ internal class WsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         /** Rows the wide display needs to spare before it shows the other sequences in small. */
         private const val MINI_ROWS = 38
 
-        private const val SLOT_WIDTH = 21
         private const val FLASH_MS = 220
         private const val TICKS = 48
         private const val SCAN_PER_SECOND = 30
@@ -160,10 +160,8 @@ internal class WsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
     internal val recordings get() = pictures
 
     /** Slots on the strip in the last frame and the number of the first (counted from 0). */
-    internal var slotCount = 0
-        private set
-    internal var slotScroll = 0
-        private set
+    internal val slotCount get() = chrome.windowCount
+    internal val slotScroll get() = chrome.windowFirst
 
     /** The sample strip of the last frame: tiles shown and the first sample among them. */
     internal var tileCount = 0
@@ -252,9 +250,6 @@ internal class WsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
     private val macroType = IntArray(CONTROLS)
     private val macroCount = IntArray(CONTROLS)
     private val macroFlash = LongArray(CONTROLS) { Motion.OFF }
-    private val fitFrom = arrayOfNulls<String>(CONTROLS + 4)
-    private val fitRoom = IntArray(CONTROLS + 4) { -1 }
-    private val fitShown = Array(CONTROLS + 4) { "" }
 
     // the source: a tone's wave, a noise sound's tap mode, a sample sound's recording
     private val shown = IntArray(WsCartLcd.COLUMNS)
@@ -380,20 +375,10 @@ internal class WsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         // The strip shows a run of the 64 slots that follows the selection; the bar under it says where the run stands.
         val previous = if (friendly) upKeys else leftKeys
         val next = if (friendly) downKeys else rightKeys
-        val capRoom = maxOf(p.capWidth(previous), p.capWidth(next))
-        val stripRoom = p.w - 2 * (8 + capRoom + 3)
-        slotCount = (stripRoom / SLOT_WIDTH).coerceIn(1, SLOTS)
-        slotScroll = slotScroll.coerceIn(maxOf(0, st.instrument - slotCount), minOf(st.instrument - 1, SLOTS - slotCount).coerceAtLeast(0))
-        val sw = stripRoom / slotCount
-        val stripLeft = (p.w - sw * slotCount + 1) / 2
-        val stripWidth = sw * slotCount - 1
-        val barY = CartSound.STRIP_TOP + CartSound.STRIP_HEIGHT + 1
-        p.rect(stripLeft, barY, stripWidth, 1, Cart.DEEP)
-        p.rect(stripLeft + stripWidth * slotScroll / SLOTS, barY, maxOf(4, stripWidth * slotCount / SLOTS), 1, Cart.FOG)
         // Sound steps through the slots with Up and Down from any field; Advanced with Left and Right from the slot
         // and the settings, while the rows that use those two themselves keep them.
         val stepsSlots = friendly || st.instField == 0 || (st.instField > 0 && !ownsLeftRight(row))
-        chrome.slots(p, slotCount, st.instrument - 1 - slotScroll, slotScroll + 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
+        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
 
         val sounding = if (friendly) st.instField >= 2 else st.instField >= 1 && soundRow(row)
         val listening = actual != null && (ctl.auditionHeld || (ctl.editHeld && sounding && !panel().editBlocked))
@@ -840,9 +825,9 @@ internal class WsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
     }
 
     private fun describe(actual: WsInstrument?, ins: WsInstrument, ws: WsSound, friendly: Boolean, row: Row): String {
-        if (st.instField == -1) return TiaCartWords.MODE
+        if (st.instField == -1) return CartWords.MODE
         if (friendly) {
-            if (st.instField == 1) return TiaCartWords.NAME
+            if (st.instField == 1) return CartWords.NAME
             val n = (st.instField - 2).coerceIn(0, CONTROLS - 1)
             return WsCartSoundWords.sentence(WsSoundMacros.hint(n, ins, ws, listen))
         }
@@ -851,15 +836,15 @@ internal class WsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         val timer = WsSamples.timerRateHz(ws.timerReload)
         if (actual == null) when (row) {
             Row.SLOT, Row.LISTEN, Row.KIND, Row.PAGE, Row.STEPS, Row.SAMPLES, Row.SAMPLE_NAME, Row.ADD -> Unit
-            else -> return TiaCartWords.emptySlot(editKeys)
+            else -> return CartWords.emptySlot(editKeys)
         }
         return when (row) {
-            Row.SLOT -> TiaCartWords.slot(editKeys)
-            Row.NAME -> TiaCartWords.NAME
+            Row.SLOT -> CartWords.slot(editKeys)
+            Row.NAME -> CartWords.NAME
             Row.LISTEN -> WsCartSoundWords.listen(ws, actual, laneWordOf(st.listenChannel), listen, st.listenChannel, laneWordOf(listen))
             Row.KIND -> WsCartSoundWords.kind(actual, ws.color, editKeys)
             Row.FEED -> WsCartSoundWords.feed(ins, timer)
-            Row.PRESET -> TiaCartWords.preset(editLr, editKeys)
+            Row.PRESET -> CartWords.preset(editLr, editKeys)
             Row.WAVE -> WsCartSoundWords.wave(ws, ins, editKeys)
             Row.SWEEP -> WsCartSoundWords.sweep(ins)
             Row.SWEEP_TIME -> WsCartSoundWords.sweepTime(ins)
@@ -886,17 +871,6 @@ internal class WsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
     private fun laneWordOf(lane: Int): String = song.system.channels.getOrNull(lane)?.name ?: ""
 
     private fun flashing(p: Px, start: Long): Boolean = p.full && motion.progress(start, FLASH_MS) < 1f
-
-    /** [text] cut to [room] pixels, kept in cache slot [slot] until either changes. */
-    private fun fitted(p: Px, slot: Int, text: String, room: Int): String {
-        if (p.textWidth(text) <= room) return text
-        if (fitFrom[slot] !== text || fitRoom[slot] != room) {
-            fitFrom[slot] = text
-            fitRoom[slot] = room
-            fitShown[slot] = p.fit(text, room)
-        }
-        return fitShown[slot]
-    }
 
     /** The longest of [words] that fits [room] pixels; the last one when none does. */
     private fun pick(p: Px, words: Array<String>, room: Int): String {
@@ -997,11 +971,12 @@ internal class WsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         // The windows stand a row above centre: the wave plot hangs its ticks under itself, and the status line needs air.
         val by = (if (small) top else top + spare / 2) - 1
         val boxW = 17 + WsCartLcd.COLUMNS * cw
-        val gx = x + 13
-        val gy = by + 16
-        val gw = WsCartLcd.COLUMNS * cw - 1
-        val gh = WsCartLcd.LEVELS * per - 1
-        val capY = by + 5
+        // Every window is laid out as the wave plot is, so the three stand on the same cells.
+        val capY = grid.layout(x, by, boxW, boxH, WsCartLcd.TABLE)
+        val gx = grid.gridX
+        val gy = grid.gridY
+        val gw = grid.gridWidth
+        val gh = grid.gridHeight
         sourceX = gx; sourceY = gy; sourceCell = cw; sourceRows = per
         val playing = playMs in 0 until soundEndsMs
         val tick = if (playing) (playMs * WsRules.TICK_HZ / 1000).toInt() else -1
@@ -1087,7 +1062,7 @@ internal class WsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         val sy = top + h - 1 - STATUS
         val noteWidth = p.textWidth(statusNote)
         val both = p.textWidth(status) + 12 + noteWidth <= segX - 4 - gx
-        p.text(if (both) status else fitted(p, CONTROLS + 1, status, segX - 4 - gx), gx, sy, if (warns) WsCartLcd.INK else WsCartLcd.DIM)
+        p.text(if (both) status else p.fit(status, segX - 4 - gx), gx, sy, if (warns) WsCartLcd.INK else WsCartLcd.DIM)
         if (both) p.textRight(statusNote, segX - 4, sy, WsCartLcd.DIM)
 
         if (small) drawSequences(p, gx, by + boxH + 3, segX - 4 - gx, top + room - 4 - (by + boxH + 3), ins)
@@ -1117,7 +1092,7 @@ internal class WsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
             head = (frame * (width - 1) / frames).toInt()
             if (backwards) head = width - 1 - head
         }
-        WsCartLcd.recording(p, x, y, w, h, pictures.lo, pictures.hi, pictures.columns, pictures.columnWidth, head)
+        WsCartLcd.recording(p, x, y, w, h, pictures.large, pictures.columnWidth, head)
         if (loopAt >= 0 && sample.frames > 0) {
             val lx = x + (loopAt.toLong() * (width - 1) / sample.frames).toInt().coerceIn(0, w - 1)
             p.rect(lx, y, 1, h, WsCartLcd.DIM)
@@ -1179,7 +1154,7 @@ internal class WsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         p.text(label, x + 10, y + 4, if (focus) (if (held) Cart.WHITE else Cart.GOLD) else if (on) Cart.BONE else Cart.FOG)
         val valueColour = if (flash) Cart.WHITE else if (!on) OFF_VALUE else if (focus) Cart.BONE else Cart.FOG
         val long = macroValue[i]
-        val word = if (p.textWidth(long) <= room) long else if (macroShort[i].isNotEmpty() && p.textWidth(macroShort[i]) <= room) macroShort[i] else fitted(p, i, long, room)
+        val word = if (p.textWidth(long) <= room) long else if (macroShort[i].isNotEmpty() && p.textWidth(macroShort[i]) <= room) macroShort[i] else p.fit(long, room)
         val type = macroType[i]
         val count = macroCount[i]
         ctrlX[i] = x + 10
@@ -1389,7 +1364,7 @@ internal class WsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
                 val sx = x + tw + 8
                 val sw = w - (sx - x)
                 if (sw >= 30) {
-                    val word = fitted(p, CONTROLS + 2, sweepCaption, sw)
+                    val word = p.fit(sweepCaption, sw)
                     caption(p, word, sx, y, live && (row == Row.SWEEP || row == Row.SWEEP_TIME), sweeps)
                     if (p.textWidth(word) + 10 + p.textWidth(motionFact) <= sw) p.textRight(motionFact, sx + sw, y, WsCartLcd.DIM)
                     readSweep(sw, ph)
@@ -1402,7 +1377,7 @@ internal class WsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
                 WsCartLcd.barcode(p, x, py, cw, ph, tap, w / cw)
             }
             else -> {
-                p.text(fitted(p, CONTROLS + 2, if (p.textWidth(voiceCaption) <= w) voiceCaption else voiceBrief, w), x, y, WsCartLcd.INK)
+                p.text(p.fit(if (p.textWidth(voiceCaption) <= w) voiceCaption else voiceBrief, w), x, y, WsCartLcd.INK)
                 val sample = recording
                 if (sample == null) p.rect(x, py, w, ph, WsCartLcd.GHOST)
                 else drawRecording(p, x, py, w, ph, sample, -1, if (playing && playMs < soundEndsMs) playMs else -1L, ins.loop, kind == DMA && ins.backwards)
@@ -1448,7 +1423,7 @@ internal class WsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
             return
         }
         val facts = p.textWidth(listedFacts)
-        p.text(fitted(p, CONTROLS + 3, listedTitle, w - facts - 8), x, y, WsCartLcd.INK)
+        p.text(p.fit(listedTitle, w - facts - 8), x, y, WsCartLcd.INK)
         p.textRight(listedFacts, x + w, y, WsCartLcd.DIM)
         if (waveH >= 12) {
             val ins = if (listedPlayed) actual else null
@@ -1538,8 +1513,7 @@ internal class WsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
                     p.rect(x + c, top, 1, bottom - top + 1, colour)
                 }
                 if (ins.isDma) {
-                    var k = 0
-                    while (k < w) { p.rect(x + k, y + h - 1, 1, 1, colour); k += 2 }
+                    p.dots(x, y + h - 1, w, colour)
                 }
             }
         }

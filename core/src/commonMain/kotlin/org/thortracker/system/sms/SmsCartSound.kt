@@ -89,7 +89,6 @@ internal class SmsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         /** Register cells at least this wide say what a value means beside it. */
         const val MOST_CONTROLS = 5
 
-        private const val SLOT_WIDTH = 21
         private const val FLASH_MS = 220
         private const val PICTURE_WIDTH = 19
         private const val TICKS = SmsCartPaper.TICKS
@@ -176,10 +175,8 @@ internal class SmsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
     internal val steps get() = plot
 
     /** Slots on the strip in the last frame and the number of the first (counted from 0). */
-    internal var slotCount = 0
-        private set
-    internal var slotScroll = 0
-        private set
+    internal val slotCount get() = chrome.windowCount
+    internal val slotScroll get() = chrome.windowFirst
 
     /** Which face, kind and page the last frame drew, and the box size of its operator diagram (-1: none), for tests. */
     internal var advancedShown = false
@@ -339,20 +336,10 @@ internal class SmsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         // The strip shows a run of the 64 slots that follows the selection; the bar under it says where the run stands.
         val previous = if (friendly) upKeys else leftKeys
         val next = if (friendly) downKeys else rightKeys
-        val capRoom = maxOf(p.capWidth(previous), p.capWidth(next))
-        val stripRoom = p.w - 2 * (8 + capRoom + 3)
-        slotCount = (stripRoom / SLOT_WIDTH).coerceIn(1, SLOTS)
-        slotScroll = slotScroll.coerceIn(maxOf(0, st.instrument - slotCount), minOf(st.instrument - 1, SLOTS - slotCount).coerceAtLeast(0))
-        val sw = stripRoom / slotCount
-        val stripLeft = (p.w - sw * slotCount + 1) / 2
-        val stripWidth = sw * slotCount - 1
-        val barY = CartSound.STRIP_TOP + CartSound.STRIP_HEIGHT + 1
-        p.rect(stripLeft, barY, stripWidth, 1, Cart.DEEP)
-        p.rect(stripLeft + stripWidth * slotScroll / SLOTS, barY, maxOf(4, stripWidth * slotCount / SLOTS), 1, Cart.FOG)
         // Sound steps through the slots with Up and Down from any field; Advanced with Left and Right from the slot
         // and the settings, while the name, Listen on, the page, the register grid and the steps use those two themselves.
         val stepsSlots = friendly || (st.instField >= 0 && row != Row.NAME && row != Row.LISTEN && row != Row.PAGE && row != Row.STEPS && !grid(row))
-        chrome.slots(p, slotCount, st.instrument - 1 - slotScroll, slotScroll + 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
+        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
 
         val sounding = if (friendly) st.instField >= 2 else st.instField >= 0 && row != Row.SLOT && row != Row.NAME && row != Row.LISTEN && row != Row.PAGE && row != Row.STEPS
         val listening = ctl.auditionHeld || (ctl.editHeld && sounding && !panel().editBlocked && actual != null)
@@ -1332,7 +1319,7 @@ internal class SmsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
                 p.rect(x + 1, y + 2, 3, 3, if (selected) Cart.SLATE else Cart.DUSK)
                 p.rect(x + 5, y + 3, w - 10, 1, if (selected) color else UNLIT)
                 p.rect(x + w - 5, y + 1, 5, 5, color)
-                if (ins.isCustom) { var k = 0; while (k < w) { p.rect(x + k, y + h - 1, 1, 1, color); k += 2 } }
+                if (ins.isCustom) p.dots(x, y + h - 1, w, color)
             }
             // A kit is a drum.
             is SmsDrumKit -> {

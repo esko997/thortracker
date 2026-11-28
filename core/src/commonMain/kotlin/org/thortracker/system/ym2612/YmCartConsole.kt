@@ -3,6 +3,7 @@ package org.thortracker.system.ym2612
 import org.thortracker.system.fm.FmCartPalette
 import org.thortracker.system.nes.CartEnvelopePlot
 import org.thortracker.system.nes.PcmData
+import org.thortracker.ui.cart.CartTrace
 import org.thortracker.ui.cart.Px
 
 /**
@@ -152,42 +153,32 @@ internal object YmCartConsole {
  * they are drawn alike, and both are built once and kept: drawing reads the columns and allocates nothing.
  */
 internal class YmCartTrace {
-    private var lo = IntArray(0)
-    private var hi = IntArray(0)
+    private val columns = CartTrace()
 
     /** Columns the trace holds. */
-    var size = 0
-        private set
+    val size: Int get() = columns.size
 
     /** Starts a trace of [columns] columns; every column must then be [put]. */
-    fun begin(columns: Int) {
-        val n = columns.coerceAtLeast(0)
-        if (lo.size < n) { lo = IntArray(n); hi = IntArray(n) }
-        size = n
-    }
+    fun begin(columns: Int) = this.columns.begin(columns)
 
-    fun put(column: Int, low: Int, high: Int) {
-        lo[column] = low.coerceIn(-127, 127)
-        hi[column] = high.coerceIn(-127, 127)
-    }
+    fun put(column: Int, low: Int, high: Int) = columns.put(column, low.coerceIn(-127, 127), high.coerceIn(-127, 127))
 
-    fun low(column: Int): Int = lo[column]
-    fun high(column: Int): Int = hi[column]
+    fun low(column: Int): Int = columns.low(column)
+    fun high(column: Int): Int = columns.high(column)
 
-    /** A stored recording drawn from its own bytes: each column the least and greatest of at most 64 of the samples under it. */
-    fun of(data: PcmData, columns: Int) {
-        begin(columns)
-        val n = data.size
-        for (k in 0 until size) {
-            if (n == 0) { put(k, 0, 0); continue }
-            val a = (k.toLong() * n / size).toInt().coerceIn(0, n - 1)
-            val b = ((k + 1).toLong() * n / size).toInt().coerceIn(a + 1, n)
-            val stride = maxOf(1, (b - a) / 64)
-            var low = 127
-            var high = -128
-            var i = a
-            while (i < b) { val s = data.signed(i); if (s < low) low = s; if (s > high) high = s; i += stride }
-            put(k, low, high)
+    /**
+     * A stored recording drawn from its own bytes: each column the least and greatest of at most 64 of the samples
+     * under it. Read again only when the recording or the width changes; returns true when it was.
+     */
+    fun of(data: PcmData, columns: Int): Boolean = this.columns.cut(data, PCM, columns, most = 64, floor = -127, ceiling = 127)
+
+    /** A recording kept as signed frames, every frame of each column's share read; true when it was read again. */
+    fun of(data: List<Int>, columns: Int): Boolean = this.columns.cut(data, CartTrace.LIST, columns, floor = -127, ceiling = 127)
+
+    private companion object {
+        val PCM: CartTrace.Frames = object : CartTrace.Frames {
+            override fun size(data: Any): Int = (data as PcmData).size
+            override fun frame(data: Any, i: Int): Int = (data as PcmData).signed(i)
         }
     }
 
@@ -206,9 +197,9 @@ internal class YmCartTrace {
         val n = minOf(size, w)
         var from = 0
         for (i in 1..n) {
-            if (i < n && lo[i] == lo[from] && hi[i] == hi[from]) continue
-            val high = hi[from]
-            val low = lo[from]
+            if (i < n && columns.low(i) == columns.low(from) && columns.high(i) == columns.high(from)) continue
+            val high = columns.high(from)
+            val low = columns.low(from)
             val width = i - from
             if (high > 0) {
                 val rows = (high * up + 63) / 127

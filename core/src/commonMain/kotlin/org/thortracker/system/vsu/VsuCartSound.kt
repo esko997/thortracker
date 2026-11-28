@@ -22,6 +22,7 @@ import org.thortracker.ui.cart.CartSound
 import org.thortracker.ui.cart.CartWaveArt
 import org.thortracker.ui.cart.CartWaveGrid
 import org.thortracker.ui.cart.CartWaveTable
+import org.thortracker.ui.cart.CartWords
 import org.thortracker.ui.cart.Px
 
 /**
@@ -69,7 +70,6 @@ internal class VsuCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         /** An eye at least this tall shows the level and the pitch one over the other. */
         const val TALL_EYE = 160
 
-        private const val SLOT_WIDTH = 21
         private const val FLASH_MS = 220
         private const val SCAN_PER_SECOND = 30
         private const val CHIP_PITCH = 10
@@ -139,10 +139,8 @@ internal class VsuCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
     internal val wave get() = grid
 
     /** Slots on the strip in the last frame and the number of the first (counted from 0). */
-    internal var slotCount = 0
-        private set
-    internal var slotScroll = 0
-        private set
+    internal val slotCount get() = chrome.windowCount
+    internal val slotScroll get() = chrome.windowFirst
 
     /** What the last frame's eyes showed ([SHOW_WAVE]...), the right eye's second picture on a tall eye ([SHOW_NONE] if none). */
     internal var leftShows = SHOW_NONE
@@ -218,9 +216,6 @@ internal class VsuCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
     private val macroCount = IntArray(CONTROLS)
     private val macroCols = IntArray(CONTROLS)
     private val macroFlash = LongArray(CONTROLS) { Motion.OFF }
-    private val fitFrom = arrayOfNulls<String>(CONTROLS + 2)
-    private val fitRoom = IntArray(CONTROLS + 2) { -1 }
-    private val fitShown = Array(CONTROLS + 2) { "" }
 
     // the eyes
     private val waveShown = IntArray(CartWaveGrid.SAMPLES)
@@ -247,13 +242,11 @@ internal class VsuCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
     private var bendTop = ""
     private var bendBottom = ""
     private var bendSpan = ""
-    private var sweepHigh = 0
     private var bendHigh = 0.0
     private var bendLow = 0.0
     private var emptyHint = "A MAKES ONE"
     private var listenWords = ""
     private var presetWords = ""
-    private var sweepLow = 0
     private var sweepTop = "0"
     private var sweepBottom = "0"
     private var motionHardware = false
@@ -320,20 +313,10 @@ internal class VsuCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         // The strip shows a run of the 64 slots that follows the selection; the bar under it says where the run stands.
         val previous = if (friendly) upKeys else leftKeys
         val next = if (friendly) downKeys else rightKeys
-        val capRoom = maxOf(p.capWidth(previous), p.capWidth(next))
-        val stripRoom = p.w - 2 * (8 + capRoom + 3)
-        slotCount = (stripRoom / SLOT_WIDTH).coerceIn(1, SLOTS)
-        slotScroll = slotScroll.coerceIn(maxOf(0, st.instrument - slotCount), minOf(st.instrument - 1, SLOTS - slotCount).coerceAtLeast(0))
-        val sw = stripRoom / slotCount
-        val stripLeft = (p.w - sw * slotCount + 1) / 2
-        val stripWidth = sw * slotCount - 1
-        val barY = CartSound.STRIP_TOP + CartSound.STRIP_HEIGHT + 1
-        p.rect(stripLeft, barY, stripWidth, 1, Cart.DEEP)
-        p.rect(stripLeft + stripWidth * slotScroll / SLOTS, barY, maxOf(4, stripWidth * slotCount / SLOTS), 1, Cart.FOG)
         // Sound steps through the slots with Up and Down from any field; Advanced with Left and Right from the slot
         // and the settings, while the rows that use those two themselves keep them.
         val stepsSlots = friendly || st.instField == 0 || (st.instField > 0 && row != Row.NAME && row != Row.LISTEN && row != Row.PAGE)
-        chrome.slots(p, slotCount, st.instrument - 1 - slotScroll, slotScroll + 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
+        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
 
         val sounding = if (friendly) st.instField >= 2 else st.instField >= 1 && row != Row.NAME && row != Row.LISTEN && row != Row.PAGE
         val listening = actual != null && (ctl.auditionHeld || (ctl.editHeld && sounding && !panel().editBlocked))
@@ -506,10 +489,8 @@ internal class VsuCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         // The right eye: the player's pitch sweep.
         val sw = ins.sweep
         sweep.set(sw.start, sw.end, sw.speed, sw.active, VsuPlayerImage.TICK_HZ / 2)
-        sweepHigh = if (sw.active) maxOf(0, sw.start, sw.end) else 0
-        sweepLow = if (sw.active) minOf(0, sw.start, sw.end) else 0
-        sweepTop = if (sweepHigh > 0) VsuRules.signed(sweepHigh) else ""
-        sweepBottom = if (sweepLow < 0) VsuRules.signed(sweepLow) else ""
+        sweepTop = if (sweep.top > 0) VsuRules.signed(sweep.top) else ""
+        sweepBottom = if (sweep.bottom < 0) VsuRules.signed(sweep.bottom) else ""
         // The notes the sweep runs between, from the Listen note, as the classic page names them.
         val range = VsuRules.noteRange(lane)
         sweepLabel = if (!sw.active) arrayOf("NO PITCH SWEEP · 0.5 S", "NO PITCH SWEEP", "PITCH SWEEP", "SWEEP", "")
@@ -578,15 +559,15 @@ internal class VsuCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
     }
 
     private fun describe(actual: VsuInstrument?, ins: VsuInstrument, friendly: Boolean, row: Row): String {
-        if (st.instField == -1) return TiaCartWords.MODE
+        if (st.instField == -1) return CartWords.MODE
         if (friendly) {
-            if (st.instField == 1) return TiaCartWords.NAME
+            if (st.instField == 1) return CartWords.NAME
             // The Sound face shows an empty slot as the sound it would get, as the original does, and says so.
             if (actual == null) return VsuCartSoundWords.EMPTY_SOUND
             val n = (st.instField - 2).coerceIn(0, CONTROLS - 1)
             return VsuCartSoundWords.sentence(VsuSoundMacros.hint(n, ins, lane))
         }
-        if (actual == null && row != Row.SLOT && row != Row.LISTEN && row != Row.PAGE) return TiaCartWords.emptySlot(editKeys)
+        if (actual == null && row != Row.SLOT && row != Row.LISTEN && row != Row.PAGE) return CartWords.emptySlot(editKeys)
         if (ignored[row.ordinal]) return why[row.ordinal]
         val fm = ins.freqMod
         // Sweeping up, the overflow is what matters most on the rows that make it.
@@ -595,8 +576,8 @@ internal class VsuCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
             if (lowest >= 0) return VsuCartSoundWords.overflow(VsuSystem.noteName(lowest), !fm.running)
         }
         return when (row) {
-            Row.SLOT -> TiaCartWords.slot(editKeys)
-            Row.NAME -> TiaCartWords.NAME
+            Row.SLOT -> CartWords.slot(editKeys)
+            Row.NAME -> CartWords.NAME
             Row.LISTEN -> listenWords
             Row.PAGE -> when (VsuInstrumentView.page(st)) {
                 Page.SOUND -> VsuCartSoundWords.PAGE_SOUND
@@ -628,17 +609,6 @@ internal class VsuCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
     }
 
     private fun flashing(p: Px, start: Long): Boolean = p.full && motion.progress(start, FLASH_MS) < 1f
-
-    /** [text] cut to [room] pixels, kept in cache slot [slot] until either changes. */
-    private fun fitted(p: Px, slot: Int, text: String, room: Int): String {
-        if (p.textWidth(text) <= room) return text
-        if (fitFrom[slot] !== text || fitRoom[slot] != room) {
-            fitFrom[slot] = text
-            fitRoom[slot] = room
-            fitShown[slot] = p.fit(text, room)
-        }
-        return fitShown[slot]
-    }
 
     private fun pick(p: Px, options: Array<String>, room: Int): String {
         for (o in options) if (p.textWidth(o) <= room) return o
@@ -758,10 +728,7 @@ internal class VsuCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
                 vz.caption(p, x, cy, w, sweepLabel, sweepValue, ghost)
                 val g = vz.gutter(p, sweepTop, sweepBottom, ZERO)
                 // The FM kit's graph runs from two semitones past the furthest end to two past the nearest.
-                val hi = sweepHigh + 2
-                val lo = sweepLow - 2
-                fun row(v: Int) = gy + (gh - t) - ((gh - t) * (v - lo).toFloat() / (hi - lo)).roundToInt()
-                vz.scale(p, x + g, sweepTop, row(sweepHigh), sweepBottom, row(sweepLow), ZERO, row(0))
+                vz.scale(p, x + g, sweepTop, gy + sweep.row(sweep.top, gh, t), sweepBottom, gy + sweep.row(sweep.bottom, gh, t), ZERO, gy + sweep.row(0, gh, t))
                 vz.sweep(p, sweep, x + g, gy, w - g, gh, ghost, playMs)
                 plotGutter = g
             }
@@ -855,7 +822,7 @@ internal class VsuCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         p.text(label, x + 10, y + 4, if (focus) (if (held) Cart.WHITE else Cart.GOLD) else if (on) Cart.BONE else Cart.FOG)
         val valueColour = if (flash) Cart.WHITE else if (!on) OFF_VALUE else if (focus) Cart.BONE else Cart.FOG
         val long = macroValue[i]
-        val word = if (p.textWidth(long) <= room) long else if (macroShort[i].isNotEmpty() && p.textWidth(macroShort[i]) <= room) macroShort[i] else fitted(p, i, long, room)
+        val word = if (p.textWidth(long) <= room) long else if (macroShort[i].isNotEmpty() && p.textWidth(macroShort[i]) <= room) macroShort[i] else p.fit(long, room)
         val count = macroCount[i]
         ctrlX[i] = x + 10
         ctrlWidth[i] = w - 14

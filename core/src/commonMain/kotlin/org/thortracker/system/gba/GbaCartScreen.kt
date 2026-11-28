@@ -203,7 +203,7 @@ internal class GbaCartScreen(private val pcm: GbaCartPcm) {
         val pad = if (w >= 200) 5 else 3
         val left = x + pad
         val inner = w - 2 * pad
-        p.text(fitted(p, 0, title, inner), left, y + 3, GbaCartLcd.TEXT)
+        p.text(p.fit(title, inner), left, y + 3, GbaCartLcd.TEXT)
         // Without wings the facts would be lost: the title then says how long the sample is.
         val right = if (users > 1 || wingW > 0 || chinH > 0) titleRight else if (p.textWidth(title) + 8 + p.textWidth(lengthText) <= inner) lengthText else lengthShort
         if (p.textWidth(title) + 8 + p.textWidth(right) <= inner) {
@@ -300,16 +300,6 @@ internal class GbaCartScreen(private val pcm: GbaCartPcm) {
         for (i in 0 until pcm.clockCount) p.rect(lx + pcm.clockX[i], cy, 1, 2, GbaCartLcd.CLOCK)
     }
 
-    private val fitFrom = arrayOfNulls<String>(2)
-    private val fitRoom = IntArray(2)
-    private val fitShown = Array(2) { "" }
-
-    /** [s] cut to [room], kept so a cut title is made once and not every frame. */
-    private fun fitted(p: Px, slot: Int, s: String, room: Int): String {
-        if (p.textWidth(s) <= room) return s
-        if (fitFrom[slot] !== s || fitRoom[slot] != room) { fitFrom[slot] = s; fitRoom[slot] = room; fitShown[slot] = p.fit(s, room) }
-        return fitShown[slot]
-    }
 
     private fun centred(p: Px, s: String, ty: Int, colour: Int) {
         p.text(s, x + (w - p.textWidth(s)) / 2, ty, colour)
@@ -420,7 +410,7 @@ internal class GbaCartScreen(private val pcm: GbaCartPcm) {
         val pad = if (w >= 200) 5 else 3
         val inner = w - 2 * pad
         val left = x + pad
-        p.text(fitted(p, 1, keyTitle, inner), left, y + 3, GbaCartLcd.TEXT)
+        p.text(p.fit(keyTitle, inner), left, y + 3, GbaCartLcd.TEXT)
         val right = if (p.textWidth(keyTitle) + 8 + p.textWidth(keyRight) <= inner) keyRight else keyShort
         if (p.textWidth(keyTitle) + 8 + p.textWidth(right) <= inner) p.textRight(right, left + inner, y + 3, GbaCartLcd.QUIET)
         val label = 13

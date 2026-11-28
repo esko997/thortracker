@@ -1,5 +1,7 @@
 package org.thortracker.system.ws
 
+import org.thortracker.ui.cart.CartTrace
+
 /**
  * The pictures of the song's samples the WonderSwan Sound screen draws: for every sample a thumbnail of [THUMB]
  * columns, and one sample large at whatever width the display has. A column keeps the lowest and the highest byte of
@@ -19,12 +21,11 @@ internal class WsCartSamples {
 
     private var seen: List<WsSample>? = null
     private var bytes = arrayOfNulls<List<Int>>(0)
-    private var thumbLo = IntArray(0)
-    private var thumbHi = IntArray(0)
+    private var thumbs = arrayOfNulls<CartTrace>(0)
 
     /** How often a sample's bytes were read, for tests: it must not grow while the screen is redrawn. */
-    var reads = 0
-        private set
+    val reads: Int get() = thumbReads + large.builds
+    private var thumbReads = 0
 
     /** Brings the thumbnails up to date with [samples], reading only the samples whose bytes are new. */
     fun sync(samples: List<WsSample>) {
@@ -33,57 +34,33 @@ internal class WsCartSamples {
         val n = samples.size
         if (bytes.size < n) {
             bytes = bytes.copyOf(n)
-            thumbLo = thumbLo.copyOf(n * THUMB)
-            thumbHi = thumbHi.copyOf(n * THUMB)
+            thumbs = thumbs.copyOf(n)
         }
         for (i in 0 until n) {
             val data = samples[i].data
             if (data === bytes[i]) continue
             bytes[i] = data
-            read(data, THUMB, thumbLo, thumbHi, i * THUMB)
+            if ((thumbs[i] ?: CartTrace().also { thumbs[i] = it }).cut(data, CartTrace.LIST, THUMB, emptyLow = 128, emptyHigh = 128)) thumbReads++
         }
         for (i in n until bytes.size) bytes[i] = null
     }
 
     /** The lowest and highest byte of column [k] of sample [index]'s thumbnail (128, the middle, where there is none). */
-    fun low(index: Int, k: Int): Int = if (index in bytes.indices && bytes[index] != null) thumbLo[index * THUMB + k.coerceIn(0, THUMB - 1)] else 128
-    fun high(index: Int, k: Int): Int = if (index in bytes.indices && bytes[index] != null) thumbHi[index * THUMB + k.coerceIn(0, THUMB - 1)] else 128
+    fun low(index: Int, k: Int): Int = if (index in bytes.indices && bytes[index] != null) thumbs[index]!!.low(k.coerceIn(0, THUMB - 1)) else 128
+    fun high(index: Int, k: Int): Int = if (index in bytes.indices && bytes[index] != null) thumbs[index]!!.high(k.coerceIn(0, THUMB - 1)) else 128
 
     // ---- one sample, large -------------------------------------------------------------------------------------
 
-    private var shown: List<Int>? = null
-    private var shownRoom = -1
-
     /** The large picture: [columns] of them, each [columnWidth] pixels wide. */
-    val lo = IntArray(WIDEST)
-    val hi = IntArray(WIDEST)
-    var columns = 0
-        private set
+    val large = CartTrace()
+    val columns: Int get() = large.size
     var columnWidth = 1
         private set
 
     /** Makes the large picture that of [data] in a window [room] pixels wide; reads the bytes only when either is new. */
     fun show(data: List<Int>, room: Int) {
-        if (data === shown && room == shownRoom) return
-        shown = data
-        shownRoom = room
-        columns = minOf(data.size, room, WIDEST).coerceAtLeast(0)
-        columnWidth = if (columns == 0) 1 else maxOf(1, room / columns)
-        read(data, columns, lo, hi, 0)
-    }
-
-    private fun read(data: List<Int>, count: Int, lo: IntArray, hi: IntArray, at: Int) {
-        reads++
-        val size = data.size
-        for (k in 0 until count) {
-            if (size == 0) { lo[at + k] = 128; hi[at + k] = 128; continue }
-            val a = (k.toLong() * size / count).toInt().coerceAtMost(size - 1)
-            val b = ((k + 1).toLong() * size / count).toInt().coerceIn(a + 1, size)
-            var low = 255
-            var high = 0
-            for (i in a until b) { val v = data[i]; if (v < low) low = v; if (v > high) high = v }
-            lo[at + k] = low
-            hi[at + k] = high
-        }
+        val count = minOf(data.size, room, WIDEST).coerceAtLeast(0)
+        columnWidth = if (count == 0) 1 else maxOf(1, room / count)
+        large.cut(data, CartTrace.LIST, count, emptyLow = 128, emptyHigh = 128)
     }
 }

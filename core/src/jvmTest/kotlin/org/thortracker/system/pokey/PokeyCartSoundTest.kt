@@ -28,6 +28,7 @@ import org.thortracker.ui.cart.CartFont
 import org.thortracker.ui.cart.CartSound
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import org.thortracker.ui.cart.CartWords
 
 /**
  * The POKEY instrument editor in the Cartridge look: its layout on every device's canvas, its touch targets, that a
@@ -340,8 +341,8 @@ class PokeyCartSoundTest {
             letters(text)
             assertTrue("\"$text\" fits two lines", chrome.descriptionLines(r.px, text) <= 2)
         }
-        check(PokeyCartWords.MODE); check(PokeyCartWords.NAME); check(PokeyCartWords.SAMPLE_NAME); check(PokeyCartWords.SOUND_PAGE); check(PokeyCartWords.SAMPLE_PAGE)
-        check(PokeyCartWords.slot(edit)); check(PokeyCartWords.emptySlot(edit)); check(PokeyCartWords.preset(editLr)); check(PokeyCartWords.samples(edit, clear))
+        check(PokeyCartWords.MODE); check(CartWords.NAME); check(PokeyCartWords.SAMPLE_NAME); check(PokeyCartWords.SOUND_PAGE); check(PokeyCartWords.SAMPLE_PAGE)
+        check(CartWords.slot(edit)); check(CartWords.emptySlot(edit)); check(PokeyCartWords.preset(editLr)); check(PokeyCartWords.samples(edit, clear))
         val songs = listOf(session.song, session.song.copy(sound = session.song.pokey.copy(base15 = true, samples = emptyList())))
         val sounds = PokeyPresets.ALL.map { it.instrument } + PokeyPresets.drumKit(0).map { it.instrument } + PokeyKind.entries.flatMap { kind ->
             listOf(

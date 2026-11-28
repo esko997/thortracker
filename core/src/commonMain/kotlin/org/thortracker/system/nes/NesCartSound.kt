@@ -50,7 +50,6 @@ internal class NesCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         const val CHIP_CHOICES = 9
         const val CHIP_PITCH = 12
 
-        private const val SLOT_WIDTH = 21
         private const val FLASH_MS = 220
 
         private val TABS = arrayOf("SOUND", "ADVANCED")
@@ -83,10 +82,8 @@ internal class NesCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
     internal val targets get() = chrome.hits
 
     /** Slots on the strip in the last frame and the number of the first (counted from 0). */
-    internal var slotCount = 0
-        private set
-    internal var slotScroll = 0
-        private set
+    internal val slotCount get() = chrome.windowCount
+    internal val slotScroll get() = chrome.windowFirst
 
     /** The display's frame in the last frame (left, top, width, height); the width is 0 when it was not drawn. */
     internal val display = IntArray(4)
@@ -142,9 +139,6 @@ internal class NesCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
     private val enabled = BooleanArray(CONTROLS)
     private val text = Array(CONTROLS) { "" }
     private val brief = Array(CONTROLS) { "" }
-    private val fitted = Array(CONTROLS) { "" }
-    private val fittedFrom = arrayOfNulls<String>(CONTROLS)
-    private val fittedRoom = IntArray(CONTROLS) { -1 }
     private val flash = LongArray(CONTROLS) { Motion.OFF }
 
     // geometry of the last frame's controls
@@ -187,18 +181,8 @@ internal class NesCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         // The strip shows a run of the 64 slots that follows the selection; the bar under it says where the run stands.
         val previous = if (friendly) upKeys else leftKeys
         val next = if (friendly) downKeys else rightKeys
-        val capRoom = maxOf(p.capWidth(previous), p.capWidth(next))
-        val stripRoom = p.w - 2 * (8 + capRoom + 3)
-        slotCount = (stripRoom / SLOT_WIDTH).coerceIn(1, SLOTS)
-        slotScroll = slotScroll.coerceIn(maxOf(0, st.instrument - slotCount), minOf(st.instrument - 1, SLOTS - slotCount).coerceAtLeast(0))
-        val sw = stripRoom / slotCount
-        val stripLeft = (p.w - sw * slotCount + 1) / 2
-        val stripWidth = sw * slotCount - 1
-        val barY = CartSound.STRIP_TOP + CartSound.STRIP_HEIGHT + 1
-        p.rect(stripLeft, barY, stripWidth, 1, Cart.DEEP)
-        p.rect(stripLeft + stripWidth * slotScroll / SLOTS, barY, maxOf(4, stripWidth * slotCount / SLOTS), 1, Cart.FOG)
         val stepsSlots = friendly || advanced.slotKeysLive()
-        chrome.slots(p, slotCount, st.instrument - 1 - slotScroll, slotScroll + 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
+        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
 
         val listening = ctl.auditionHeld || (ctl.editHeld && friendly && st.instField >= 2 && !panel().editBlocked)
         if (listening && (!wasListening || ins !== listenIns)) {
@@ -344,8 +328,8 @@ internal class NesCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         p.text(label, x + 10, y + 3, if (focus) (if (editing) Cart.WHITE else Cart.GOLD) else if (on) Cart.BONE else Cart.FOG)
         val valueColour = if (lit) Cart.WHITE else if (!on) OFF_VALUE else if (focus) Cart.BONE else Cart.FOG
         val valueRoom = if (tall) room else room - p.textWidth(label) - 6
-        if (value !== fittedFrom[i] || valueRoom != fittedRoom[i]) { fittedFrom[i] = value; fittedRoom[i] = valueRoom; fitted[i] = p.fit(value, valueRoom) }
-        if (tall) p.text(fitted[i], x + 10, y + 13, valueColour) else p.textRight(fitted[i], x + w - 4, y + 3, valueColour)
+        val fitted = p.fit(value, valueRoom)
+        if (tall) p.text(fitted, x + 10, y + 13, valueColour) else p.textRight(fitted, x + w - 4, y + 3, valueColour)
 
         val cy = y + h - 14
         val cx = x + 10
@@ -454,8 +438,7 @@ internal class NesCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         }
         // An expansion chip's sound stands on a dotted line.
         if (ins.chip != NesChip.APU) {
-            var k = 0
-            while (k < w) { p.rect(x + k, y + h - 1, 1, 1, color); k += 2 }
+            p.dots(x, y + h - 1, w, color)
         }
     }
 

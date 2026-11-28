@@ -27,6 +27,7 @@ import org.thortracker.ui.cart.CartFont
 import org.thortracker.ui.cart.CartRows
 import org.thortracker.ui.cart.CartSound
 import kotlin.math.abs
+import org.thortracker.ui.cart.CartWords
 
 /**
  * The Atari 2600 instrument editor in the Cartridge look: its layout on every device's canvas, its touch targets,
@@ -297,8 +298,8 @@ class TiaCartSoundTest {
             assertTrue("\"$text\" fits two lines", chrome.descriptionLines(r.px, text) <= 2)
         }
         fun letters(text: String) { for (ch in text) assertTrue("no glyph for '$ch' in \"$text\"", CartFont.has(ch)) }
-        check(TiaCartWords.MODE); check(TiaCartWords.NAME); check(TiaCartWords.LISTEN); check(TiaCartWords.TONAL); check(TiaCartWords.RAW)
-        check(TiaCartWords.slot(edit)); check(TiaCartWords.emptySlot(edit)); check(TiaCartWords.preset(editLr, edit))
+        check(CartWords.MODE); check(CartWords.NAME); check(CartWords.LISTEN); check(TiaCartWords.TONAL); check(TiaCartWords.RAW)
+        check(CartWords.slot(edit)); check(CartWords.emptySlot(edit)); check(CartWords.preset(editLr, edit))
         val sounds = TiaPresets.ALL.map { it.instrument } + (0..15).flatMap { w ->
             listOf(TiaInstrument(waveform = w), TiaInstrument(waveform = w, raw = true), TiaInstrument(waveform = w, waveforms = env(8, w), relativePitch = true,
                 volume = env(15, 8, 0, loop = 0, release = 2), arpeggio = env(0, 12, release = 1), pitch = env(1, 2, 3, loop = 1)))

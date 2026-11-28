@@ -22,6 +22,7 @@ import org.thortracker.system.ym2612.YmInstrumentView.Row
 import org.thortracker.ui.Motion
 import org.thortracker.ui.cart.Cart
 import org.thortracker.ui.cart.CartRows
+import org.thortracker.ui.cart.CartWords
 import org.thortracker.ui.cart.Px
 
 /**
@@ -378,13 +379,13 @@ internal class YmCartPsg(host: YmCartSoundPainter) : YmCartPart(host), CartEnvel
         detailText = if (empty) "EMPTY SLOT" else YmCurated.summary(patch).uppercase()
         if (field < 0) { description = YmCartWords.MODE; return }
         if (friendly) {
-            description = if (field == 1) YmCartWords.NAME else YmCartWords.psg(patch, (field - 2).coerceIn(0, CONTROLS - 1), st.listenChannel == YmRules.NOISE)
+            description = if (field == 1) CartWords.NAME else YmCartWords.psg(patch, (field - 2).coerceIn(0, CONTROLS - 1), st.listenChannel == YmRules.NOISE)
             return
         }
         val kind = page.envelope
         description = when (row) {
             Row.SLOT -> if (empty) YmCartWords.SLOT_EMPTY else YmCartWords.SLOT
-            Row.NAME -> YmCartWords.NAME
+            Row.NAME -> CartWords.NAME
             Row.LISTEN -> if (!noiseLane) YmCartWords.LISTEN_TONE else if (patch.noise and 3 == YmPsgInstrument.PITCHED) YmCartWords.LISTEN_PITCHED else YmCartWords.LISTEN_FIXED
             Row.TYPE -> YmCartWords.type(Kind.PSG, empty, host.editKeys)
             Row.PAGE -> if (kind != null) YmCartWords.envelope(kind) else YmCartWords.page(Kind.PSG)

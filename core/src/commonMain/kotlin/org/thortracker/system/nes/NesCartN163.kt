@@ -172,9 +172,6 @@ internal class NesCartWaves(v: PaneView, host: NesCartSoundPainter) : NesCartPag
     private var title = ""
     private var titleShort = ""
     private var overlap = ""
-    private var overlapFrom: String? = null
-    private var overlapRoom = -1
-    private var overlapShown = ""
     private var conflict = false
     private var otherCount = 0
     private val otherAt = IntArray(OTHERS)
@@ -272,8 +269,7 @@ internal class NesCartWaves(v: PaneView, host: NesCartSoundPainter) : NesCartPag
                 p.corners(wx - 2 - p.blink, cy - 2 - p.blink, ww + 4 + 2 * p.blink, 15 + 2 * p.blink, if (host.held) NesCartPpu.WHITE else NesCartPpu.GOLD)
             }
             cy += 14
-            if (overlap !== overlapFrom || w != overlapRoom) { overlapFrom = overlap; overlapRoom = w; overlapShown = p.fit(overlap, w) }
-            p.text(overlapShown, x, cy, if (conflict) NesCartPpu.WARN else NesCartPpu.DIM)
+            p.text(p.fit(overlap, w), x, cy, if (conflict) NesCartPpu.WARN else NesCartPpu.DIM)
             cy += 10
         }
 

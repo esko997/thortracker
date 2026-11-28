@@ -27,6 +27,7 @@ import org.thortracker.ui.Surface
 import org.thortracker.ui.cart.Cart
 import org.thortracker.ui.cart.CartFont
 import org.thortracker.ui.cart.CartSound
+import org.thortracker.ui.cart.CartWords
 
 /**
  * The WonderSwan instrument editor in the Cartridge look: its layout on every device's canvas, its touch targets,
@@ -371,8 +372,8 @@ class WsCartSoundTest {
         }
         fun letters(text: String) { for (ch in text) assertTrue("no glyph for '$ch' in \"$text\"", CartFont.has(ch)) }
         val W = WsCartSoundWords
-        check(TiaCartWords.MODE); check(TiaCartWords.NAME)
-        check(TiaCartWords.slot(edit)); check(TiaCartWords.emptySlot(edit)); check(TiaCartWords.preset(editLr, edit)); check(W.SAMPLE_PAGE); check(W.SAMPLE_NAME)
+        check(CartWords.MODE); check(CartWords.NAME)
+        check(CartWords.slot(edit)); check(CartWords.emptySlot(edit)); check(CartWords.preset(editLr, edit)); check(W.SAMPLE_PAGE); check(W.SAMPLE_NAME)
         check(W.samples(edit, clear)); check(W.add(edit))
         for (color in listOf(false, true)) {
             val song = session(color).also { custom(it) }.song
@@ -501,8 +502,8 @@ class WsCartSoundTest {
         for (k in 0 until pictures.columns) {
             val a = (k.toLong() * data.size / pictures.columns).toInt()
             val b = maxOf(a + 1, ((k + 1).toLong() * data.size / pictures.columns).toInt())
-            assertEquals(data.subList(a, b).min(), pictures.lo[k])
-            assertEquals(data.subList(a, b).max(), pictures.hi[k])
+            assertEquals(data.subList(a, b).min(), pictures.large.low(k))
+            assertEquals(data.subList(a, b).max(), pictures.large.high(k))
         }
     }
 

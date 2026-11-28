@@ -13,7 +13,6 @@ import org.thortracker.system.sid.SidInstrumentView.Row
  */
 internal object SidCartWords {
     const val MODE = "Two faces of one sound: Sound for musical choices, Advanced for every table."
-    const val NAME = "The sound's name, up to 16 letters."
     const val LISTEN = "The voice Listen plays this sound on. Filter presets route that voice."
     const val CUSTOM = "Custom: kept exactly as it is until a choice is made here."
 

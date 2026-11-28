@@ -199,10 +199,36 @@ class Px(private val c: Surface) {
 
     fun textWidth(s: String, scale: Int = 1): Int = CartFont.width(s, scale) * wide
 
-    /** [s] cut to fit [width] canvas pixels, ending in an ellipsis (set against the last letter kept) when it had to be cut. */
+    /**
+     * [s] cut to fit [width] canvas pixels, ending in an ellipsis (set against the last letter kept) when it had to be
+     * cut. A text that fits comes back as it is; a cut one is kept, so a frame that cuts what the last one cut builds
+     * nothing and a caller needs no cache of its own.
+     */
     fun fit(s: String, width: Int): String {
         val room = (width + wide) / (CartFont.ADVANCE * wide)
-        return if (s.length <= room) s else if (room < 2) "" else s.substring(0, room - 1).trimEnd() + "…"
+        if (s.length <= room) return s
+        if (room < 2) return ""
+        // A small table of the cuts made lately, looked up by text and room; the oldest entry of a full set goes.
+        val set = (((s.hashCode() * 31 + room) ushr 3) and (FIT_SETS - 1)) * FIT_WAYS
+        for (k in set until set + FIT_WAYS) {
+            if (fitRoom[k] == room && fitFrom[k] == s) return fitShown[k]
+        }
+        val k = set + fitNext[set / FIT_WAYS]
+        fitNext[set / FIT_WAYS] = (fitNext[set / FIT_WAYS] + 1) % FIT_WAYS
+        val cut = s.substring(0, room - 1).trimEnd() + "…"
+        fitFrom[k] = s; fitRoom[k] = room; fitShown[k] = cut
+        return cut
+    }
+
+    private val fitFrom = arrayOfNulls<String>(FIT_SETS * FIT_WAYS)
+    private val fitRoom = IntArray(FIT_SETS * FIT_WAYS) { -1 }
+    private val fitShown = Array(FIT_SETS * FIT_WAYS) { "" }
+    private val fitNext = IntArray(FIT_SETS)
+
+    private companion object {
+        /** The cut-text table of [fit]: sets of a few entries each, 256 cuts in all. */
+        const val FIT_SETS = 64
+        const val FIT_WAYS = 4
     }
 
     // ---- parts ------------------------------------------------------------------------------------------------
@@ -286,6 +312,12 @@ class Px(private val c: Surface) {
             val a = i * 2.1f
             rect(knob + 2 + (cos(a) * (6 + (1 - flash) * 5)).roundToInt(), y + 4 + (sin(a) * (5 + (1 - flash) * 4)).roundToInt(), 1, 1, Cart.GOLD)
         }
+    }
+
+    /** A dotted rule: one pixel in [color] at [x], [y] and every [every] columns after it, for [w] columns. */
+    fun dots(x: Int, y: Int, w: Int, color: Int, every: Int = 2) {
+        var k = 0
+        while (k < w) { rect(x + k, y, 1, 1, color); k += every }
     }
 
     /** One line of a pulse wave: high for [high] of every [period] columns. */

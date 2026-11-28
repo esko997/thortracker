@@ -25,6 +25,7 @@ import org.thortracker.ui.cart.Cart
 import org.thortracker.ui.cart.CartPainter
 import org.thortracker.ui.cart.CartRows
 import org.thortracker.ui.cart.CartSound
+import org.thortracker.ui.cart.CartWords
 import org.thortracker.ui.cart.Px
 
 /**
@@ -83,7 +84,6 @@ internal class AyCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         /** The share of the row each control gets, in 325ths: what its label and its choices need at the smallest canvas. */
         private val SHARE = intArrayOf(75, 55, 48, 88, 59)
 
-        private const val SLOT_WIDTH = 21
         private const val FLASH_MS = 220
         private const val TICKS = 32
         private const val LIST_ROWS = 12
@@ -183,10 +183,8 @@ internal class AyCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
     internal val steps get() = plot
 
     /** Slots on the strip in the last frame and the number of the first (counted from 0). */
-    internal var slotCount = 0
-        private set
-    internal var slotScroll = 0
-        private set
+    internal val slotCount get() = chrome.windowCount
+    internal val slotScroll get() = chrome.windowFirst
 
     /** The machine whose screen the last frame drew, and what its warning said. */
     internal var look = AyCartScreen.ZX
@@ -351,20 +349,10 @@ internal class AyCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         // The strip shows a run of the 64 slots that follows the selection; the bar under it says where the run stands.
         val previous = if (friendly) upKeys else leftKeys
         val next = if (friendly) downKeys else rightKeys
-        val capRoom = maxOf(p.capWidth(previous), p.capWidth(next))
-        val stripRoom = p.w - 2 * (8 + capRoom + 3)
-        slotCount = (stripRoom / SLOT_WIDTH).coerceIn(1, SLOTS)
-        slotScroll = slotScroll.coerceIn(maxOf(0, st.instrument - slotCount), minOf(st.instrument - 1, SLOTS - slotCount).coerceAtLeast(0))
-        val sw = stripRoom / slotCount
-        val stripLeft = (p.w - sw * slotCount + 1) / 2
-        val stripWidth = sw * slotCount - 1
-        val barY = CartSound.STRIP_TOP + CartSound.STRIP_HEIGHT + 1
-        p.rect(stripLeft, barY, stripWidth, 1, Cart.DEEP)
-        p.rect(stripLeft + stripWidth * slotScroll / SLOTS, barY, maxOf(4, stripWidth * slotCount / SLOTS), 1, Cart.FOG)
         // Sound steps through the slots with Up and Down from any field; Advanced with Left and Right from the slot
         // and the settings, while the mode row, the name, Listen on, the page and the steps use those two themselves.
         val stepsSlots = friendly || st.instField == 0 || (st.instField > 0 && row != Row.NAME && row != Row.LISTEN && row != Row.PAGE && row != Row.STEPS)
-        chrome.slots(p, slotCount, st.instrument - 1 - slotScroll, slotScroll + 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
+        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
 
         val sounding = if (friendly) st.instField >= 2 else st.instField >= 1 && soundRow(row)
         val listening = ctl.auditionHeld || (ctl.editHeld && sounding && !panel().editBlocked && actual != null)
@@ -642,17 +630,17 @@ internal class AyCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
     }
 
     private fun describe(actual: AyInstrument?, ins: AyInstrument, variant: AyVariant, friendly: Boolean, row: Row): String {
-        if (st.instField == -1) return AyCartWords.MODE
+        if (st.instField == -1) return CartWords.MODE
         if (friendly) {
-            if (st.instField == 1) return AyCartWords.NAME
+            if (st.instField == 1) return CartWords.NAME
             return AyCartWords.control(SOUND_CONTROLS[(st.instField - 2).coerceIn(0, CONTROLS - 1)], ins)
         }
         val kind = AyInstrumentView.envelopeKind(st)
         val e = kind?.let { ins.steps(it) } ?: NesEnvelope()
-        if (actual == null && row != Row.SLOT && row != Row.LISTEN && row != Row.PAGE && row != Row.STEPS) return AyCartWords.emptySlot(editKeys)
+        if (actual == null && row != Row.SLOT && row != Row.LISTEN && row != Row.PAGE && row != Row.STEPS) return CartWords.emptySlot(editKeys)
         return when (row) {
-            Row.SLOT -> AyCartWords.slot(editKeys)
-            Row.NAME -> AyCartWords.NAME
+            Row.SLOT -> CartWords.slot(editKeys)
+            Row.NAME -> CartWords.NAME
             Row.LISTEN -> if (variant.stereo) AyCartWords.LISTEN_STEREO else AyCartWords.LISTEN
             Row.PAGE -> AyCartWords.page(AyInstrumentView.page(st), ins)
             Row.PRESET -> AyCartWords.preset(ins, editLr, clearKeys)
@@ -1163,8 +1151,7 @@ internal class AyCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         }
         // A sound that opens the noise stands on a dotted line.
         if (AyCartWords.noiseHeard(ins)) {
-            var k = 0
-            while (k < w) { p.rect(x + k, y + h - 1, 1, 1, color); k += 2 }
+            p.dots(x, y + h - 1, w, color)
         }
     }
 

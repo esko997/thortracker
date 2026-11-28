@@ -60,9 +60,6 @@ internal class CartPatternPainter(v: PaneView) : CartPainter(v) {
     private val noteNames = arrayOfNulls<String>(Songs.NOTE_LIMIT + 1)
     private var keyOn = NO_KEY_ON
     private var keyOnName = ""
-    private var nameFit = emptyArray<PatternFitted>()
-    private var soundFit = emptyArray<PatternFitted>()
-    private var tagFit = emptyArray<PatternFitted>()
 
     private fun refreshSystem(system: SoundSystem, channels: Int) {
         if (system === stringsSystem && names.size == channels) return
@@ -74,9 +71,6 @@ internal class CartPatternPainter(v: PaneView) : CartPainter(v) {
         noteNames.fill(null)
         keyOn = system.keyOn ?: NO_KEY_ON
         keyOnName = if (keyOn != NO_KEY_ON) system.noteName(keyOn) else ""
-        nameFit = Array(channels) { PatternFitted() }
-        soundFit = Array(channels) { PatternFitted() }
-        tagFit = Array(channels) { PatternFitted() }
         trigStart = LongArray(channels) { Motion.OFF }
         trigRow = IntArray(channels) { -1 }
         multi = false
@@ -401,13 +395,13 @@ internal class CartPatternPainter(v: PaneView) : CartPainter(v) {
                     p.text(tag, right - tw - 2, TEXT_Y, Cart.GOLD)
                     right -= tw + 4 + 3
                 } else if (room >= 2 * CHAR - 1) {
-                    val cut = tagFit[ch].of(p, tag, room)
+                    val cut = p.fit(tag, room)
                     val cw = p.textWidth(cut)
                     p.text(cut, right - cw, TEXT_Y, Cart.GOLD)
                     right -= cw + 3
                 }
             }
-            val name = nameFit[ch].of(p, names[ch], right - (x + 4))
+            val name = p.fit(names[ch], right - (x + 4))
             p.text(name, x + 4, TEXT_Y - bump, col)
             val nameEnd = x + 4 + p.textWidth(name)
 
@@ -426,7 +420,7 @@ internal class CartPatternPainter(v: PaneView) : CartPainter(v) {
                 meterLeft -= 4
             }
             val soundRoom = meterLeft - (nameEnd + 7)
-            if (sound.isNotEmpty() && soundRoom >= 6 * CHAR - 1) p.text(soundFit[ch].of(p, sound, soundRoom), nameEnd + 7, TEXT_Y, Cart.FOG)
+            if (sound.isNotEmpty() && soundRoom >= 6 * CHAR - 1) p.text(p.fit(sound, soundRoom), nameEnd + 7, TEXT_Y, Cart.FOG)
         }
 
         // "◀2": lanes scrolled out of view to the left, in the ruler's column.

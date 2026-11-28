@@ -19,6 +19,7 @@ import org.thortracker.system.ym2612.YmInstrumentView.Page
 import org.thortracker.system.ym2612.YmInstrumentView.Row
 import org.thortracker.ui.Motion
 import org.thortracker.ui.cart.Cart
+import org.thortracker.ui.cart.CartWords
 import org.thortracker.ui.cart.Px
 
 /**
@@ -192,9 +193,6 @@ internal class YmCartFm(host: YmCartSoundPainter) : YmCartPart(host) {
     private val rowValue = IntArray(ROWS.size)
     private val rowDim = BooleanArray(ROWS.size)
     private val rowFlash = LongArray(ROWS.size) { Motion.OFF }
-    private val rowFitted = Array(ROWS.size) { "" }
-    private val rowFittedFrom = arrayOfNulls<String>(ROWS.size)
-    private val rowFittedRoom = IntArray(ROWS.size) { -1 }
     private val cells = Array(GRID_ROWS) { Array(4) { "" } }
     private val cellFull = Array(GRID_ROWS) { Array(4) { "" } }
     private val cellNote = Array(GRID_ROWS) { Array(4) { "" } }
@@ -527,14 +525,14 @@ internal class YmCartFm(host: YmCartSoundPainter) : YmCartPart(host) {
         detailText = if (empty) "EMPTY SLOT" else summary
         if (field < 0) { description = YmCartWords.MODE; return }
         if (friendly) {
-            description = if (field == 1) YmCartWords.NAME else YmCartWords.fm(patch, CONTROL[(field - 2).coerceIn(0, CONTROLS - 1)])
+            description = if (field == 1) CartWords.NAME else YmCartWords.fm(patch, CONTROL[(field - 2).coerceIn(0, CONTROLS - 1)])
             return
         }
         val op = YmInstrumentView.operator(st)
         description = when (row) {
             Row.SLOT -> if (empty) YmCartWords.SLOT_EMPTY else YmCartWords.SLOT
-            Row.NAME -> YmCartWords.NAME
-            Row.LISTEN -> if (page != Page.CH3 || empty) YmCartWords.LISTEN else if (ch3Normal) YmCartWords.LISTEN_CH3_NORMAL else YmCartWords.LISTEN_CH3_SPECIAL
+            Row.NAME -> CartWords.NAME
+            Row.LISTEN -> if (page != Page.CH3 || empty) CartWords.LISTEN else if (ch3Normal) YmCartWords.LISTEN_CH3_NORMAL else YmCartWords.LISTEN_CH3_SPECIAL
             Row.TYPE -> YmCartWords.type(Kind.FM, empty, host.editKeys)
             Row.PAGE -> YmCartWords.page(Kind.FM)
             Row.FM3_MODE -> YmCartWords.row(row, false, false, host.editKeys, host.editLr, host.clearKeys)
@@ -860,10 +858,7 @@ internal class YmCartFm(host: YmCartSoundPainter) : YmCartPart(host) {
             }
             else -> {
                 val room = right - (x + 10 + p.textWidth(ROW_LABEL[i]) + 6)
-                if (rowShort[i] != rowFittedFrom[i] || room != rowFittedRoom[i]) {
-                    rowFittedFrom[i] = rowShort[i]; rowFittedRoom[i] = room; rowFitted[i] = p.fit(rowShort[i], room)
-                }
-                p.textRight(rowFitted[i], right, ty, color)
+                p.textRight(p.fit(rowShort[i], room), right, ty, color)
             }
         }
     }

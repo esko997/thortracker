@@ -27,6 +27,7 @@ import org.thortracker.ui.Surface
 import org.thortracker.ui.cart.Cart
 import org.thortracker.ui.cart.CartFont
 import org.thortracker.ui.cart.CartSound
+import org.thortracker.ui.cart.CartWords
 import org.thortracker.ui.cart.Px
 import kotlin.math.roundToInt
 
@@ -409,8 +410,8 @@ class CbmCartSoundTest {
             letters(text)
             assertTrue("\"$text\" takes more than two lines", chrome.descriptionLines(r.px, text) <= 2)
         }
-        check(CbmCartWords.MODE); check(CbmCartWords.NAME); check(CbmCartWords.SAMPLE_NAME); check(CbmCartWords.NO_SAMPLES); check(CbmCartWords.SAMPLE_PAGE)
-        check(CbmCartWords.slot(edit)); check(CbmCartWords.emptySlot(edit)); check(CbmCartWords.preset(editLr, edit))
+        check(CartWords.MODE); check(CartWords.NAME); check(CbmCartWords.SAMPLE_NAME); check(CbmCartWords.NO_SAMPLES); check(CbmCartWords.SAMPLE_PAGE)
+        check(CartWords.slot(edit)); check(CartWords.emptySlot(edit)); check(CartWords.preset(editLr, edit))
         val mixed = CbmInstrument(waves = env(1, 2, 0))
         val sounds = listOf(
             CbmInstrument(), CbmInstrument(wave = 2), mixed, CbmInstrument(volume = env(8, 4, 0)), CbmInstrument(volume = env(7, 1, 3, 2), waves = env(1, 1, 0, 1)),

@@ -20,6 +20,7 @@ import org.thortracker.ui.cart.CartFont
 import org.thortracker.ui.cart.CartPainter
 import org.thortracker.ui.cart.CartRows
 import org.thortracker.ui.cart.CartSound
+import org.thortracker.ui.cart.CartWords
 import org.thortracker.ui.cart.Px
 
 /**
@@ -59,7 +60,6 @@ internal class TiaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         const val CONTROLS = TiaSoundFace.COUNT
         const val GRID_COLUMNS = 6
 
-        private const val SLOT_WIDTH = 21
         private const val FLASH_MS = 220
         private const val LEVELS = 32
         private const val LIST_ROWS = 11
@@ -129,10 +129,8 @@ internal class TiaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
     internal val dividers get() = guide
 
     /** Slots on the strip in the last frame and the number of the first (counted from 0). */
-    internal var slotCount = 0
-        private set
-    internal var slotScroll = 0
-        private set
+    internal val slotCount get() = chrome.windowCount
+    internal val slotScroll get() = chrome.windowFirst
 
     // ---- what the showing sound says, rebuilt only when it changes ---------------------------------------------
 
@@ -263,20 +261,10 @@ internal class TiaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         // The strip shows a run of the 64 slots that follows the selection; the bar under it says where the run stands.
         val previous = if (friendly) upKeys else leftKeys
         val next = if (friendly) downKeys else rightKeys
-        val capRoom = maxOf(p.capWidth(previous), p.capWidth(next))
-        val stripRoom = p.w - 2 * (8 + capRoom + 3)
-        slotCount = (stripRoom / SLOT_WIDTH).coerceIn(1, SLOTS)
-        slotScroll = slotScroll.coerceIn(maxOf(0, st.instrument - slotCount), minOf(st.instrument - 1, SLOTS - slotCount).coerceAtLeast(0))
-        val sw = stripRoom / slotCount
-        val stripLeft = (p.w - sw * slotCount + 1) / 2
-        val stripWidth = sw * slotCount - 1
-        val barY = CartSound.STRIP_TOP + CartSound.STRIP_HEIGHT + 1
-        p.rect(stripLeft, barY, stripWidth, 1, Cart.DEEP)
-        p.rect(stripLeft + stripWidth * slotScroll / SLOTS, barY, maxOf(4, stripWidth * slotCount / SLOTS), 1, Cart.FOG)
         // Sound steps through the slots with Up and Down from any field; Advanced with Left and Right from the slot
         // and the settings, while the mode row, the name, Listen on, the page and the steps use those two themselves.
         val stepsSlots = friendly || st.instField == 0 || (st.instField > 0 && row != Row.NAME && row != Row.LISTEN && row != Row.PAGE && row != Row.STEPS && row != Row.LADDER)
-        chrome.slots(p, slotCount, st.instrument - 1 - slotScroll, slotScroll + 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
+        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
 
         val sounding = if (friendly) st.instField >= 2 else st.instField >= 1 && soundRow(row)
         val listening = ctl.auditionHeld || (ctl.editHeld && sounding && !panel().editBlocked && actual != null)
@@ -483,9 +471,9 @@ internal class TiaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
     }
 
     private fun describe(p: Px, actual: TiaInstrument?, ins: TiaInstrument, region: TiaRegion, friendly: Boolean, row: Row): String {
-        if (st.instField == -1) return TiaCartWords.MODE
+        if (st.instField == -1) return CartWords.MODE
         if (friendly) {
-            if (st.instField == 1) return TiaCartWords.NAME
+            if (st.instField == 1) return CartWords.NAME
             val n = (st.instField - 2).coerceIn(0, CONTROLS - 1)
             val hint = TiaCartWords.control(ins, n)
             if (n != 0 || !macroOn[0]) return hint
@@ -495,14 +483,14 @@ internal class TiaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         }
         val kind = TiaInstrumentView.envelopeKind(st)
         val env = kind?.of(ins) ?: TiaEnvelope.NONE
-        if (actual == null && row != Row.SLOT && row != Row.LISTEN && row != Row.PAGE && row != Row.LADDER && row != Row.STEPS) return TiaCartWords.emptySlot(editKeys)
+        if (actual == null && row != Row.SLOT && row != Row.LISTEN && row != Row.PAGE && row != Row.LADDER && row != Row.STEPS) return CartWords.emptySlot(editKeys)
         return when (row) {
-            Row.SLOT -> TiaCartWords.slot(editKeys)
-            Row.NAME -> TiaCartWords.NAME
-            Row.LISTEN -> TiaCartWords.LISTEN
+            Row.SLOT -> CartWords.slot(editKeys)
+            Row.NAME -> CartWords.NAME
+            Row.LISTEN -> CartWords.LISTEN
             Row.WAVEFORM -> TiaCartWords.waveform(ins, region)
             Row.MODE -> if (ins.raw) TiaCartWords.RAW else TiaCartWords.TONAL
-            Row.PRESET -> TiaCartWords.preset(editLr, editKeys)
+            Row.PRESET -> CartWords.preset(editLr, editKeys)
             Row.PAGE, Row.STEPS -> if (kind != null) TiaCartWords.envelope(kind, ins.raw) else TiaCartWords.dividers(editKeys, region, actual != null && ins.raw)
             Row.LENGTH -> TiaCartWords.length(kind ?: TiaEnvelopeKind.VOLUME, env.values.size, (env.values.size * 1000.0 / tickHz).toInt())
             Row.LOOP -> TiaCartWords.loop(env)
@@ -777,8 +765,7 @@ internal class TiaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         TiaCartTv.line(p, x, y + 1, w, h - 4, ins.keyOnWaveform(), color)
         // A raw sound takes its divider straight from the note: its picture stands on a dotted line.
         if (ins.raw) {
-            var k = 0
-            while (k < w) { p.rect(x + k, y + h - 1, 1, 1, color); k += 2 }
+            p.dots(x, y + h - 1, w, color)
         }
     }
 

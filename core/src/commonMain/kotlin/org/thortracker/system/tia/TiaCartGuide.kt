@@ -4,6 +4,7 @@ import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.roundToInt
 import org.thortracker.ui.cart.CartFont
+import org.thortracker.ui.cart.CartWrap
 import org.thortracker.ui.cart.Px
 
 /**
@@ -86,6 +87,7 @@ internal class TiaCartGuide {
     private var tunedLead = ""
     private var tuned1 = ""
     private var tuned2 = ""
+    private val tunedLines = CartWrap()
 
     // geometry of the last frame
     private var stripX = 0
@@ -163,19 +165,10 @@ internal class TiaCartGuide {
         tuned1 = ""; tuned2 = ""
         if (raw || period <= 0) tunedLead = "" else if (tuned.isEmpty()) tunedLead = "NO NOTE WITHIN ${IN_TUNE}¢" else {
             tunedLead = "IN TUNE:"
-            val all = tuned.toString()
-            val room1 = columns - tunedLead.length - 1
-            if (all.length <= room1) tuned1 = all else {
-                var cut = all.lastIndexOf(' ', room1)
-                if (cut <= 0) cut = minOf(room1, all.length)
-                tuned1 = all.substring(0, cut)
-                val rest = all.substring(cut).trim()
-                tuned2 = if (rest.length <= columns) rest else {
-                    var end = rest.lastIndexOf(' ', columns - 1)
-                    if (end <= 0) end = columns - 1
-                    rest.substring(0, end) + "…"
-                }
-            }
+            // The first line starts after the lead; the notes are single words, so nothing is trimmed before "…".
+            tunedLines.clip(tuned.toString(), columns, 2, firstColumns = columns - tunedLead.length - 1, trim = " ")
+            tuned1 = tunedLines.lineOr(0)
+            tuned2 = tunedLines.lineOr(1)
         }
     }
 

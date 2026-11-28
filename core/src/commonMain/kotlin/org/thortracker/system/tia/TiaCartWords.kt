@@ -9,9 +9,6 @@ import org.thortracker.system.tia.TiaInstrumentView.Row
  * lines of the smallest canvas; nothing here says more than the original does.
  */
 internal object TiaCartWords {
-    const val MODE = "Two faces of one sound: Sound for musical choices, Advanced for every step."
-    const val NAME = "The sound's name, up to 16 letters."
-    const val LISTEN = "The channel Listen plays this sound on."
     const val TONAL = "Tonal: the note picks the nearest divider, so most notes land a little off."
     const val RAW = "Raw: the note is the divider. C-0 is AUDF 31, one step up per semitone."
 
@@ -36,9 +33,7 @@ internal object TiaCartWords {
     val PITCH_MODES = arrayOf("TONAL", "RAW")
     val RELATIVE = arrayOf("ABSOLUTE", "RELATIVE")
 
-    fun slot(edit: String): String = "The 64 sound slots. $edit makes a sound in an empty one, or picks this one to enter."
 
-    fun emptySlot(edit: String): String = "An empty slot. $edit on Slot or on any setting makes a sound here."
 
     /** What a Sound control is doing: the editor's own hint, in a sentence. */
     fun control(ins: TiaInstrument, n: Int): String = TiaSoundMacros.hint(ins, n)
@@ -52,7 +47,6 @@ internal object TiaCartWords {
         else "AUDC $audc, ${w.long.substringBefore(" (as")}. Reaches $span.".replace("Reaches no pitch", "No pitch")
     }
 
-    fun preset(editLr: String, edit: String): String = "A starting sound. $editLr steps through them, $edit lists them all."
 
     /** One line per envelope: what the player does with it ([TiaInstrumentView.envelopeSummary], cut to fit). */
     fun envelope(kind: TiaEnvelopeKind, raw: Boolean): String = when (kind) {

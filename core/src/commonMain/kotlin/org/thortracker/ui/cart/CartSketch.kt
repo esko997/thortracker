@@ -149,7 +149,7 @@ internal class CartSketchPainter(v: PaneView) : CartPainter(v) {
 
     private var words = ""
     private var wordsSaid = ""
-    private var typeStart = Motion.OFF
+    private val typing = CartTyping(motion)
 
     private fun refresh(p: Px, bottom: Int, s: Song, guide: TonalGuide, phrase: Phrase, ch: Int) {
         val sel = session.selection
@@ -1034,15 +1034,10 @@ internal class CartSketchPainter(v: PaneView) : CartPainter(v) {
     /** The line of words. In Full a new one writes itself out. */
     private fun drawWords(p: Px) {
         if (words != wordsSaid) {
-            if (wordsSaid.isNotEmpty() && p.full) typeStart = motion.start()
+            if (wordsSaid.isNotEmpty()) typing.restart(p)
             wordsSaid = words
         }
-        var shown = words.length
-        if (p.full) {
-            val ms = minOf(TYPE_LONGEST_MS, shown * 1000 / TYPE_PER_SECOND).coerceAtLeast(1)
-            shown = (motion.progress(typeStart, ms) * shown).toInt()
-        }
-        p.textPart(words, shown, WORDS_X, lay.wordsY, Cart.BONE)
+        p.textPart(words, typing.shown(p, words.length), WORDS_X, lay.wordsY, Cart.BONE)
     }
 
     // ---- touch ------------------------------------------------------------------------------------------------
@@ -1244,8 +1239,6 @@ internal class CartSketchPainter(v: PaneView) : CartPainter(v) {
 
         /** How long a hold is followed: longer than anyone holds a pad. */
         const val HOLD_MS = 3_600_000
-        private const val TYPE_PER_SECOND = 90
-        private const val TYPE_LONGEST_MS = 330
 
         const val TITLE = "SKETCH"
         const val CAPTION = "PHRASE"

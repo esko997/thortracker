@@ -358,26 +358,30 @@ class Opl3CartSoundTest {
     }
 
     @Test
-    fun theStripPagesThroughAllSixtyFourSlots() {
+    fun theStripFollowsTheSelectionThroughAllSixtyFourSlots() {
         val r = rig().show(false, slot = 17)
-        r.tap(CartSound.SLOT + 3)
-        assertEquals(20, r.state.instrument)
+        val shown = (0 until 64).count { r.has(CartSound.SLOT + it) }
+        assertTrue("a run of the slots: $shown", shown in 12 until 64)
+        r.tap(CartSound.SLOT + shown - 1)
+        assertEquals("the run that came to slot 17 ends on it", 17, r.state.instrument)
         r.tap(CartSound.SLOT)
-        assertEquals(17, r.state.instrument)
+        assertEquals("a slot in view leaves the run where it is", 18 - shown, r.state.instrument)
         r.tap(CartSound.PREVIOUS)
-        assertEquals("stepping off the page's first slot turns the page", 16, r.state.instrument)
         r.tap(CartSound.SLOT)
-        assertEquals(1, r.state.instrument)
+        assertEquals("stepping off the run's first slot moves it by one", 17 - shown, r.state.instrument)
         r.show(false, slot = 64)
         r.tap(CartSound.NEXT)
         assertEquals(64, r.state.instrument)
-        r.tap(CartSound.SLOT)
-        assertEquals(49, r.state.instrument)
+        r.tap(CartSound.SLOT + shown - 1)
+        assertEquals(64, r.state.instrument)
+        // At least half the bank at once on the widest canvas.
         val wide = rig(1280, 800, PaneZoom.SMALL).show(false, slot = 40)
+        val wideShown = (0 until 64).count { wide.has(CartSound.SLOT + it) }
+        assertTrue(wideShown >= 32)
         wide.tap(CartSound.SLOT)
-        assertEquals(33, wide.state.instrument)
-        wide.tap(CartSound.SLOT + 31)
-        assertEquals(64, wide.state.instrument)
+        assertEquals(41 - wideShown, wide.state.instrument)
+        wide.tap(CartSound.SLOT + wideShown - 1)
+        assertEquals(40, wide.state.instrument)
     }
 
     @Test

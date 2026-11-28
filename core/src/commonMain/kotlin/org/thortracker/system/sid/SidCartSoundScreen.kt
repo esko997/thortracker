@@ -216,8 +216,7 @@ internal class SidCartPictures {
         val span = h - 3
         // The guides lie behind the shape.
         val sy = base - (level * span).roundToInt() - 1
-        var gx = 0
-        while (gx < w) { p.rect(x + gx, sy, 1, 1, guide); gx += 4 }
+        p.dots(x, sy, w, guide, 4)
         var gy = y
         while (gy < base) {
             p.rect(x + attackEnd, gy, 1, 1, guide)
@@ -376,8 +375,7 @@ internal class SidCartPictures {
     }
 
     private fun dots(p: Px, x: Int, y: Int, w: Int, ink: Int) {
-        var i = 0
-        while (i < w) { p.rect(x + i, y, 1, 1, ink); i += 2 }
+        p.dots(x, y, w, ink)
     }
 
     companion object {

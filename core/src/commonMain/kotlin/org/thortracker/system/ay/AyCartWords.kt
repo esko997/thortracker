@@ -12,8 +12,6 @@ import org.thortracker.system.nes.NesEnvelope
  * two lines of the smallest canvas; nothing here says more than the original does.
  */
 internal object AyCartWords {
-    const val MODE = "Two faces of one sound: Sound for musical choices, Advanced for every step."
-    const val NAME = "The sound's name, up to 16 letters."
     const val LISTEN = "The channel Listen plays this sound on: Channel A, B or C."
     const val LISTEN_STEREO = "Listen's channel. The CPC's socket puts A left, B on both sides and C right."
 
@@ -61,9 +59,7 @@ internal object AyCartWords {
         else -> "${-j} octave${if (j == -1) "" else "s"} down"
     }
 
-    fun slot(edit: String): String = "The 64 sound slots. $edit makes a sound in an empty one, or picks this one to enter."
 
-    fun emptySlot(edit: String): String = "An empty slot. $edit on Slot or on any setting makes a sound here."
 
     /** What a Sound control is doing: the editor's own hint as a sentence, or why it does not apply. */
     fun control(c: AySoundControl, ins: AyInstrument): String = when {

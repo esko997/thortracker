@@ -1,25 +1,6 @@
 package org.thortracker.ui.cart
 
 /**
- * One fitted string, remembered until its source or its room changes, so a draw that changes nothing builds no
- * strings. The source is compared by identity: callers pass strings they keep.
- */
-internal class PatternFitted {
-    private var source: String? = null
-    private var room = -1
-    private var out = ""
-
-    fun of(p: Px, s: String, width: Int): String {
-        if (s !== source || width != room) {
-            source = s
-            room = width
-            out = p.fit(s, width)
-        }
-        return out
-    }
-}
-
-/**
  * Lines of text prepared once and drawn every frame, each with its place and colour. The Pattern view's inspector
  * and pattern panel fill one when what they describe changes, and wrap sentences into it.
  */

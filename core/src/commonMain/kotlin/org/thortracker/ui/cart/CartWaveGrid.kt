@@ -26,6 +26,9 @@ internal class CartWaveGrid(private val look: CartWaveLook) {
         private const val CAPTION = 11
         private const val LEAD = 5
 
+        /** The narrowest column that has a digit under it. */
+        private const val DIGIT_CELL = 6
+
         /** A read-out is at most this many pieces of lettering; see [draw]. */
         const val PARTS = 6
     }
@@ -48,6 +51,12 @@ internal class CartWaveGrid(private val look: CartWaveLook) {
     var captionY = 0
         private set
     var labelEnd = -1
+        private set
+
+    /** Last frame's plot in whole pixels: its width, and the rows it is drawn on (a lattice ends on a cell). */
+    var gridWidth = 0
+        private set
+    var gridHeight = 0
         private set
 
     private var table = CartWaveTable.BITS4
@@ -102,33 +111,54 @@ internal class CartWaveGrid(private val look: CartWaveLook) {
      * [upKeys], when not null, is the button that leads on up from here, shown with the word TOOLS when there is room.
      * [framed] false leaves the frame and the paper to a caller that draws the display as part of a larger one.
      */
+    /**
+     * Lays the display out in the box [x], [y], [w], [h] as [draw] does, without drawing anything: [gridX], [gridY],
+     * [cellW], [rows], [lattice], [gridWidth], [gridHeight] and [captionY] then say where the plot and its caption
+     * go. A window that shows something else on the same scale beside the wave lays itself out with this, so a level
+     * stands on the same rows in both. [below] is the rows kept under the plot: by default the digits [table] shows
+     * under its columns, where they are wide enough for digits. [cells] false lets the plot take the width there is
+     * instead of 32 whole columns. Returns the caption's row.
+     */
+    fun layout(x: Int, y: Int, w: Int, h: Int, table: CartWaveTable, below: Int = -1, cells: Boolean = true): Int {
+        this.table = table
+        val iw = w - 4
+        val ih = h - 4
+        // Extra room is all the plot's: a column and a row grow a whole pixel at a time.
+        cellW = ((iw - table.axis - 4) / SAMPLES).coerceAtLeast(2)
+        val values = if (below >= 0) below else digitRows(table)
+        rows = table.units * ((ih - CAPTION - values - 6) / table.units).coerceAtLeast(1)
+        per = rows / table.levels
+        lattice = !table.bipolar && rows % table.levels == 0 && per >= 3
+        val gw = if (cells) SAMPLES * cellW - 1 else (iw - table.axis - 4).coerceAtLeast(SAMPLES)
+        val gh = if (lattice) rows - 1 else rows
+        plotH = gh
+        gridWidth = gw
+        gridHeight = gh
+        val ax = x + 2 + (iw - table.axis - gw) / 2
+        gridX = ax + table.axis
+        captionY = y + 2 + (ih - CAPTION - gh - values) / 2
+        gridY = captionY + CAPTION
+        return captionY
+    }
+
+    /** Rows the digits under the columns take: none where the table has none or a column is too narrow for one. */
+    private fun digitRows(table: CartWaveTable): Int =
+        if (table.valueRows == 0 || cellW < DIGIT_CELL) 0 else LEAD + (if (table.valueRows > 1) 15 else 7)
+
     fun draw(
         p: Px, hits: HitMap, id: Int, x: Int, y: Int, w: Int, h: Int, table: CartWaveTable,
         shown: IntArray, hot: BooleanArray, scan: Int,
         pen: Boolean, penSample: Int, penLevel: Int, held: Boolean, live: Boolean,
         label: String, labelColour: Int, labelRoom: Int, readout: Array<String>, upKeys: String?, framed: Boolean = true,
     ) {
-        this.table = table
         if (framed) p.frame(x, y, w, h, look.paper, look.edge)
-        val iw = w - 4
-        val ih = h - 4
+        layout(x, y, w, h, table)
         val two = table.valueRows > 1
-        val values = if (table.valueRows == 0) 0 else LEAD + (if (two) 15 else 7)
-        // Extra room is all the plot's: a column and a row grow a whole pixel at a time.
-        cellW = ((iw - table.axis - 4) / SAMPLES).coerceAtLeast(2)
-        rows = table.units * ((ih - CAPTION - values - 6) / table.units).coerceAtLeast(1)
-        per = rows / table.levels
-        lattice = !table.bipolar && rows % table.levels == 0 && per >= 3
-        val gw = SAMPLES * cellW - 1
-        val gh = if (lattice) rows - 1 else rows
-        plotH = gh
-        val ax = x + 2 + (iw - table.axis - gw) / 2
-        val gx = ax + table.axis
-        val cy = y + 2 + (ih - CAPTION - gh - values) / 2
-        val gy = cy + CAPTION
-        gridX = gx
-        gridY = gy
-        captionY = cy
+        val gw = gridWidth
+        val gh = gridHeight
+        val gx = gridX
+        val gy = gridY
+        val cy = captionY
         val floor = gy + gh
         val col = penSample.coerceIn(0, SAMPLES - 1)
         val level = penLevel.coerceIn(table.low, table.high)
@@ -212,7 +242,7 @@ internal class CartWaveGrid(private val look: CartWaveLook) {
         }
 
         // Each sample's value under its column; the pen's column in inverse.
-        if (table.valueRows > 0 && cellW >= 6) {
+        if (table.valueRows > 0 && cellW >= DIGIT_CELL) {
             val vy = floor + LEAD
             val inset = (cellW - 5) / 2
             val pad = minOf(inset, 3)

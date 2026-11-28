@@ -3,6 +3,7 @@ package org.thortracker.system.pce
 import org.thortracker.editor.EditorSession.Companion.hex2
 import org.thortracker.system.pce.PceInstrumentView.Page
 import org.thortracker.system.pce.PceInstrumentView.Row
+import org.thortracker.ui.cart.CartWords
 
 /**
  * Every sentence the PC Engine Sound screen's description line can show, and the short capitals its lists, chips and
@@ -11,10 +12,7 @@ import org.thortracker.system.pce.PceInstrumentView.Row
  * smallest canvas; nothing here says more than the original does.
  */
 internal object PceCartSoundWords {
-    const val MODE = "Two faces of one sound: Sound for musical choices, Advanced for every step."
-    const val NAME = "The sound's name, up to 16 letters."
     const val SAMPLE_NAME = "The sample's name, up to 16 letters."
-    const val LISTEN = "The channel Listen plays this sound on."
     const val LISTEN_NOISE = "Noise plays on PSG 5 and PSG 6 only: they have the noise generators."
     const val LISTEN_LFO_SOURCE = "The song's LFO is on: this channel's wave also bends PSG 1."
     const val LISTEN_LFO_TARGET = "The song's LFO is on: PSG 2's wave bends this channel's pitch."
@@ -59,15 +57,13 @@ internal object PceCartSoundWords {
     fun control(i: Int, sound: PceSound, ins: PceInstrument): String =
         if (i == 1 && ins.kind == PceKind.TONE && sound.waves.isEmpty()) NO_WAVES else PceSoundMacros.hint(i, sound, ins)
 
-    fun slot(edit: String): String = "The 64 sound slots. $edit makes a sound in an empty one, or picks this one to enter."
 
-    fun emptySlot(edit: String): String = "An empty slot. $edit on Slot or on any setting makes a sound here."
 
     fun listen(ins: PceInstrument?, channel: Int, lfo: Boolean): String = when {
         ins?.kind == PceKind.NOISE -> LISTEN_NOISE
         lfo && channel == PceRules.LFO_SOURCE -> LISTEN_LFO_SOURCE
         lfo && channel == PceRules.LFO_TARGET -> LISTEN_LFO_TARGET
-        else -> LISTEN
+        else -> CartWords.LISTEN
     }
 
     fun kind(kind: PceKind, rate: Int): String = when (kind) {
@@ -76,7 +72,6 @@ internal object PceCartSoundWords {
         PceKind.SAMPLE -> "Sample: the D/A streams a recording, at $rate Hz on the root note."
     }
 
-    fun preset(editLr: String, edit: String): String = "A starting sound. $editLr steps through them, $edit lists them all."
 
     fun wave(sound: PceSound, ins: PceInstrument, edit: String): String = when {
         sound.waves.isEmpty() -> NO_WAVES

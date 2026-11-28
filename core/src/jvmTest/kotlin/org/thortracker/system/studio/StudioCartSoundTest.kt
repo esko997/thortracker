@@ -314,12 +314,16 @@ class StudioCartSoundTest {
         assertEquals(6, r.state.instrument)
         r.tap(CartSound.PREVIOUS); r.tap(CartSound.PREVIOUS)
         assertEquals(4, r.state.instrument)
-        // The strip pages: a slot in the second half shows the second sixteen.
+        // A narrow strip shows a run of the slots that follows the selection.
+        val shown = (0 until 32).count { r.painter.targets.width(CartSound.SLOT + it) > 0 }
+        assertTrue("a run of the slots: $shown", shown in 12 until 32)
         r.state.instrument = 20; r.draw()
+        r.tap(CartSound.SLOT + shown - 1)
+        assertEquals("the run that came to slot 20 ends on it", 20, r.state.instrument)
         r.tap(CartSound.SLOT + 0)
-        assertEquals(17, r.state.instrument)
+        assertEquals(21 - shown, r.state.instrument)
         r.tap(CartSound.PREVIOUS)
-        assertEquals(16, r.state.instrument)
+        assertEquals(20 - shown, r.state.instrument)
         r.state.instrument = 1; r.draw()
         r.tap(CartSound.PREVIOUS)
         assertEquals("the first slot has none before it", 1, r.state.instrument)

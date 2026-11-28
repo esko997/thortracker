@@ -69,7 +69,6 @@ internal class YmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
 
         const val CONTROL_HEIGHT = 40
         const val FLASH_MS = 220
-        private const val SLOT_WIDTH = 21
 
         private val TABS = arrayOf("SOUND", "ADVANCED")
         private val SHORT_TABS = arrayOf("SOUND", "ADV")
@@ -116,10 +115,8 @@ internal class YmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         private set
 
     /** Slots on the strip in the last frame and the number of the first (counted from 0). */
-    internal var slotCount = 0
-        private set
-    internal var slotScroll = 0
-        private set
+    internal val slotCount get() = chrome.windowCount
+    internal val slotScroll get() = chrome.windowFirst
 
     /** The glass of the consoles drawn in the last frame, as x, y, width, height: everything in them is a Mega Drive colour. */
     internal val glass = IntArray(8)
@@ -189,9 +186,6 @@ internal class YmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
     internal var pictureHeight = 0
         private set
 
-    private var detailFitted = ""
-    private var detailFrom: String? = null
-    private var detailRoom = -1
 
     private fun part(kind: Kind): YmCartPart = when (kind) {
         Kind.FM -> fm
@@ -236,20 +230,10 @@ internal class YmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         // The strip shows a run of the 64 slots that follows the selection; the bar under it says where the run stands.
         val previous = if (friendly) upKeys else leftKeys
         val next = if (friendly) downKeys else rightKeys
-        val capRoom = maxOf(p.capWidth(previous), p.capWidth(next))
-        val stripRoom = p.w - 2 * (8 + capRoom + 3)
-        slotCount = (stripRoom / SLOT_WIDTH).coerceIn(1, SLOTS)
-        slotScroll = slotScroll.coerceIn(maxOf(0, st.instrument - slotCount), minOf(st.instrument - 1, SLOTS - slotCount).coerceAtLeast(0))
-        val sw = stripRoom / slotCount
-        val stripLeft = (p.w - sw * slotCount + 1) / 2
-        val stripWidth = sw * slotCount - 1
-        val barY = CartSound.STRIP_TOP + CartSound.STRIP_HEIGHT + 1
-        p.rect(stripLeft, barY, stripWidth, 1, Cart.DEEP)
-        p.rect(stripLeft + stripWidth * slotScroll / SLOTS, barY, maxOf(4, stripWidth * slotCount / SLOTS), 1, Cart.FOG)
         // Sound steps through the slots with Up and Down from any field; Advanced with Left and Right from the slot
         // and from every setting that has no use of its own for those two.
         val stepsSlots = friendly || st.instField == 0 || (st.instField > 0 && !ownsSideways(row))
-        chrome.slots(p, slotCount, st.instrument - 1 - slotScroll, slotScroll + 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
+        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
 
         val sounding = if (friendly) st.instField >= 2 else st.instField >= 0 && soundRow(row)
         val listening = ctl.auditionHeld || (ctl.editHeld && !panel.editBlocked && actual != null && sounding)
@@ -446,8 +430,7 @@ internal class YmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         val ly = chrome.bottom - 7
         p.text(label, x + 10, ly, Cart.FOG)
         val room = w - 13 - p.textWidth(label) - 12
-        if (text != detailFrom || room != detailRoom) { detailFrom = text; detailRoom = room; detailFitted = p.fit(text, room) }
-        p.textRight(detailFitted, x + w - 3, ly, if (flash) Cart.WHITE else Cart.BONE)
+        p.textRight(p.fit(text, room), x + w - 3, ly, if (flash) Cart.WHITE else Cart.BONE)
     }
 
     /** The words on the glass for a slot that holds nothing. */
@@ -499,8 +482,7 @@ internal class YmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
                 }
                 val trace = thumbs[slot]
                 if (thumbDrawn[slot] && trace != null) trace.draw(p, x, y, w, h, color, color, color, ladder = false) else {
-                    var k = 0
-                    while (k < w) { p.rect(x + k, y + h / 2, 1, 1, color); k += 2 }
+                    p.dots(x, y + h / 2, w, color)
                 }
             }
         }

@@ -22,6 +22,7 @@ import org.thortracker.ui.cart.CartFont
 import org.thortracker.ui.cart.CartPainter
 import org.thortracker.ui.cart.CartRows
 import org.thortracker.ui.cart.CartSound
+import org.thortracker.ui.cart.CartWords
 import org.thortracker.ui.cart.Px
 
 /**
@@ -77,7 +78,6 @@ internal class CbmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         /** Rows a small deck under the Advanced list needs, frame and border included. */
         const val MINI = 72
 
-        private const val SLOT_WIDTH = 21
         private const val FLASH_MS = 220
         private const val BAND = CbmCartScreen.BAND
 
@@ -150,10 +150,8 @@ internal class CbmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
     internal val pageShownRecording get() = pageRecording
 
     /** Slots on the strip in the last frame and the number of the first (counted from 0). */
-    internal var slotCount = 0
-        private set
-    internal var slotScroll = 0
-        private set
+    internal val slotCount get() = chrome.windowCount
+    internal val slotScroll get() = chrome.windowFirst
 
     /** The first sample of the Sample page's list in the last frame, and how many it showed. */
     internal var sampleScroll = 0
@@ -329,22 +327,12 @@ internal class CbmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         // The strip shows a run of the 64 slots that follows the selection; the bar under it says where the run stands.
         val previous = if (friendly) upKeys else leftKeys
         val next = if (friendly) downKeys else rightKeys
-        val capRoom = maxOf(p.capWidth(previous), p.capWidth(next))
-        val stripRoom = p.w - 2 * (8 + capRoom + 3)
-        slotCount = (stripRoom / SLOT_WIDTH).coerceIn(1, SLOTS)
-        slotScroll = slotScroll.coerceIn(maxOf(0, st.instrument - slotCount), minOf(st.instrument - 1, SLOTS - slotCount).coerceAtLeast(0))
-        val sw = stripRoom / slotCount
-        val stripLeft = (p.w - sw * slotCount + 1) / 2
-        val stripWidth = sw * slotCount - 1
-        val barY = CartSound.STRIP_TOP + CartSound.STRIP_HEIGHT + 1
-        p.rect(stripLeft, barY, stripWidth, 1, Cart.DEEP)
-        p.rect(stripLeft + stripWidth * slotScroll / SLOTS, barY, maxOf(4, stripWidth * slotCount / SLOTS), 1, Cart.FOG)
         // Sound steps through the slots with Up and Down from any field; Advanced with Left and Right from the slot
         // and the settings, while the mode row, the names, Listen on, the page, the steps and the sample list use
         // those two themselves.
         val stepsSlots = friendly || st.instField == 0 || (st.instField > 0 && row != Row.NAME && row != Row.LISTEN && row != Row.PAGE &&
             row != Row.STEPS && row != Row.SAMPLES && row != Row.SAMPLE_NAME)
-        chrome.slots(p, slotCount, st.instrument - 1 - slotScroll, slotScroll + 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
+        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
 
         val sounding = if (friendly) st.instField >= 2 else st.instField >= 1 && soundRow(row)
         val listening = ctl.auditionHeld || (ctl.editHeld && sounding && !panel.editBlocked && actual != null)
@@ -670,25 +658,25 @@ internal class CbmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
     }
 
     private fun describe(s: Song, sound: CbmSound, actual: CbmInstrument?, ins: CbmInstrument, friendly: Boolean, row: Row, listen: Int): String {
-        if (st.instField == -1) return CbmCartWords.MODE
+        if (st.instField == -1) return CartWords.MODE
         val chip = sound.chip
         if (friendly) {
-            if (st.instField == 1) return CbmCartWords.NAME
+            if (st.instField == 1) return CartWords.NAME
             val i = (st.instField - 2).coerceIn(0, controls.size - 1)
             return CbmCartWords.control(controls[i], sound, ins, macroIndex[i])
         }
         val envKind = CbmInstrumentView.envelopeKind(s, st)
         val env = envKind?.of(ins) ?: CbmEnvelope.NONE
         if (actual == null && row != Row.SLOT && row != Row.LISTEN && row != Row.PAGE && row != Row.STEPS && row != Row.SAMPLES &&
-            row != Row.SAMPLE_NAME && row != Row.ADD && row != Row.KIND) return CbmCartWords.emptySlot(editKeys)
+            row != Row.SAMPLE_NAME && row != Row.ADD && row != Row.KIND) return CartWords.emptySlot(editKeys)
         val sample = sound.samples.getOrNull(ins.sample)
         return when (row) {
-            Row.SLOT -> CbmCartWords.slot(editKeys)
-            Row.NAME -> CbmCartWords.NAME
+            Row.SLOT -> CartWords.slot(editKeys)
+            Row.NAME -> CartWords.NAME
             Row.LISTEN -> CbmCartWords.listen(chip, actual, listen, lowNote, highNote)
             Row.KIND -> CbmCartWords.kind(actual?.kind, rate, editKeys)
             Row.WAVE -> CbmCartWords.wave(ins)
-            Row.PRESET -> CbmCartWords.preset(editLr, editKeys)
+            Row.PRESET -> CartWords.preset(editLr, editKeys)
             Row.PAGE, Row.STEPS -> if (envKind != null) CbmCartWords.envelope(envKind, chip, CbmRules.isVicNoise(chip, listen)) else CbmCartWords.SAMPLE_PAGE
             Row.LENGTH -> CbmCartWords.length(envKind ?: CbmEnvelopeKind.VOLUME, env.values.size, (env.values.size * 1000.0 / tickHz).toInt())
             Row.LOOP -> CbmCartWords.loop(env)
@@ -860,7 +848,7 @@ internal class CbmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
             CbmSoundControl.MASTER -> {
                 val art = MASTER_ART[if (shownLook.chip == CbmChip.VIC) 0 else 1][k.coerceIn(0, 3)]
                 val top = shownLook.levels
-                if (art[0] < 0) { var s = 0; while (s < pw) { p.rect(x + s, y + 2, 1, 1, ink); s += 2 } }
+                if (art[0] < 0) p.dots(x, y + 2, pw, ink)
                 else for (col in 0 until pw) {
                     val tall = art[col * art.size / pw] * h / top
                     if (tall > 0) p.rect(x + col, y + h - tall, 1, tall, ink)

@@ -11,7 +11,6 @@ import org.thortracker.system.scc.SccInstrumentView.Row
  * shortened to two lines of the smallest canvas; nothing here says more than the original does.
  */
 internal object SccCartSoundWords {
-    const val MODE = "Two faces of one sound: Sound for musical choices, Advanced for every step."
     const val NAME = "The sound's name, up to ${EditorSession.MAX_NAME} letters."
 
     /** The Sound face's five controls. */
@@ -50,7 +49,6 @@ internal object SccCartSoundWords {
         else -> LISTEN_PLUS
     }
 
-    fun slot(edit: String): String = "The 64 sound slots. $edit makes a sound in an empty one, or picks this one to enter."
 
     fun emptySlot(edit: String, editLr: String): String = "An empty slot. $edit on Slot makes a sound here; $editLr on Preset picks one."
 

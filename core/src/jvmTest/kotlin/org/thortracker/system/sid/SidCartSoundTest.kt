@@ -25,6 +25,7 @@ import org.thortracker.ui.cart.Cart
 import org.thortracker.ui.cart.CartFont
 import org.thortracker.ui.cart.CartSound
 import kotlin.math.roundToInt
+import org.thortracker.ui.cart.CartWords
 
 /**
  * The Commodore 64 SID instrument editor in the Cartridge look: its layout on every device's canvas, its touch
@@ -341,7 +342,7 @@ class SidCartSoundTest {
             assertTrue("\"$text\" is a sentence", text.isNotEmpty() && (text.first().isUpperCase() || text.first().isDigit()) && text.endsWith("."))
             letters(text)
         }
-        check(SidCartWords.MODE); check(SidCartWords.NAME); check(SidCartWords.LISTEN); check(SidCartWords.CUSTOM)
+        check(SidCartWords.MODE); check(CartWords.NAME); check(SidCartWords.LISTEN); check(SidCartWords.CUSTOM)
         check(SidCartWords.slot(edit, clear))
         for (page in Page.entries) check(SidCartWords.page(page))
         val sounds = (1..14).map { session.song.sidInstrument(it)!! } + SidPresets.ALL.map { it.build(1) } +

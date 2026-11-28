@@ -83,7 +83,7 @@ internal class CartRows(private val v: PaneView) {
     private var subject = Int.MIN_VALUE
     private var fresh = true
 
-    // texts cut to their room, rebuilt only when the text or the room changes
+    // the letters of a text row's field in view, rebuilt only when the text, the room or the caret's place changes
     private var cutFrom = arrayOfNulls<String>(size)
     private var cutRoom = IntArray(size) { -1 }
     private var cutStart = IntArray(size)
@@ -233,7 +233,7 @@ internal class CartRows(private val v: PaneView) {
         fresh = false
 
         // Scroll by whole rows: the focused row in view, and no empty room left at the end.
-        val extra = if (!inline && focused >= 0 && controlled(focused)) PART else 0
+        val extra = if (!inline && focused >= 0 && controlled(focused) && !wordsOverflow(p, focused, x + 10, x + w - 3)) PART else 0
         scrolling = count * line + extra > h
         if (!scrolling) first = 0 else {
             first = first.coerceIn(0, maxOf(0, count - 1))
@@ -306,9 +306,12 @@ internal class CartRows(private val v: PaneView) {
                 p.slider(px0, py + 1, right - px0, lows[i], highs[i], ats[i], if (lit) 1f - v.motion.progress(flash[i], FLASH_MS) else 0f)
                 part(i, px0, py + 1, right - px0, 1)
             } else {
+                // Words too long for chips even on rows of their own: the row says its value alone and is changed
+                // with the buttons, as a wide list does.
+                if (wordsOverflow(p, i, px0, right)) return
                 val n = highs[i] + 1
                 val pitch = (right - px0 + 1) / n
-                chipRow(p, i, px0, py, pitch, n, lane, lit, wordsFit(p, i, pitch))
+                chipRow(p, i, px0, py, pitch, n, lane, lit, arts[i] == null)
                 part(i, px0, py, pitch, n)
             }
             return
@@ -323,7 +326,7 @@ internal class CartRows(private val v: PaneView) {
         }
         val n = highs[i] + 1
         val named = arts[i] == null
-        val pictureRoom = if (rooms[i] > 0) rooms[i] * CartFont.ADVANCE + 4 else PICTURE_LETTERS * CartFont.ADVANCE + 3
+        val pictureRoom = (if (rooms[i] > 0) rooms[i] else PICTURE_LETTERS) * CartFont.ADVANCE + 4
         val pitch = if (named) (right - cx + 1) / n else (right - cx - pictureRoom) / n
         if (named && !wordsFit(p, i, pitch)) {
             // Words too long for chips beside the label: the row says its value and is changed with the buttons.
@@ -334,6 +337,10 @@ internal class CartRows(private val v: PaneView) {
         if (!named) p.textRight(cut(p, i, pictureRoom - 5), right, ty, valueColour)
         part(i, cx, y + (h - 13) / 2, pitch, n)
     }
+
+    /** Whether row [i] is a row of word chips whose words do not fit chips spread from [left] to [right]. */
+    private fun wordsOverflow(p: Px, i: Int, left: Int, right: Int): Boolean =
+        kinds[i] == CHIPS && arts[i] == null && !wordsFit(p, i, (right - left + 1) / (highs[i] + 1))
 
     private fun wordsFit(p: Px, i: Int, pitch: Int): Boolean {
         val w = words[i]
@@ -368,8 +375,8 @@ internal class CartRows(private val v: PaneView) {
             return
         }
         val start = (caret - room + 1).coerceAtLeast(0)
-        if (cutFrom[i] !== text || cutRoom[i] != -2 - room || cutStart[i] != start) {
-            cutFrom[i] = text; cutRoom[i] = -2 - room; cutStart[i] = start
+        if (cutFrom[i] !== text || cutRoom[i] != room || cutStart[i] != start) {
+            cutFrom[i] = text; cutRoom[i] = room; cutStart[i] = start
             cutShown[i] = if (start == 0 && text.length <= room) text else text.substring(minOf(start, text.length), minOf(text.length, start + room))
         }
         val cx = x + (caret - start) * CartFont.ADVANCE
@@ -381,15 +388,7 @@ internal class CartRows(private val v: PaneView) {
     }
 
     /** Row [i]'s value cut to [room] canvas pixels, ending in an ellipsis when it had to be cut. */
-    private fun cut(p: Px, i: Int, room: Int): String {
-        val text = values[i]
-        if (p.textWidth(text) <= room) return text
-        if (cutFrom[i] !== text || cutRoom[i] != room) {
-            cutFrom[i] = text; cutRoom[i] = room
-            cutShown[i] = p.fit(text, room)
-        }
-        return cutShown[i]
-    }
+    private fun cut(p: Px, i: Int, room: Int): String = p.fit(values[i], room)
 
     private fun part(i: Int, x: Int, y: Int, width: Int, n: Int) {
         partX[i] = x; partY[i] = y; partWidth[i] = width; partCount[i] = n

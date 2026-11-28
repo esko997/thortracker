@@ -4,6 +4,7 @@ import org.thortracker.model.NumberText
 import org.thortracker.system.nes.NesInstrumentView.Row
 import org.thortracker.ui.PaneView
 import org.thortracker.ui.cart.CartFont
+import org.thortracker.ui.cart.CartTrace
 import org.thortracker.ui.cart.Px
 
 /**
@@ -22,6 +23,12 @@ internal class NesCartSamples(v: PaneView, host: NesCartSoundPainter) : NesCartP
     companion object {
         const val LINE = 9
         private const val MAX_COLUMNS = 720
+
+        /** A PCM sample's bytes as they are stored, 0..255. */
+        private val BYTES: CartTrace.Frames = object : CartTrace.Frames {
+            override fun size(data: Any): Int = (data as PcmData).size
+            override fun frame(data: Any, i: Int): Int = (data as PcmData)[i]
+        }
         private const val MAX_ROWS = 96
         private val NUMBER = Array(100) { if (it < 10) "0$it" else it.toString() }
     }
@@ -48,10 +55,7 @@ internal class NesCartSamples(v: PaneView, host: NesCartSoundPainter) : NesCartP
     private var total = 1
 
     // the selected sample's picture
-    private val low = IntArray(MAX_COLUMNS)
-    private val high = IntArray(MAX_COLUMNS)
-    private var columns = 0
-    private var pictured: Any? = null
+    private val trace = CartTrace()
     private var decoded: IntArray? = null
     private var decodedFrom: DpcmSample? = null
     private var length = ""
@@ -208,18 +212,7 @@ internal class NesCartSamples(v: PaneView, host: NesCartSoundPainter) : NesCartP
         if (sample !== decodedFrom) { decodedFrom = sample; decoded = Dpcm.decode(sample.data, sample.dmcInitial) }
         val levels = decoded ?: return
         val width = minOf(w, MAX_COLUMNS)
-        if (pictured !== levels || columns != width) {
-            pictured = levels
-            columns = width
-            for (k in 0 until width) {
-                val a = (k.toLong() * levels.size / width).toInt()
-                val b = maxOf(a + 1, ((k + 1).toLong() * levels.size / width).toInt())
-                var lo = 127
-                var hi = 0
-                for (i in a until minOf(b, levels.size)) { val l = levels[i]; if (l < lo) lo = l; if (l > hi) hi = l }
-                low[k] = lo; high[k] = hi
-            }
-        }
+        trace.cut(levels, CartTrace.INTS, width)
         val pitch = ins.dpcm[st.dpcmKey]?.pitch ?: DpcmMapping.PITCH.last
         if (lengthFor !== sample || lengthPitch != pitch) {
             lengthFor = sample
@@ -236,21 +229,8 @@ internal class NesCartSamples(v: PaneView, host: NesCartSoundPainter) : NesCartP
         val data = sample.data
         if (data.size == 0) return
         val width = minOf(w, MAX_COLUMNS)
-        if (pictured !== data || columns != width) {
-            pictured = data
-            columns = width
-            for (k in 0 until width) {
-                val a = (k.toLong() * data.size / width).toInt()
-                val b = maxOf(a + 1, ((k + 1).toLong() * data.size / width).toInt())
-                // At most 64 reads a column: long samples are drawn from a stride of their bytes.
-                val stride = maxOf(1, (b - a) / 64)
-                var lo = 255
-                var hi = 0
-                var i = a
-                while (i < minOf(b, data.size)) { val l = data[i]; if (l < lo) lo = l; if (l > hi) hi = l; i += stride }
-                low[k] = lo; high[k] = hi
-            }
-        }
+        // At most 64 reads a column: long samples are drawn from a stride of their bytes.
+        trace.cut(data, BYTES, width, most = 64)
         if (lengthFor !== sample) {
             lengthFor = sample
             length = "${data.size} B · ${Pcm.rateText(sample.rate.toDouble()).uppercase()}"
@@ -271,8 +251,8 @@ internal class NesCartSamples(v: PaneView, host: NesCartSoundPainter) : NesCartP
         val floor = y + h - 1
         p.rect(x, y + h / 2, w, 1, cart.deep)
         for (k in 0 until width) {
-            val t = floor - high[k] * (h - 1) / top
-            val b = floor - low[k] * (h - 1) / top
+            val t = floor - trace.high(k) * (h - 1) / top
+            val b = floor - trace.low(k) * (h - 1) / top
             p.rect(x + k, t, 1, b - t + 1, cart.cap)
         }
     }
