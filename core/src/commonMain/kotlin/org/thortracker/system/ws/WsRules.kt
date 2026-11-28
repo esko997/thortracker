@@ -42,7 +42,11 @@ object WsRules {
 
     fun laneCount(color: Boolean): Int = if (color) LANES_COLOR else LANES_MONO
 
-    fun laneNames(color: Boolean): List<String> = List(laneCount(color)) { if (it == HYPER_VOICE) "Hyper Voice" else "CH${it + 1}" }
+    // Made once: the validator asks for the names on every lane check, and the editor checks lanes every frame.
+    private val NAMES_COLOR = List(LANES_COLOR) { if (it == HYPER_VOICE) "Hyper Voice" else "CH${it + 1}" }
+    private val NAMES_MONO = NAMES_COLOR.subList(0, LANES_MONO).toList()
+
+    fun laneNames(color: Boolean): List<String> = if (color) NAMES_COLOR else NAMES_MONO
 
     // Effect codes: the player's (generated from ws_image.h).
     const val FX_ARPEGGIO = WsPlayerImage.FX_ARPEGGIO

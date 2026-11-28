@@ -100,15 +100,16 @@ internal class CartWaveGrid(private val look: CartWaveLook) {
      * the caller draws at [labelEnd]. [readout] says where the pen is: up to [PARTS] pieces drawn right-aligned with
      * a space between them, the even ones quietly (words) and the odd ones in ink (values); empty pieces are skipped.
      * [upKeys], when not null, is the button that leads on up from here, shown with the word TOOLS when there is room.
+     * [framed] false leaves the frame out, for a screen that shows the plot as one window of a display of its own.
      */
     fun draw(
         p: Px, hits: HitMap, id: Int, x: Int, y: Int, w: Int, h: Int, table: CartWaveTable,
         shown: IntArray, hot: BooleanArray, scan: Int,
         pen: Boolean, penSample: Int, penLevel: Int, held: Boolean, live: Boolean,
-        label: String, labelColour: Int, labelRoom: Int, readout: Array<String>, upKeys: String?,
+        label: String, labelColour: Int, labelRoom: Int, readout: Array<String>, upKeys: String?, framed: Boolean = true,
     ) {
         this.table = table
-        p.frame(x, y, w, h, look.paper, look.edge)
+        if (framed) p.frame(x, y, w, h, look.paper, look.edge)
         val iw = w - 4
         val ih = h - 4
         val two = table.valueRows > 1

@@ -67,18 +67,37 @@ object WsInstrumentView : SystemView() {
     /** The shown sound's kind; an empty slot shows a tone sound's pages (Edit makes one). */
     fun kind(song: Song, state: ViewState): WsKind = sound(song, state)?.kind ?: WsKind.TONE
 
+    // The page lists and the row lists, made once: normalise() and the painters ask for them every frame.
+    private val TONE_PAGES = listOf(Page.VOLUME, Page.ARPEGGIO, Page.PITCH, Page.WAVES)
+    private val NOISE_PAGES = listOf(Page.VOLUME, Page.ARPEGGIO, Page.PITCH, Page.TAPS)
+    private val DMA_PAGES = listOf(Page.SAMPLE, Page.VOLUME)
+    private val CPU_PAGES = listOf(Page.SAMPLE, Page.VOLUME, Page.ARPEGGIO, Page.PITCH)
+    private val ROW_LISTS = arrayOfNulls<List<Row>>(16)
+
     fun pages(song: Song, state: ViewState): List<Page> {
         val ins = sound(song, state)
         return when (kind(song, state)) {
-            WsKind.TONE -> listOf(Page.VOLUME, Page.ARPEGGIO, Page.PITCH, Page.WAVES)
-            WsKind.NOISE -> listOf(Page.VOLUME, Page.ARPEGGIO, Page.PITCH, Page.TAPS)
-            WsKind.SAMPLE -> if (ins?.isDma == true) listOf(Page.SAMPLE, Page.VOLUME) else listOf(Page.SAMPLE, Page.VOLUME, Page.ARPEGGIO, Page.PITCH)
+            WsKind.TONE -> TONE_PAGES
+            WsKind.NOISE -> NOISE_PAGES
+            WsKind.SAMPLE -> if (ins?.isDma == true) DMA_PAGES else CPU_PAGES
         }
     }
 
     fun page(song: Song, state: ViewState): Page = pages(song, state).let { it[state.envelope.coerceIn(0, it.size - 1)] }
 
     fun rows(song: Song, state: ViewState): List<Row> {
+        val ins = sound(song, state)
+        val head = when (kind(song, state)) {
+            WsKind.TONE -> 0
+            WsKind.NOISE -> 1
+            WsKind.SAMPLE -> if (ins?.kind == WsKind.SAMPLE && song.ws.color) 3 else 2
+        }
+        val envelope = page(song, state).envelope
+        val tail = if (envelope == null) (if (ins?.isDma == true) 3 else 2) else if (envelope == WsEnvelopeKind.PITCH) 1 else 0
+        return ROW_LISTS[head * 4 + tail] ?: buildRows(song, state).also { ROW_LISTS[head * 4 + tail] = it }
+    }
+
+    private fun buildRows(song: Song, state: ViewState): List<Row> {
         val ins = sound(song, state)
         val head = buildList {
             add(Row.SLOT); add(Row.NAME); add(Row.LISTEN); add(Row.KIND)
@@ -105,7 +124,7 @@ object WsInstrumentView : SystemView() {
 
     /** The shown envelope (an empty slot's: the new sound's). */
     fun envelope(song: Song, state: ViewState): WsEnvelope? =
-        envelopeKind(song, state)?.of(sound(song, state) ?: defaultWsInstrument(state.instrument))
+        envelopeKind(song, state)?.of(sound(song, state) ?: WsInstrument.DEFAULT) // an empty slot's envelopes are a new sound's
 
     /** The value scale of envelope [kind] in [song]. */
     fun range(song: Song, kind: WsEnvelopeKind): IntRange = kind.range(song.ws.waves.size)
@@ -196,7 +215,7 @@ object WsInstrumentView : SystemView() {
     }
 
     /** After the slot's kind or feed may have changed: the page index stays within its pages, the cursor on [row]. */
-    private fun keepPage(v: ViewController, row: Row) {
+    internal fun keepPage(v: ViewController, row: Row) {
         val st = v.state
         val song = v.session.song
         st.envelope = st.envelope.coerceIn(0, pages(song, st).size - 1)
@@ -335,7 +354,7 @@ object WsInstrumentView : SystemView() {
     }
 
     /** Tone → noise → sample (wrapping): the slot's sound becomes that kind; Listen moves to a lane where it plays. */
-    private fun stepKind(v: ViewController, delta: Int): Boolean {
+    internal fun stepKind(v: ViewController, delta: Int): Boolean {
         val st = v.state
         val session = v.session
         val slot = st.instrument
@@ -357,7 +376,7 @@ object WsInstrumentView : SystemView() {
     }
 
     /** CPU ↔ Sound DMA (the WonderSwan Color): the pages follow, root and rate are both kept. */
-    private fun toggleFeed(v: ViewController): Boolean {
+    internal fun toggleFeed(v: ViewController): Boolean {
         val st = v.state
         val session = v.session
         val ins = sound(session.song, st) ?: return false
@@ -429,7 +448,7 @@ object WsInstrumentView : SystemView() {
     }
 
     /** Steps a tone sound's wave through the song's waves. */
-    private fun stepWave(v: ViewController, delta: Int): Boolean {
+    internal fun stepWave(v: ViewController, delta: Int): Boolean {
         val st = v.state
         val waves = v.session.song.ws.waves.size
         if (waves == 0) { v.session.note("The song has no waves: the Wave view's New tool makes one"); return false }
@@ -439,7 +458,7 @@ object WsInstrumentView : SystemView() {
     }
 
     /** Steps a sample sound's sample through the song's samples; the list follows. */
-    private fun stepSample(v: ViewController, delta: Int): Boolean {
+    internal fun stepSample(v: ViewController, delta: Int): Boolean {
         val st = v.state
         val session = v.session
         val samples = session.song.ws.samples
@@ -512,7 +531,7 @@ object WsInstrumentView : SystemView() {
     }
 
     /** The sound plays the sample selected in the list. */
-    private fun useListedSample(v: ViewController): Boolean {
+    internal fun useListedSample(v: ViewController): Boolean {
         val st = v.state
         val session = v.session
         val sample = session.song.ws.samples.getOrNull(st.dpcmSample) ?: run { session.note("The song has no samples yet: add some on the Add row"); return false }
@@ -744,4 +763,6 @@ object WsInstrumentView : SystemView() {
     }
 
     override fun painter(pane: PaneView): Painter = WsSoundPainter(pane)
+
+    override fun cartPainter(pane: PaneView): Painter = WsCartSoundPainter(pane)
 }
