@@ -73,6 +73,7 @@ internal class CartRows(private val v: PaneView) {
     private var hints = Array(size) { "" }
     private var quiet = BooleanArray(size)
     private var rooms = IntArray(size)
+    private var tints = IntArray(size)
 
     // what the previous frame said, for the changed-value flash
     private var seenIds = IntArray(size) { -1 }
@@ -111,7 +112,7 @@ internal class CartRows(private val v: PaneView) {
     private fun grow() {
         val n = size * 2
         ids = ids.copyOf(n); kinds = kinds.copyOf(n); enabled = enabled.copyOf(n); quiet = quiet.copyOf(n)
-        lows = lows.copyOf(n); highs = highs.copyOf(n); ats = ats.copyOf(n); rooms = rooms.copyOf(n)
+        lows = lows.copyOf(n); highs = highs.copyOf(n); ats = ats.copyOf(n); rooms = rooms.copyOf(n); tints = tints.copyOf(n)
         labels = Array(n) { if (it < size) labels[it] else "" }
         values = Array(n) { if (it < size) values[it] else "" }
         words = Array(n) { if (it < size) words[it] else NO_WORDS }
@@ -142,8 +143,16 @@ internal class CartRows(private val v: PaneView) {
         if (count == size) grow()
         val i = count++
         ids[i] = id; kinds[i] = kind; labels[i] = label; values[i] = value; enabled[i] = on
-        words[i] = NO_WORDS; arts[i] = null; hints[i] = ""; quiet[i] = false
+        words[i] = NO_WORDS; arts[i] = null; hints[i] = ""; quiet[i] = false; tints[i] = 0
         return i
+    }
+
+    /**
+     * Draws the value of the row named last in [colour] where it would be fog or bone: a caution the row carries,
+     * in the colour its chip's display gives it.
+     */
+    fun tint(colour: Int) {
+        if (count > 0) tints[count - 1] = colour
     }
 
     /**
@@ -267,7 +276,7 @@ internal class CartRows(private val v: PaneView) {
         val label = labels[i]
         p.text(label, x + 10, ty, if (focus) (if (held) Cart.WHITE else Cart.GOLD) else if (on) Cart.BONE else Cart.FOG)
         val lit = flashing(p, i)
-        val valueColour = if (lit) Cart.WHITE else if (!on) OFF else if (focus) Cart.BONE else Cart.FOG
+        val valueColour = if (lit) Cart.WHITE else if (!on) OFF else if (tints[i] != 0) tints[i] else if (focus) Cart.BONE else Cart.FOG
         val after = x + 10 + p.textWidth(label) + 6
         val kind = kinds[i]
         if (kind == TEXT) { field(p, i, after, ty, right, focus, held); return }
