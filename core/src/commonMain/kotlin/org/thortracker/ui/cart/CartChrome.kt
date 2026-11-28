@@ -46,6 +46,7 @@ internal object CartPainters {
         ViewKind.KEYBOARD -> CartKeyboardPainter(v)
         ViewKind.HELP -> CartHelpPainter(v)
         ViewKind.SONG -> CartSongPainter(v)
+        ViewKind.SKETCH -> CartSketchPainter(v)
         else -> null
     }
 }
