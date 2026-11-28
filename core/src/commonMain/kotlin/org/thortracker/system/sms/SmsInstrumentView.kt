@@ -58,12 +58,17 @@ object SmsInstrumentView : SystemView() {
 
     private val KIT_PITCHES = listOf(Row.KIT_KICK, Row.KIT_SNARE, Row.KIT_TOM)
 
-    private fun rowsOf(page: Page): List<Row> = HEAD + when (page) {
-        Page.VOICE -> listOf(Row.PRESET, Row.PATCH, Row.LEVEL, Row.FEEDBACK) + GRID
-        Page.KIT -> listOf(Row.PRESET, Row.KIT_MODE) + KIT_PITCHES
-        Page.VOLUME -> listOf(Row.PRESET, Row.LENGTH, Row.LOOP, Row.ENV_RELEASE, Row.STEPS)
-        else -> listOf(Row.PRESET, Row.LENGTH, Row.LOOP, Row.STEPS)
+    /** Each page's rows, made once: [rows] is asked every frame and must not build a list each time. */
+    private val ROWS_OF: List<List<Row>> = Page.entries.map { page ->
+        HEAD + when (page) {
+            Page.VOICE -> listOf(Row.PRESET, Row.PATCH, Row.LEVEL, Row.FEEDBACK) + GRID
+            Page.KIT -> listOf(Row.PRESET, Row.KIT_MODE) + KIT_PITCHES
+            Page.VOLUME -> listOf(Row.PRESET, Row.LENGTH, Row.LOOP, Row.ENV_RELEASE, Row.STEPS)
+            else -> listOf(Row.PRESET, Row.LENGTH, Row.LOOP, Row.STEPS)
+        }
     }
+
+    private fun rowsOf(page: Page): List<Row> = ROWS_OF[page.ordinal]
 
     /** Rows whose edits change how the sound plays: holding Edit on them sounds it. */
     private val SOUND_ROWS = Page.entries.flatMap { rowsOf(it).drop(HEAD.size) }.toSet() - Row.STEPS + Row.TYPE
@@ -117,7 +122,18 @@ object SmsInstrumentView : SystemView() {
     /** The envelope the page shows (a default sound's for an empty slot). */
     fun envelope(song: Song, state: ViewState): NesEnvelope? {
         val kind = envelopeKind(song, state) ?: return null
-        return (sound(song, state) ?: defaultSmsInstrument(state.instrument, kind(song, state))).envelope(kind)
+        return (sound(song, state) ?: emptySound(state.instrument, kind(song, state))).envelope(kind)
+    }
+
+    // The default sound of the empty slot last asked about: normalise() asks every frame and must not make one each time.
+    private var emptySlot = -1
+    private var emptyKind: SmsInstrumentKind? = null
+    private var emptyDefault: SmsInstrument? = null
+
+    private fun emptySound(slot: Int, kind: SmsInstrumentKind): SmsInstrument {
+        val known = emptyDefault
+        if (known != null && slot == emptySlot && kind == emptyKind) return known
+        return defaultSmsInstrument(slot, kind).also { emptySlot = slot; emptyKind = kind; emptyDefault = it }
     }
 
     override val gestureLabel = "Edit sound"
@@ -618,4 +634,6 @@ object SmsInstrumentView : SystemView() {
     }
 
     override fun painter(pane: PaneView): Painter = SmsSoundPainter(pane)
+
+    override fun cartPainter(pane: PaneView): Painter = SmsCartSoundPainter(pane)
 }
