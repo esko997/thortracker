@@ -271,4 +271,6 @@ object VsuWaveView : SystemView() {
     private const val COARSE = 8
 
     override fun painter(pane: PaneView): Painter = VsuWavePainter(pane)
+
+    override fun cartPainter(pane: PaneView): Painter = VsuCartWavePainter(pane)
 }
