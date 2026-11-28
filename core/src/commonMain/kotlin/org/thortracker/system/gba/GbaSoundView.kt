@@ -375,4 +375,6 @@ object GbaSoundView : SystemView() {
         h += Hint(v.copyPaste(), "Copy/paste instrument")
     }
     internal override fun painter(pane: PaneView): Painter = GbaSoundPainter(pane)
+
+    internal override fun cartPainter(pane: PaneView): Painter = GbaCartSoundPainter(pane)
 }
