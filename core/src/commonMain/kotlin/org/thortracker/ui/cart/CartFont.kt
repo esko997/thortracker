@@ -50,7 +50,7 @@ internal object CartFont {
 
     /** One glyph from 35 bits, top-left first: the form [org.thortracker.system.panel.PixelLabels] uses. */
     private fun put(char: Char, bits: Long) = put(char, List(7) { row ->
-        String(CharArray(5) { column -> if (bits and (1L shl (34 - row * 5 - column)) != 0L) '#' else '.' })
+        CharArray(5) { column -> if (bits and (1L shl (34 - row * 5 - column)) != 0L) '#' else '.' }.concatToString()
     })
 
     private fun put(char: Char, rows: String) = put(char, rows.split('/'))
