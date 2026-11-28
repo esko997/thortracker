@@ -1,6 +1,35 @@
-# Thor Tracker verification — 2026-11-27
+# Thor Tracker verification — 2026-11-28
 
-## Unreleased — Studio Modular
+## 1.2.0 — Studio and the Cartridge look
+
+- **Studio**, the app's own multi-track synthesiser: Mono, Sampler, two-operator FM,
+  Drums, Wavetable and Pluck instruments, a modular patch with twelve building blocks
+  and eight macros, four inserts and two sends per track, and track bounce to WAV.
+  Existing chip projects and hardware exports are unchanged. The verification notes
+  for each part follow this section.
+- **Cartridge**, a pixel-art look for every screen, offered as two colour themes:
+  *Cartridge*, with whole-pixel motion that ends by itself, and *Cartridge basic*,
+  which draws the same pixels and never animates. Every view, every chip's sound
+  editor (each drawn in its home machine's colours), the wave views, the Steam Deck
+  and NextUI menus and the Android toolbar, touch bar, drawer, controller dock and
+  popups have their own Cartridge drawing. The other themes keep the classic look.
+- On Android, Cartridge draws each pane as one image. On the Pocket DMG this roughly
+  halved the frame cost of drawing rectangles, with identical pixels. On a phone
+  without a controller, the touch chrome uses the panes' pixel size, and popup rows
+  are finger-sized while it shows.
+- A settled Cartridge frame allocates nothing on the JVM interpreter, the closest
+  local stand-in for the Steam Deck and NextUI's Kotlin/Native build; tests enforce
+  this. The view's hint list is still rebuilt each frame.
+- Fixed: a SID song whose pulse table holds a sweep of zero ticks no longer hangs
+  the SID editor. Several chip views no longer build lists or default sounds on
+  every frame.
+- [CI](https://github.com/esko997/thortracker/pull/70) passes the core and Android
+  tests (2,465 and 40) and the Linux x64 and ARM64 builds. The Cartridge screens
+  were checked as rendered images at each device's canvas size; only the first
+  screens were run on a device (the Pocket DMG). Typing, TalkBack and touch on the
+  drawn Android chrome are not yet checked on a device.
+
+## Verification for 1.2.0 — Studio Modular
 
 Modular adds twelve typed building blocks, one-sample feedback paths, eight named
 macros and shared Performance / Build faces. Playback admission is separate from
@@ -54,7 +83,7 @@ percentages or hard-real-time guarantees. Oversized documents remain unchanged a
 offline rendering is independent of this real-time limit. The bounded checks do
 not establish acoustic latency or universal glitch-free playback.
 
-## Unreleased — Studio track bounce
+## Verification for 1.2.0 — Studio track bounce
 
 Bounce records one internal track at one pattern occurrence, including its inserts,
 gain and pan. USB tracks, shared returns and post-roll are excluded. Installation
@@ -83,7 +112,7 @@ These are bounded digital-output and workflow checks, not acoustic latency or
 glitch-free guarantees. Bounce is not freeze: the new sampler still applies its
 normal pitch, envelope and track processing.
 
-## Unreleased — Wavetable and Pluck
+## Verification for 1.2.0 — Wavetable and Pluck
 
 Wavetable adds four editable 64-point sources with morph/scan controls; Pluck adds
 a three-mode struck resonator. Both use the existing Studio instrument bank,
@@ -113,7 +142,7 @@ automation, tuning, Sound/Advanced editing and portable native renderer.
   checks complement this export; no acoustic latency or listening-quality claim
   follows from digital output measurements.
 
-## Unreleased — Initial Studio module baseline
+## Verification for 1.2.0 — Initial Studio module baseline
 
 Studio combines Mono, Sampler, two-operator FM and synthesized Drums in one project.
 Each track has four serial inserts, gain/pan and two post-fader sends. Delay, Drive,
