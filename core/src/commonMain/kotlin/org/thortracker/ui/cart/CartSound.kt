@@ -95,11 +95,13 @@ internal class CartSound(private val v: PaneView) {
      * The header. [title] ("SOUND 03") is bone, [name] gold; [detail] offers the same fact from longest to shortest
      * wording and the first that fits is drawn in fog. [tabs] are the pages, [tab] the one showing; [shortTabs] are
      * used below [WIDE]. [focus] puts the cursor on the showing tab or on the name, where [caret] is the letter being
-     * edited; [held] turns the cursor white.
+     * edited; [held] turns the cursor white. [placeholder] stands in fog where there is no name to show (a slot
+     * that holds no sound says so there).
      */
     fun header(
         p: Px, title: String, name: String, detail: Array<String>, locked: Boolean,
         tabs: Array<String>, shortTabs: Array<String>, tab: Int, focus: Int, caret: Int, held: Boolean,
+        placeholder: String = "(unnamed)",
     ) {
         p.frame(0, 0, p.w, Cart.HEADER)
         p.text(title, 6, 6, Cart.BONE)
@@ -121,7 +123,7 @@ internal class CartSound(private val v: PaneView) {
         val room = rx - 6 - nameX - lockWidth
         val naming = focus == FOCUS_NAME
         // The name field shows every letter position while it is edited, so the caret is never off its end.
-        val shown = if (name.isEmpty() && !naming) "(unnamed)" else fit(p, name, room)
+        val shown = if (name.isEmpty() && !naming) placeholder else fit(p, name, room)
         val nameWidth = if (naming) maxOf(p.textWidth(shown), minOf(room, (caret + 1) * CartFont.ADVANCE - 1)) else p.textWidth(shown)
         if (naming) {
             p.rect(nameX - 3, 3, nameWidth + 6, 12, Cart.DEEP)
