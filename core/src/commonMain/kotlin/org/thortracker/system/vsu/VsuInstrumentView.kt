@@ -206,7 +206,7 @@ object VsuInstrumentView : SystemView() {
         s.copy(start = start, end = end, speed = FmControls.sweepSpeed(s.speed, start, end))
 
     /** A status line where a change has a consequence the row cannot show: the sweep overflow, ignored fields. */
-    private fun fieldNote(v: ViewController) {
+    internal fun fieldNote(v: ViewController) {
         val st = v.state
         val ins = sound(v.session.song, st) ?: return
         val row = row(st)
@@ -424,4 +424,6 @@ object VsuInstrumentView : SystemView() {
     }
 
     override fun painter(pane: PaneView): Painter = VsuSoundPainter(pane)
+
+    override fun cartPainter(pane: PaneView): Painter = VsuCartSoundPainter(pane)
 }
