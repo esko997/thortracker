@@ -49,6 +49,7 @@ object CbmInstrumentView : SystemView() {
     /** Rows before the page: the VIC has one kind and one wave, the TED tone/sample and square/noise. */
     private val VIC_HEAD = listOf(Row.SLOT, Row.NAME, Row.LISTEN, Row.PRESET)
     private val TED_HEAD = listOf(Row.SLOT, Row.NAME, Row.LISTEN, Row.KIND, Row.PRESET)
+    private val TED_TONE_HEAD = TED_HEAD + Row.WAVE
 
     /** The Sample page: the sound's sample settings, then the song's samples (drawn in a box beside them). */
     val SAMPLE_ROWS = listOf(Row.SAMPLE, Row.ROOT, Row.SAMPLE_LOOP, Row.LOOP_START, Row.SAMPLES, Row.SAMPLE_NAME, Row.ADD)
@@ -76,15 +77,21 @@ object CbmInstrumentView : SystemView() {
 
     fun head(song: Song, state: ViewState): List<Row> = when {
         chip(song) == CbmChip.VIC -> VIC_HEAD
-        kind(song, state) == CbmKind.TONE -> TED_HEAD + Row.WAVE
+        kind(song, state) == CbmKind.TONE -> TED_TONE_HEAD
         else -> TED_HEAD
     }
 
+    // The row lists, made once: normalise() and the painters ask for them every frame. Index 0: the VIC's, 1: a TED
+    // tone sound's (with the Wave row), 2: a TED sample sound's.
+    private val HEADS = listOf(VIC_HEAD + Row.PAGE, TED_TONE_HEAD + Row.PAGE, TED_HEAD + Row.PAGE)
+    private val SAMPLE_PAGE_ROWS = HEADS.map { it + SAMPLE_ROWS }
+    private val PITCH_ROWS = HEADS.map { it + listOf(Row.LENGTH, Row.LOOP, Row.RELEASE, Row.MODE, Row.STEPS) }
+    private val ENVELOPE_ROWS = HEADS.map { it + listOf(Row.LENGTH, Row.LOOP, Row.RELEASE, Row.STEPS) }
+
     fun rows(song: Song, state: ViewState): List<Row> {
-        val head = head(song, state) + Row.PAGE
-        val kind = page(song, state).envelope ?: return head + SAMPLE_ROWS
-        return head + if (kind == CbmEnvelopeKind.PITCH) listOf(Row.LENGTH, Row.LOOP, Row.RELEASE, Row.MODE, Row.STEPS)
-            else listOf(Row.LENGTH, Row.LOOP, Row.RELEASE, Row.STEPS)
+        val head = if (chip(song) == CbmChip.VIC) 0 else if (kind(song, state) == CbmKind.TONE) 1 else 2
+        val kind = page(song, state).envelope ?: return SAMPLE_PAGE_ROWS[head]
+        return if (kind == CbmEnvelopeKind.PITCH) PITCH_ROWS[head] else ENVELOPE_ROWS[head]
     }
 
     fun row(song: Song, state: ViewState): Row = rows(song, state).let { it[state.instField.coerceIn(0, it.size - 1)] }
@@ -94,7 +101,7 @@ object CbmInstrumentView : SystemView() {
 
     /** The shown envelope (an empty slot's: the new sound's). */
     fun envelope(song: Song, state: ViewState): CbmEnvelope? =
-        envelopeKind(song, state)?.of(sound(song, state) ?: defaultCbmInstrument(state.instrument))
+        envelopeKind(song, state)?.of(sound(song, state) ?: CbmInstrument.DEFAULT) // an empty slot's envelopes are the default sound's
 
     /** The value scale of envelope [kind] in [song]. */
     fun range(song: Song, kind: CbmEnvelopeKind): IntRange = kind.range(chip(song))
@@ -314,7 +321,7 @@ object CbmInstrumentView : SystemView() {
     }
 
     /** Tone ↔ sample (TED only): the slot's sound becomes that kind; a sample sound listens on the DAC lane. */
-    private fun toggleKind(v: ViewController): Boolean {
+    internal fun toggleKind(v: ViewController): Boolean {
         val st = v.state
         val session = v.session
         if (chip(session.song) == CbmChip.VIC) { session.note("The VIC-20 plays tones only: it has no D/A for samples"); return false }
@@ -332,7 +339,7 @@ object CbmInstrumentView : SystemView() {
     }
 
     /** Square ↔ noise (TED tone sounds): a noise sound plays on Voice 2 only. */
-    private fun toggleWave(v: ViewController): Boolean {
+    internal fun toggleWave(v: ViewController): Boolean {
         val st = v.state
         val session = v.session
         val ok = session.editCbmInstrument(st.instrument, "Set wave") {
@@ -654,4 +661,6 @@ object CbmInstrumentView : SystemView() {
     }
 
     override fun painter(pane: PaneView): Painter = CbmSoundPainter(pane)
+
+    override fun cartPainter(pane: PaneView): Painter = CbmCartSoundPainter(pane)
 }

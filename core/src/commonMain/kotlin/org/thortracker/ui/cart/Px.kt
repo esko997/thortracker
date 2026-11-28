@@ -83,6 +83,14 @@ class Px(private val c: Surface) {
     var nudge = 0
 
     /**
+     * How many canvas pixels wide each pixel of a letter is drawn, until it is set back to 1: the lettering of a
+     * machine whose characters are wider than they are tall (the VIC-20's). [textWidth] and [fit] measure with it,
+     * so whatever is laid out while it is set is laid out for the wide letters. A painter sets it for its own
+     * display only; [begin] clears it.
+     */
+    var wide = 1
+
+    /**
      * Lays the canvas out for a pane of [width] by [height] physical pixels. The scale is the largest that still
      * leaves [Cart.MIN_WIDTH] by [Cart.MIN_HEIGHT]; [PaneZoom.SMALL] takes one step off it for more room. The larger
      * zoom steps have no effect yet, because screens are not designed below the minimum canvas.
@@ -98,6 +106,7 @@ class Px(private val c: Surface) {
         oy = ((height - h * scale) / 2).toFloat()
         this.full = full
         nudge = 0
+        wide = 1
         blink = if (full && blinking) ((nowMs / 400L) % 2L).toInt() else 0
         buffered = c.blitsPixels
         if (buffered) {
@@ -149,9 +158,9 @@ class Px(private val c: Surface) {
         var cx = x
         for (ch in s) {
             if (ch != ' ') for (run in CartFont.runs(ch)) {
-                rect(cx + ((run shr 4) and 15) * scale, y + (run shr 8) * scale, (run and 15) * scale, scale, color)
+                rect(cx + ((run shr 4) and 15) * scale * wide, y + (run shr 8) * scale, (run and 15) * scale * wide, scale, color)
             }
-            cx += CartFont.ADVANCE * scale
+            cx += CartFont.ADVANCE * scale * wide
         }
     }
 
@@ -162,16 +171,16 @@ class Px(private val c: Surface) {
         var cx = x
         for (i in 0 until minOf(count, s.length)) {
             val ch = s[i]
-            if (ch != ' ') for (run in CartFont.runs(ch)) rect(cx + ((run shr 4) and 15), y + (run shr 8), run and 15, 1, color)
-            cx += CartFont.ADVANCE
+            if (ch != ' ') for (run in CartFont.runs(ch)) rect(cx + ((run shr 4) and 15) * wide, y + (run shr 8), (run and 15) * wide, 1, color)
+            cx += CartFont.ADVANCE * wide
         }
     }
 
-    fun textWidth(s: String, scale: Int = 1): Int = CartFont.width(s, scale)
+    fun textWidth(s: String, scale: Int = 1): Int = CartFont.width(s, scale) * wide
 
     /** [s] cut to fit [width] canvas pixels, ending in an ellipsis (set against the last letter kept) when it had to be cut. */
     fun fit(s: String, width: Int): String {
-        val room = (width + 1) / CartFont.ADVANCE
+        val room = (width + wide) / (CartFont.ADVANCE * wide)
         return if (s.length <= room) s else if (room < 2) "" else s.substring(0, room - 1).trimEnd() + "…"
     }
 
