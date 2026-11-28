@@ -229,11 +229,15 @@ object NesInstrumentView : SystemView() {
         if (modPage(song, state)) return MOD_ROWS
         if (s5bEnvPage(song, state)) return S5B_ROWS
         epsmPage(song, state)?.let { return EPSM_ROWS.getValue(it) }
-        val base = ROWS.getValue(kind(song, state))
-        if (song.nes.expansion.chips.size == 1) return base
-        val extra = if (chip(song, state) == NesChip.VRC6) listOf(Row.CHIP, Row.SAW) else listOf(Row.CHIP)
-        return base.take(2) + extra + base.drop(2)
+        val kind = kind(song, state)
+        // One chip (2A03 only, or the MMC5): [NesExpansion.chips] would build a list each call, and this runs every frame.
+        if (song.nes.expansion.chip == NesChip.APU) return ROWS.getValue(kind)
+        return (if (chip(song, state) == NesChip.VRC6) VRC6_ENVELOPE_ROWS else CHIP_ENVELOPE_ROWS).getValue(kind)
     }
+
+    /** The envelope pages' rows with Chip (and a VRC6 sound's saw volume) after Name: made once, as [rows] runs every frame. */
+    private val CHIP_ENVELOPE_ROWS = ROWS.mapValues { (_, base) -> base.take(2) + listOf(Row.CHIP) + base.drop(2) }
+    private val VRC6_ENVELOPE_ROWS = ROWS.mapValues { (_, base) -> base.take(2) + listOf(Row.CHIP, Row.SAW) + base.drop(2) }
 
     fun row(state: ViewState, song: Song): Row = rows(state, song).let { it[state.instField.coerceIn(0, it.size - 1)] }
 
@@ -564,9 +568,16 @@ object NesInstrumentView : SystemView() {
         st.instField = st.instField.coerceIn(-1, if (NesSoundFace.friendly(st)) NesSoundFace.controls(song, st).size + 1 else rows(st, song).size - 1)
         val e = envelope(song, st)
         st.envStep = st.envStep.coerceIn(0, if (e == null) 0 else lastStep(e))
-        waveSequence(song, st)?.let { s ->
-            st.wave = waveIndex(st, s)
-            st.waveCol = sampleIndex(st, s)
+        // The shown wave and sample, kept inside the sound's waves ([waveIndex], [sampleIndex]) without building a
+        // [WaveSequence]: this runs every frame.
+        sound(song, st)?.let { ins ->
+            if (ins.chip == NesChip.N163) {
+                st.wave = st.wave.coerceIn(0, ins.wave.waves.size - 1)
+                st.waveCol = st.waveCol.coerceIn(0, ins.wave.size - 1)
+            } else if (ins.chip == NesChip.FDS) {
+                st.wave = st.wave.coerceIn(0, ins.fds.waves.size - 1)
+                st.waveCol = st.waveCol.coerceIn(0, FdsSound.WAVE_SIZE - 1)
+            }
         }
         if (modPage(song, st)) st.programField = modIndex(st)
         if (epsmPage(song, st) == EPSM_EXPERT_PAGE) st.programField = NesEpsmPage.operator(st)
@@ -1638,4 +1649,6 @@ object NesInstrumentView : SystemView() {
     }
 
     override fun painter(pane: PaneView): Painter = NesSoundPainter(pane)
+
+    override fun cartPainter(pane: PaneView): Painter = NesCartSoundPainter(pane)
 }
