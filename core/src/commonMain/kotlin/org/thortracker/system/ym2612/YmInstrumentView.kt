@@ -13,9 +13,12 @@ import org.thortracker.input.Keymap
 import org.thortracker.model.Song
 import org.thortracker.system.SystemView
 import org.thortracker.system.fm.FmControls
+import org.thortracker.system.fm.FmFocus
 import org.thortracker.system.nes.NesEnvelope
 import org.thortracker.system.nes.NesEnvelopeKind
 import org.thortracker.system.nes.NesEnvelopes
+import org.thortracker.system.panel.FocusMap
+import org.thortracker.system.panel.SoundFocus
 import org.thortracker.ui.PaneView
 import org.thortracker.ui.Painter
 
@@ -32,6 +35,12 @@ import org.thortracker.ui.Painter
  * [pages]), [ViewState.envStep] (Expert/Ch3: the operator 0..3; envelopes: the step, size = append),
  * [ViewState.listenChannel], [ViewState.dpcmKey]/[ViewState.dpcmSample] (PCM page).
  * Holding Edit on a sound row sounds the instrument and every change restarts it, so edits are heard as made.
+ *
+ * The D-pad follows the Cartridge layout ([ADVANCED_MAPS]): the mode tab, the slot strip, then two columns, the name,
+ * Listen channel, type and page tabs (on the console) on the left beside the page's settings on the right; the Expert
+ * and Ch3 grids move as grids (rows the registers, columns the operators). Left and Right pick the slot on the strip,
+ * the page on the tabs, the step on a PSG envelope's steps, and the key and the sample on a PCM kit's lists; L1/R1
+ * pick the previous or next sound from anywhere; Edit+direction changes the focused value.
  */
 object YmInstrumentView : SystemView() {
     enum class Page(val label: String, val envelope: NesEnvelopeKind? = null) {
@@ -90,6 +99,31 @@ object YmInstrumentView : SystemView() {
         Page.PCM to HEAD + listOf(Row.PCM_LEVEL, Row.PCM_KEY, Row.PCM_SAMPLE, Row.PCM_PITCH, Row.PCM_SPREAD, Row.PCM_SAMPLES,
             Row.PCM_NAME, Row.PCM_ADD),
     )
+
+    /** The page tabs' field (a [Row.PAGE]) on every page. */
+    private const val PAGE_FIELD = 4
+
+    /**
+     * The Advanced face as the Cartridge draws it, one map per page: the mode tab, the strip, then the left column
+     * (name, Listen channel, type, and the page tabs on the console, beside the rest of the list) and the page's
+     * settings down the right column, as wide as each kind draws it; the grids' cells side by side, operator 1 to 4.
+     */
+    private val ADVANCED_MAPS: Array<FocusMap> = Array(Page.entries.size) { i ->
+        val page = Page.entries[i]
+        val rows = ROWS.getValue(page)
+        val split = when {
+            page == Page.PCM -> 60
+            page.envelope != null || page == Page.NOISE -> 62
+            else -> 47
+        }
+        val m = FmFocus.Advanced(split).left(1).left(2).left(3).tabs(PAGE_FIELD)
+        for (f in HEAD.size until rows.size) if (rows[f] in OPERATOR_ROWS) m.rightGrid(f) else m.right(f)
+        m.build()
+    }
+
+    /** The focus key of the cursor on the Advanced face: a grid row's key names the operator too. */
+    private fun advancedKey(song: Song, st: ViewState): Int =
+        if (st.instField >= 0 && row(song, st) in OPERATOR_ROWS) SoundFocus.key(st.instField, operator(st)) else SoundFocus.key(st.instField)
 
     /** PCM page rows that are about the song's samples, not how the kit sounds. */
     private val SAMPLE_LIST_ROWS = setOf(Row.PCM_SAMPLES, Row.PCM_NAME, Row.PCM_ADD)
@@ -173,7 +207,7 @@ object YmInstrumentView : SystemView() {
         st.instrument = st.instrument.coerceIn(1, YmSystem.SLOTS)
         st.listenChannel = st.listenChannel.coerceIn(0, song.system.channels.size - 1)
         st.envelope = st.envelope.coerceIn(0, pages(song, st).size - 1)
-        st.instField = st.instField.coerceIn(-1,
+        st.instField = st.instField.coerceIn(if (YmSoundFace.friendly(song, st)) YmSoundFace.STRIP else -1,
             if (YmSoundFace.friendly(song, st)) YmSoundFace.count(song, st) + 1 else rows(song, st).size - 1)
         YmSoundFace.settle(song, st)
         when {
@@ -245,28 +279,36 @@ object YmInstrumentView : SystemView() {
         publish(v)
     }
 
+    /**
+     * Advanced: bare directions move the cursor as the screen is laid out; on the strip Left and Right pick the slot,
+     * on the page tabs the page, on a PSG envelope's steps the step and on a PCM kit's key and sample lists the key and
+     * the sample (and past their ends go on to whatever stands beside). Edit+direction switches the mode on the mode
+     * tab and otherwise changes the focused value.
+     */
     override fun direction(v: ViewController, dx: Int, dy: Int) {
         if (YmSoundFace.direction(v, dx, dy)) return
         val st = v.state
         val song = v.session.song
-        val rows = rows(song, st)
-        val row = row(song, st)
-        val e = envelope(song, st)
-        when {
-            v.editHeld -> { v.useEdit(); adjust(v, dx, dy) }
-            row == Row.STEPS && v.clearHeld -> { v.useClear(); if (e != null) st.envStep = (st.envStep + COARSE * dx).coerceIn(0, lastStep(e)) }
-            dy != 0 -> {
-                st.instField = (st.instField - dy).coerceIn(-1, rows.size - 1)
-                st.textPos = 0
-            }
-            row == Row.NAME -> st.textPos = (st.textPos + dx).coerceIn(0, NAME_MAX - 1)
-            row == Row.LISTEN -> { st.listenChannel = (st.listenChannel + dx).mod(song.system.channels.size); keepPage(v, row) }
-            row == Row.PAGE -> showPage(v, st.envelope + dx)
-            row in OPERATOR_ROWS -> st.envStep = (st.envStep + dx).coerceIn(0, 3)
-            row == Row.STEPS -> if (e != null) st.envStep = (st.envStep + dx).coerceIn(0, lastStep(e))
-            row == Row.PCM_KEY || row == Row.PCM_SAMPLES || row == Row.PCM_NAME -> YmPcmPage.direction(v, row, dx)
-            else -> moveSlot(v, dx)
+        if (v.editHeld) {
+            v.useEdit()
+            if (st.instField == -1) { if (dx != 0) YmSoundFace.selectMode(v, dx > 0, true) } else adjust(v, dx, dy)
+            return
         }
+        val row = if (st.instField >= 0) row(song, st) else null
+        val e = envelope(song, st)
+        if (row == Row.STEPS && v.clearHeld) { v.useClear(); if (e != null) st.envStep = (st.envStep + COARSE * dx).coerceIn(0, lastStep(e)); return }
+        if (dx != 0) when {
+            row == Row.SLOT -> { moveSlot(v, dx); return }
+            row == Row.PAGE && st.envelope + dx in pages(song, st).indices -> { showPage(v, st.envelope + dx); return }
+            row == Row.STEPS && e != null && st.envStep + dx in 0..lastStep(e) -> { st.envStep += dx; return }
+            row == Row.PCM_KEY && st.dpcmKey + dx in YmRules.NOTES -> { YmPcmPage.direction(v, row, dx); return }
+            row == Row.PCM_SAMPLES && st.dpcmSample + dx in song.ym.pcmSamples.indices -> { YmPcmPage.direction(v, row, dx); return }
+        }
+        val next = SoundFocus.move(ADVANCED_MAPS[page(song, st).ordinal], st.ymPanel, advancedKey(song, st), dx, dy)
+        if (next == SoundFocus.NONE) return
+        st.instField = SoundFocus.field(next)
+        if (row(song, st) in OPERATOR_ROWS) st.envStep = SoundFocus.sub(next)
+        st.textPos = 0
     }
 
     private fun adjust(v: ViewController, dx: Int, dy: Int) {
@@ -276,13 +318,13 @@ object YmInstrumentView : SystemView() {
         val d = dx + dy
         val row = row(session.song, st)
         val changed = when (row) {
-            Row.SLOT -> { moveSlot(v, dx - COARSE * dy); false }
-            Row.NAME -> {
+            Row.SLOT -> { moveSlot(v, dx + COARSE * dy); false }
+            Row.NAME -> if (dx != 0) { st.textPos = (st.textPos + dx).coerceIn(0, NAME_MAX - 1); false } else {
                 val cur = sound(session.song, st) ?: defaultYmInstrument(slot, st.listenChannel)
-                session.setYmInstrument(slot, cur.named(NameEdit.edit(cur.name, st.textPos, dx + 26 * dy, NAME_MAX)), "Rename sound")
+                session.setYmInstrument(slot, cur.named(NameEdit.edit(cur.name, st.textPos, dy, NAME_MAX)), "Rename sound")
             }
             Row.LISTEN -> { st.listenChannel = (st.listenChannel + d).mod(session.song.system.channels.size); keepPage(v, row); false }
-            Row.PAGE -> { showPage(v, st.envelope + d); false }
+            Row.PAGE -> { showPage(v, (st.envelope + d).coerceIn(0, pages(session.song, st).size - 1)); false }
             Row.TYPE -> switchType(v)
             Row.PRESET -> applyPreset(v, d, drums = false)
             Row.DRUM_PRESET -> applyPreset(v, d, drums = true)
@@ -520,11 +562,15 @@ object YmInstrumentView : SystemView() {
 
     override fun editRelease(v: ViewController, tap: Boolean) {
         if (v.state.ymPanel.editBlocked) { v.state.ymPanel.editBlocked = false; return }
+        if (v.state.instField == YmSoundFace.STRIP && YmSoundFace.friendly(v.session.song, v.state)) {
+            if (tap) slotTap(v)
+            return
+        }
         if (v.state.instField < 0) {
             if (tap) YmSoundFace.selectMode(v, !v.state.ymPanel.advanced, true)
             return
         }
-        // Sound has no slot field ([YmSoundFace.settle]): its Edit is held editing or audition, never a slot tap.
+        // Sound's slot is its strip: every other field's Edit is held editing or audition, never a slot tap.
         if (YmSoundFace.friendly(v.session.song, v.state)) return
         val st = v.state
         val session = v.session
@@ -534,13 +580,7 @@ object YmInstrumentView : SystemView() {
         val slot = st.instrument
         val empty = sound(session.song, st) == null
         val changed = when {
-            row == Row.SLOT -> {
-                if (empty) session.setYmInstrument(slot, defaultYmInstrument(slot, st.listenChannel), "New sound").also {
-                    val what = when (kindOf(st.listenChannel)) { Kind.FM -> "FM voice"; Kind.PSG -> "PSG sound"; Kind.PCM -> "PCM kit" }
-                    session.note("Sound ${EditorSession.hex2(slot)}: a new $what to start from")
-                }
-                else { publish(v); session.note("Sound ${EditorSession.hex2(slot)} selected for entry"); false }
-            }
+            row == Row.SLOT -> slotTap(v)
             row == Row.TYPE -> switchType(v)
             row == Row.PRESET -> applyPreset(v, 1, drums = false)
             row == Row.DRUM_PRESET -> applyPreset(v, 1, drums = true)
@@ -563,8 +603,33 @@ object YmInstrumentView : SystemView() {
         if (changed && v.auditionHeld) audition(v)
     }
 
+    /** Edit tapped on the slot strip: an empty slot gets a new sound of Listen's kind to start from, a sound is selected for entry. */
+    private fun slotTap(v: ViewController): Boolean {
+        val st = v.state
+        val session = v.session
+        val slot = st.instrument
+        if (sound(session.song, st) == null) {
+            return session.setYmInstrument(slot, defaultYmInstrument(slot, st.listenChannel), "New sound").also {
+                val what = when (kindOf(st.listenChannel)) { Kind.FM -> "FM voice"; Kind.PSG -> "PSG sound"; Kind.PCM -> "PCM kit" }
+                session.note("Sound ${EditorSession.hex2(slot)}: a new $what to start from")
+            }
+        }
+        publish(v)
+        session.note("Sound ${EditorSession.hex2(slot)} selected for entry")
+        return false
+    }
+
+    /** Clear tapped on the slot strip: the slot is emptied, and notes naming it are refused. */
+    private fun emptySlot(v: ViewController) {
+        val slot = v.state.instrument
+        v.session.setYmInstrument(slot, null, "Empty sound")
+        v.session.note("Sound ${EditorSession.hex2(slot)} is empty: notes naming it are refused")
+    }
+
     override fun clear(v: ViewController) {
-        if (v.state.instField < 0 || v.state.ymPanel.editBlocked) return
+        if (v.state.ymPanel.editBlocked) return
+        if (v.state.instField == YmSoundFace.STRIP && YmSoundFace.friendly(v.session.song, v.state)) { emptySlot(v); return }
+        if (v.state.instField < 0) return
         // A musical control has no implicit reset/adoption of a custom patch. Slot/name retain their normal actions.
         if (YmSoundFace.friendly(v.session.song, v.state) && v.state.instField >= 2) return
         val st = v.state
@@ -577,7 +642,7 @@ object YmInstrumentView : SystemView() {
         val reset = YmCurated.controls(blank)
         fun fm(label: String, f: (YmFmInstrument) -> YmFmInstrument) { session.editYmFm(slot, label, f) }
         when (row) {
-            Row.SLOT -> session.setYmInstrument(slot, null, "Empty sound").also { session.note("Sound ${EditorSession.hex2(slot)} is empty: notes naming it are refused") }
+            Row.SLOT -> emptySlot(v)
             Row.PRESET, Row.DRUM_PRESET -> session.setYmInstrument(slot, if (fm) blank.copy(ch3 = (sound(song, st) as? YmFmInstrument)?.ch3 ?: blank.ch3) else defaultYmPsg(slot), "Reset sound")
             Row.NAME -> session.renameYm(slot) { ViewController.deleteChar(it, st.textPos) }
             Row.ALGORITHM -> fm("Reset algorithm") { YmCurated.withAlgorithm(it, reset.algorithm) }
@@ -650,11 +715,11 @@ object YmInstrumentView : SystemView() {
 
     override fun command(v: ViewController, a: Action): Boolean {
         if (v.state.ymPanel.editBlocked && v.editHeld) { v.useEdit(); return true }
-        if (YmSoundFace.friendly(v.session.song, v.state) && (a == Action.PREV_CHANNEL || a == Action.NEXT_CHANNEL)) {
-            val d = if (a == Action.NEXT_CHANNEL) 1 else -1
-            if (fmPages(v.session.song, v.state))
-                v.state.instField = 2 + ((v.state.instField - 2).coerceAtLeast(0) + d).mod(YmSoundControl.entries.size)
-            else YmAuxSoundControls.nextLane(v, d)
+        // L1/R1 pick the previous or next sound from anywhere on the page, both faces.
+        if (a == Action.PREV_CHANNEL || a == Action.NEXT_CHANNEL) {
+            v.state.ymPanel.invalidate()
+            if (v.editHeld) { v.useEdit(); v.state.ymPanel.editBlocked = true }
+            YmSoundFace.moveSlot(v, if (a == Action.NEXT_CHANNEL) 1 else -1)
             return true
         }
         if (a == Action.PASTE || a == Action.CUT || a == Action.DUPLICATE) {
@@ -669,10 +734,6 @@ object YmInstrumentView : SystemView() {
         val kind = if (YmSoundFace.friendly(song, st)) null else envelopeKind(song, st)
         val onEnvelope = kind != null && row !in HEAD
         when (a) {
-            Action.PREV_CHANNEL, Action.NEXT_CHANNEL -> {
-                val d = if (a == Action.NEXT_CHANNEL) 1 else -1
-                if (row in OPERATOR_ROWS) st.envStep = (st.envStep + d).coerceIn(0, 3) else showPage(v, st.envelope + d)
-            }
             Action.COPY -> if (onEnvelope) session.copyYmEnvelope(slot, kind!!) else session.copyYmInstrument(slot)
             Action.PASTE -> { session.pasteYm(slot, kind); keepPage(v, row) }
             Action.CUT -> if (onEnvelope) {
@@ -700,50 +761,66 @@ object YmInstrumentView : SystemView() {
         val song = v.session.song
         val row = row(song, st)
         val ins = sound(song, st)
+        val move = v.keys.dpad()
+        val pcm = page(song, st) == Page.PCM && row !in HEAD
+        // Most important first, for a footer with room for three or four: move, change, the sound, Listen.
+        var reset: String? = null
         when {
             row == Row.SLOT -> {
-                h += Hint(v.lr(), "Sound slot"); h += Hint(v.editUd(), "$COARSE slots")
+                h += Hint(v.lr(), "Sound"); h += Hint(v.ud(), "Move")
                 h += Hint(v.k(Action.EDIT), if (ins == null) "Make a sound here" else "Use for entry")
-                h += Hint(v.k(Action.CLEAR), "Empty the slot")
+                h += Hint(v.editUd(), "$COARSE slots")
+                reset = "Empty the slot"
             }
-            row == Row.NAME -> { h += Hint(v.lr(), "Letter position"); h += Hint(v.editLr(), "Change letter"); h += Hint(v.k(Action.CLEAR), "Delete letter") }
-            row == Row.LISTEN -> h += Hint(v.lr(), "Channel Listen plays on")
-            row == Row.PAGE -> h += Hint(v.lr(), "Page")
-            row == Row.TYPE -> h += Hint(v.k(Action.EDIT), when (kind(song, st)) {
-                Kind.FM -> "Make it a PSG sound"
-                Kind.PSG -> "Make it a PCM kit"
-                Kind.PCM -> "Make it an FM voice"
-            })
-            row == Row.PRESET || row == Row.DRUM_PRESET -> {
-                h += Hint(v.editLr(), if (row == Row.PRESET) "Start from a preset" else "Drum presets"); h += Hint(v.k(Action.CLEAR), "Default sound")
-            }
-            row in GRID -> {
-                h += Hint(v.lr(), "Operator"); h += Hint(v.channels(), "Operator")
-                if (row in TOGGLES) h += Hint(v.k(Action.EDIT), "Switch ${row.label}") else h += Hint(v.editLr(), "${row.label} ±1 (${v.ud()} coarse)")
-                h += Hint(v.k(Action.CLEAR), "Default")
-            }
-            row in CH3_GRID -> {
-                h += Hint(v.lr(), "Operator"); h += Hint(v.channels(), "Operator")
-                h += Hint(v.editLr(), if (row == Row.CH3_SEMI) "±1 semitone (${v.ud()} octave)" else "±1/64 (${v.ud()} ±8/64)")
-                h += Hint(v.k(Action.CLEAR), "Offset 0")
-            }
-            row == Row.FM3_MODE -> { h += Hint(v.k(Action.EDIT), "Normal / special"); h += Hint(v.k(Action.CLEAR), "Normal") }
-            page(song, st) == Page.PCM && row !in HEAD -> YmPcmPage.hints(v, row, h)
+            row == Row.PAGE -> { h += Hint(v.lr(), "Page"); h += Hint(v.ud(), "Move"); h += Hint(v.channels(), "Sound") }
             row == Row.STEPS -> {
-                h += Hint(v.lr(), "Step"); h += Hint(v.editUd(), "Value"); h += Hint(v.editLr(), "Draw value along")
-                h += Hint(v.k(Action.CLEAR), "Delete step")
+                h += Hint(v.lr(), "Step"); h += Hint(v.editUd(), "Value"); h += Hint(v.ud(), "Move")
+                h += Hint(v.channels(), "Sound"); h += Hint(v.editLr(), "Draw value along")
+                reset = "Delete step"
             }
-            row == Row.LENGTH -> { h += Hint(v.editLr(), "Steps ±1 (${v.ud()} ±$COARSE)"); h += Hint(v.k(Action.CLEAR), "Empty envelope") }
-            row == Row.LOOP -> { h += Hint(v.editLr(), "Loop start"); h += Hint(v.k(Action.CLEAR), "No loop") }
-            row == Row.ENV_RELEASE -> { h += Hint(v.editLr(), "Release step"); h += Hint(v.k(Action.CLEAR), "No release") }
-            row == Row.MODE -> h += Hint(v.k(Action.EDIT), "Relative / absolute")
-            row == Row.NOISE_TYPE -> h += Hint(v.k(Action.EDIT), "White / periodic")
-            row in LISTS || row == Row.NOISE_RATE -> { h += Hint(v.editLr(), "Choose"); h += Hint(v.k(Action.CLEAR), "Default") }
-            else -> { h += Hint(v.editLr(), "±1 (${v.ud()} coarse)"); h += Hint(v.k(Action.CLEAR), "Default") }
+            row == Row.NAME -> {
+                h += Hint(move, "Move"); h += Hint(v.editUd(), "Change letter"); h += Hint(v.editLr(), "Letter cursor")
+                reset = "Delete letter"
+            }
+            pcm -> {
+                // The row's own keys first, then the sound, before Listen and the rest.
+                val first = h.size
+                YmPcmPage.hints(v, row, h)
+                h.add(minOf(h.size, first + 2), Hint(v.channels(), "Sound"))
+            }
+            else -> {
+                h += Hint(move, "Move")
+                when {
+                    row == Row.LISTEN -> h += Hint(v.editLr(), "Channel Listen plays on")
+                    row == Row.TYPE -> h += Hint(v.k(Action.EDIT), when (kind(song, st)) {
+                        Kind.FM -> "Make it a PSG sound"
+                        Kind.PSG -> "Make it a PCM kit"
+                        Kind.PCM -> "Make it an FM voice"
+                    })
+                    row == Row.PRESET || row == Row.DRUM_PRESET -> { h += Hint(v.editLr(), if (row == Row.PRESET) "Start from a preset" else "Drum presets"); reset = "Default sound" }
+                    row in GRID -> {
+                        if (row in TOGGLES) h += Hint(v.k(Action.EDIT), "Switch OP ${operator(st) + 1} ${row.label}")
+                        else h += Hint(v.editLr(), "OP ${operator(st) + 1} ${row.label} ±1 (${v.ud()} coarse)")
+                        reset = "Default"
+                    }
+                    row in CH3_GRID -> {
+                        h += Hint(v.editLr(), "OP ${operator(st) + 1} " + if (row == Row.CH3_SEMI) "±1 semitone (${v.ud()} octave)" else "±1/64 (${v.ud()} ±8/64)")
+                        reset = "Offset 0"
+                    }
+                    row == Row.FM3_MODE -> { h += Hint(v.k(Action.EDIT), "Normal / special"); reset = "Normal" }
+                    row == Row.LENGTH -> { h += Hint(v.editLr(), "Steps ±1 (${v.ud()} ±$COARSE)"); reset = "Empty envelope" }
+                    row == Row.LOOP -> { h += Hint(v.editLr(), "Loop start"); reset = "No loop" }
+                    row == Row.ENV_RELEASE -> { h += Hint(v.editLr(), "Release step"); reset = "No release" }
+                    row == Row.MODE -> h += Hint(v.k(Action.EDIT), "Relative / absolute")
+                    row == Row.NOISE_TYPE -> h += Hint(v.k(Action.EDIT), "White / periodic")
+                    row in LISTS || row == Row.NOISE_RATE -> { h += Hint(v.editLr(), "Choose"); reset = "Default" }
+                    else -> { h += Hint(v.editLr(), "±1 (${v.ud()} coarse)"); reset = "Default" }
+                }
+                h += Hint(v.channels(), "Sound")
+            }
         }
-        if (row !in HEAD && row !in OPERATOR_ROWS && row != Row.STEPS && page(song, st) != Page.PCM) h += Hint(v.lr(), "Sound slot")
-        if (row !in OPERATOR_ROWS) h += Hint(v.channels(), "Page")
         h += Hint(v.k(Action.AUDITION), "Listen on ${song.system.channels.getOrNull(listenChannel(st, ins, page(song, st)))?.name ?: ""}")
+        if (reset != null) h += Hint(v.k(Action.CLEAR), reset)
         if (ins is YmPcmInstrument) h += Hint(v.k(Action.AUDITION), "Listen: key ${YmSystem.noteName(st.dpcmKey)}")
         else h += Hint(v.octaves(), "Listen at ${YmSystem.noteName(v.defaultNote())}")
         h += Hint(v.copyPaste(), if (envelopeKind(song, st) != null && row !in HEAD) "Copy/paste envelope" else "Copy/paste sound")
@@ -758,9 +835,14 @@ object YmInstrumentView : SystemView() {
         val ud = keys.pair(Action.UP, Action.DOWN)
         val channels = keys.pair(Action.PREV_CHANNEL, Action.NEXT_CHANNEL)
         val editLr = keys.held(Action.EDIT, lr)
+        val dpad = keys.dpad()
         return listOf(
             "FM Sound face" to listOf(
-                "Sound / Advanced" to "$ud selects a slot; $lr selects a musical control, Name or the face selector. Hold $edit + $lr to edit. Both faces share the exact patch",
+                dpad to "Move the cursor the way you press, as the page is laid out: $ud between the header (name and Sound / Advanced), " +
+                    "the sound strip and the controls, $lr along a row; on the strip $lr chooses the sound",
+                channels to "Previous / next sound, from anywhere on the page, on both faces",
+                "Sound / Advanced" to "Hold $edit with a direction to shape the focused control; on the name $lr moves the letter cursor and $ud changes " +
+                    "the letter; $edit on the mode tab switches the face. Both faces share the exact patch",
                 "Brightness" to "The large dial changes modulator strength, not carrier loudness. Its internal balance stays until a register reaches its limit",
                 "Structure" to "One deliberate routing and voice-balance choice, covering all eight algorithms. Ratios, envelopes, detune, sweep and FM 3 offsets stay",
                 "Harmonics" to "Round, Hollow, Reedy, Metal and Glass set only modulator multipliers to 1, 2, 3, 5 and 7. Carrier pitch and custom tuning stay",
@@ -768,25 +850,25 @@ object YmInstrumentView : SystemView() {
                 "Contour" to "Pluck, Held, Bloom or Short changes only carrier attack, decay, sustain level/rate and release. Other envelopes and rate scaling stay. SSG carrier envelopes require Advanced",
                 "Custom" to "No exact musical choice matches those fields. They remain untouched until you choose a value; Clear never normalizes a musical control",
                 "Four sines" to "There are no modulators, so Brightness and Harmonics are unavailable",
-                "Explore" to "Hold $edit with directions, or drag a dial horizontally. One continuous edit is one Undo. In FM, $channels selects a control; in PSG/PCM it selects the listening lane",
+                "Explore" to "Hold $edit with directions, or drag a dial horizontally. One continuous edit is one Undo",
             ),
             "PSG and PCM Sound faces" to listOf(
                 "PSG" to "Contour explicitly chooses a Held, Pluck or Swell volume recipe; Time changes only a recognized Pluck/Swell. Custom programs stay untouched until a recipe is chosen",
                 "Bend" to "An octave Drop or Rise at note start, or Still. Arpeggio and pitch programs remain unchanged",
-                "Noise" to "Select Noise with $channels or the listening-lane button. Grain chooses metal/air; Clock includes pitched noise, which borrows PSG 3",
+                "Noise" to "Select Noise on the Listen control ($editLr) or its button. Grain chooses metal/air; Clock includes pitched noise, which borrows PSG 3",
                 "PCM" to "Choose a Key and existing Recording, tune that mapping, or set the whole kit's Level. Sources and other keys stay unchanged; Advanced retains import and chromatic spread",
             ),
             "Instruments" to listOf(
-                ud to "Sound slot, name, Listen channel, type, page, then the page's settings",
-                lr to "On settings: the sound slot; on the Expert and Ch3 grids: the operator; on envelope steps: the step; on PCM keys: the key",
-                channels to "Advanced pages. FM voices: Curated, Expert (every register), Ch3 (FM 3 operator pitches), Drum (pitch sweep). " +
-                    "PSG sounds: Volume, Arpeggio, Pitch, Noise·Drum. PCM kits: PCM",
-                "Listen on" to "The channel $listen plays the sound on: FM voices on FM 1-6 (FM 3 on the Ch3 page), PSG sounds on PSG 1-3 or Noise, " +
+                dpad to "Advanced moves the same way: the strip, then the name, Listen channel, type and page tabs on the left beside the page's " +
+                    "settings on the right; the Expert and Ch3 grids move as grids ($ud through the registers, $lr through the operators)",
+                lr to "On the page tabs: the page. FM voices: Curated, Expert (every register), Ch3 (FM 3 operator pitches), Drum (pitch sweep). " +
+                    "PSG sounds: Volume, Arpeggio, Pitch, Noise·Drum. PCM kits: PCM. On envelope steps: the step; on PCM keys and samples: the key and the sample",
+                "Listen on" to "The channel $listen plays the sound on ($editLr changes it): FM voices on FM 1-6 (FM 3 on the Ch3 page), PSG sounds on PSG 1-3 or Noise, " +
                     "PCM kits on PCM 1-3 (the shown key). Holding $edit on a setting sounds the sound and every change restarts it",
                 "Type" to "FM voice (FM 1-6), PSG sound (PSG 1-3, Noise) or PCM kit (PCM 1-3); $edit steps to the next kind, giving the slot its starting sound",
-                editLr to "Change the value (${keys.held(Action.EDIT, ud)} in bigger steps); lists step through their choices",
-                "$clear tap" to "The setting's default; on Slot: empty the slot (notes naming it are refused)",
-                "$edit on Slot" to "An empty slot gets a new sound to start from, of the kind Listen's channel plays",
+                editLr to "Change the value (${keys.held(Action.EDIT, ud)} in bigger steps, $COARSE slots on the strip); lists step through their choices",
+                "$clear tap" to "The setting's default; on the sound strip: empty the slot (notes naming it are refused)",
+                "$edit on the strip" to "An empty slot gets a new sound to start from, of the kind Listen's channel plays",
             ),
             "FM Curated page (Advanced)" to listOf(
                 "Preset" to "Starting sounds: slap and finger bass, brass, E-piano, bell, strings, lead, organ, pluck, pad and FM drums (kick, snare, tom, hi-hat, crash)",

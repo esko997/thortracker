@@ -139,7 +139,7 @@ internal class YmSoundPainter(v: PaneView) : Painter(v) {
         if (actual == null && emptySlot != st.instrument) { emptySlot = st.instrument; emptySound = defaultYmFm(st.instrument) }
         val ins = actual ?: emptySound!!
         // No slot-row cursor: Sound chooses slots with Up/Down and keeps its focus on mode, name or a control.
-        val bank = advanced.drawSidebar(c, body, p.channel(YmInstrumentView.listenChannel(st, actual, null)), false)
+        val bank = advanced.drawSidebar(c, body, p.channel(YmInstrumentView.listenChannel(st, actual, null)), st.instField == YmSoundFace.STRIP)
         c.fillRect(bank.right, bank.top, area.right, body.bottom, shell)
         val pad = ink.dp(8f)
         val left = bank.right + pad

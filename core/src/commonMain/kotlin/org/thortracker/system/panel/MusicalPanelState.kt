@@ -17,6 +17,13 @@ data class MusicalPanelState(
     internal var column: Int = -1
     internal var columnKey: Int = SoundFocus.NONE
 
+    /**
+     * Which arrangement of its controls the Sound face was last drawn in, for a face whose controls stand in one row
+     * on a wide canvas and in two on a narrow one (a painter's own number, 0 by default), so that its focus map can
+     * follow what is on screen; presentation only.
+     */
+    internal var arrangement: Int = 0
+
     fun invalidate() {
         cancelTouch?.invoke()
         revision++

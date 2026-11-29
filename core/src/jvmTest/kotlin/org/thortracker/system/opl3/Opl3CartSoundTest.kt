@@ -242,6 +242,23 @@ class Opl3CartSoundTest {
     }
 
     @Test
+    fun theDpadFollowsTheOrgansControlsInTwoRowsOrOneAsDrawn() {
+        // Two rows of three on most canvases: Down from Reed is Drop under it.
+        val small = rig(1024, 768).show(false, field = 4)
+        assertEquals(0, small.panel.arrangement)
+        small.pane.controller.press(Action.DOWN); small.pane.controller.release(Action.DOWN)
+        assertEquals(7, small.state.instField)
+        // One row of six on a wide one: nothing under Reed, Right is Contour beside it.
+        val large = rig(1280, 800, PaneZoom.SMALL).show(false, field = 4)
+        assertTrue(large.painter.oneRow)
+        assertEquals(Opl3SoundFace.ONE_ROW, large.panel.arrangement)
+        large.pane.controller.press(Action.DOWN); large.pane.controller.release(Action.DOWN)
+        assertEquals(4, large.state.instField)
+        large.pane.controller.press(Action.RIGHT); large.pane.controller.release(Action.RIGHT)
+        assertEquals(5, large.state.instField)
+    }
+
+    @Test
     fun extraRoomGoesToTheDisplayAndToLargerOperatorBoxes() {
         val small = rig(1024, 768).show(false)
         val tall = rig(1240, 1080).show(false)

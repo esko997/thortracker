@@ -12,6 +12,9 @@ import org.thortracker.input.Keymap
 import org.thortracker.model.Song
 import org.thortracker.system.SystemView
 import org.thortracker.system.fm.FmControls
+import org.thortracker.system.fm.FmFocus
+import org.thortracker.system.panel.FocusMap
+import org.thortracker.system.panel.SoundFocus
 import org.thortracker.ui.PaneView
 import org.thortracker.ui.Painter
 
@@ -26,6 +29,12 @@ import org.thortracker.ui.Painter
  * [ViewState.envStep] (Expert: the operator 0..3; Chords: the shape, size = append), [ViewState.programField] (Chords:
  * the interval column 0..3) and [ViewState.listenChannel].
  * Holding Edit on a sound row sounds the instrument and every change restarts it, so edits are heard as made.
+ *
+ * The D-pad follows the Cartridge layout ([ADVANCED_MAPS]): the mode tab, the slot strip, then two columns, the name,
+ * Listen channel and page tabs on the left beside the page's settings on the right; the Expert grid moves as a grid
+ * (rows the registers, columns the operators) and the Chords table as a table (rows the shapes, columns the
+ * intervals). Left and Right pick the slot on the strip and the page on the tabs; L1/R1 pick the previous or next
+ * sound from anywhere; Edit+direction changes the focused value.
  */
 object Opl3InstrumentView : SystemView() {
     enum class Page(val label: String) { SOUND("Sound"), EXPERT("Expert"), DRUM("Drum"), CHORDS("Chords") }
@@ -55,6 +64,27 @@ object Opl3InstrumentView : SystemView() {
         Page.DRUM to HEAD + listOf(Row.DRUM_PRESET, Row.SWEEP_START, Row.SWEEP_END, Row.SWEEP_SPEED),
         Page.CHORDS to listOf(Row.SLOT, Row.PAGE, Row.SHAPES),
     )
+
+    /**
+     * The Advanced face as the Cartridge draws it, one map per page: the mode tab, the strip, then the left column
+     * (name, Listen channel, and the page tabs over the display, beside the rest of the list) and the page's settings
+     * down the right column; on Expert the grid's cells side by side, operator 1 to 4; on Chords the tabs alone on the
+     * left beside the shape table, one element that moves within itself.
+     */
+    private val ADVANCED_MAPS: Array<FocusMap> = Array(Page.entries.size) { i ->
+        val page = Page.entries[i]
+        val rows = ROWS.getValue(page)
+        if (page == Page.CHORDS) FmFocus.Advanced(47).tabs(rows.indexOf(Row.PAGE)).right(rows.indexOf(Row.SHAPES)).build()
+        else {
+            val m = FmFocus.Advanced(47).left(1).left(2).tabs(3)
+            for (f in HEAD.size until rows.size) if (rows[f] in GRID) m.rightGrid(f) else m.right(f)
+            m.build()
+        }
+    }
+
+    /** The focus key of the cursor on the Advanced face: a grid row's key names the operator too. */
+    private fun advancedKey(st: ViewState): Int =
+        if (st.instField >= 0 && row(st) in GRID) SoundFocus.key(st.instField, operator(st)) else SoundFocus.key(st.instField)
 
     /** Rows whose edits change how the sound plays: holding Edit on them sounds it. */
     private val SOUND_ROWS = ROWS.getValue(Page.SOUND).drop(HEAD.size).toSet() + ROWS.getValue(Page.EXPERT).drop(HEAD.size) +
@@ -143,38 +173,43 @@ object Opl3InstrumentView : SystemView() {
         publish(v)
     }
 
+    /**
+     * Advanced: bare directions move the cursor as the screen is laid out; on the strip Left and Right pick the slot,
+     * on the page tabs the page (and past the last tab go on to the settings beside it); in the Chords table Up and
+     * Down pick the shape and Left and Right the interval, going on past its edges. Edit+direction switches the mode on
+     * the mode tab and otherwise changes the focused value.
+     */
     override fun direction(v: ViewController, dx: Int, dy: Int) {
         if (Opl3SoundFace.direction(v, dx, dy)) return
         val st = v.state
-        val rows = rows(st)
-        val row = row(st)
         val song = v.session.song
-        val chords = song.opl3.chords
-        when {
-            v.editHeld -> { v.useEdit(); adjust(v, dx, dy) }
-            row == Row.SHAPES && v.clearHeld -> { v.useClear(); st.envStep = (st.envStep - COARSE * dy + COARSE * dx).coerceIn(0, lastShape(chords)) }
-            row == Row.SHAPES && dy != 0 -> {
-                if (dy > 0 && st.envStep == 0) { st.instField = rows.indexOf(Row.SHAPES) - 1; return }
-                st.envStep = (st.envStep - dy).coerceIn(0, lastShape(chords))
-            }
-            dy != 0 -> {
-                st.instField = (st.instField - dy).coerceIn(0, rows.size - 1)
-                st.textPos = 0
-                if (row(st) == Row.SHAPES) st.envStep = 0
-            }
-            row == Row.NAME -> st.textPos = (st.textPos + dx).coerceIn(0, NAME_MAX - 1)
-            row == Row.LISTEN -> st.listenChannel = (st.listenChannel + dx).mod(song.system.channels.size)
-            row == Row.PAGE -> showPage(v, st.envelope + dx)
-            row in GRID -> moveOperator(v, dx)
-            row == Row.SHAPES -> st.programField = (st.programField + dx).coerceIn(0, 3)
-            else -> moveSlot(v, dx)
+        if (v.editHeld) {
+            v.useEdit()
+            if (st.instField == -1) { if (dx != 0) Opl3SoundFace.selectMode(v, dx > 0, true) } else adjust(v, dx, dy)
+            return
         }
-    }
-
-    private fun moveOperator(v: ViewController, delta: Int) {
-        val st = v.state
-        val count = sound(v.session.song, st)?.operatorCount ?: 2
-        st.envStep = (st.envStep + delta).coerceIn(0, count - 1)
+        val row = if (st.instField >= 0) row(st) else null
+        val chords = song.opl3.chords
+        if (row == Row.SHAPES) {
+            if (v.clearHeld) { v.useClear(); st.envStep = (st.envStep - COARSE * dy + COARSE * dx).coerceIn(0, lastShape(chords)); return }
+            if (dy != 0 && st.envStep - dy in 0..lastShape(chords)) { st.envStep -= dy; return }
+            if (dx != 0 && st.programField + dx in 0..3) { st.programField += dx; return }
+        }
+        val operators = sound(song, st)?.operatorCount ?: 2
+        if (dx != 0) when {
+            row == Row.SLOT -> { moveSlot(v, dx); return }
+            row == Row.PAGE && st.envelope + dx in Page.entries.indices -> { showPage(v, st.envelope + dx); return }
+            // A 2-op sound's grid ends at operator 2.
+            row in GRID && operator(st) + dx >= operators -> return
+        }
+        val next = SoundFocus.move(ADVANCED_MAPS[page(st).ordinal], Opl3SoundFace.panel(v), advancedKey(st), dx, dy)
+        if (next == SoundFocus.NONE) return
+        st.instField = SoundFocus.field(next)
+        st.textPos = 0
+        val now = row(st)
+        if (now in GRID) st.envStep = SoundFocus.sub(next).coerceAtMost(operators - 1)
+        // Coming down into the Chords table starts at its first shape; from beside it keeps the one it was on.
+        if (now == Row.SHAPES && dy < 0) st.envStep = 0
     }
 
     private fun adjust(v: ViewController, dx: Int, dy: Int) {
@@ -183,10 +218,11 @@ object Opl3InstrumentView : SystemView() {
         val slot = st.instrument
         val d = dx + dy
         val changed = when (val row = row(st)) {
-            Row.SLOT -> { moveSlot(v, dx - COARSE * dy); false }
-            Row.NAME -> session.editOpl3Instrument(slot, "Rename sound") { it.copy(name = NameEdit.edit(it.name, st.textPos, dx + 26 * dy, NAME_MAX)) }
+            Row.SLOT -> { moveSlot(v, dx + COARSE * dy); false }
+            Row.NAME -> if (dx != 0) { st.textPos = (st.textPos + dx).coerceIn(0, NAME_MAX - 1); false }
+                else session.editOpl3Instrument(slot, "Rename sound") { it.copy(name = NameEdit.edit(it.name, st.textPos, dy, NAME_MAX)) }
             Row.LISTEN -> { st.listenChannel = (st.listenChannel + d).mod(session.song.system.channels.size); false }
-            Row.PAGE -> { showPage(v, st.envelope + d); false }
+            Row.PAGE -> { showPage(v, (st.envelope + d).coerceIn(0, Page.entries.size - 1)); false }
             Row.PRESET -> applyPreset(v, d, null)
             Row.DRUM_PRESET -> applyPreset(v, d, Opl3Presets.Category.DRUM)
             Row.SHAPES -> adjustShape(v, dx, dy)
@@ -355,10 +391,7 @@ object Opl3InstrumentView : SystemView() {
         val slot = st.instrument
         val empty = sound(session.song, st) == null
         val changed = when {
-            row == Row.SLOT -> {
-                if (empty) session.setOpl3Instrument(slot, defaultOpl3Instrument(slot), "New sound").also { session.note("Sound ${EditorSession.hex2(slot)}: a new sound to start from") }
-                else { publish(v); session.note("Sound ${EditorSession.hex2(slot)} selected for entry"); false }
-            }
+            row == Row.SLOT -> slotTap(v)
             row == Row.PRESET -> applyPreset(v, 1, null)
             row == Row.DRUM_PRESET -> applyPreset(v, 1, Opl3Presets.Category.DRUM)
             row in TOGGLES || row == Row.MODE -> session.editOpl3Instrument(slot, "Set ${row.label}") { step(it, row, operator(st), 1, 0) }
@@ -376,6 +409,27 @@ object Opl3InstrumentView : SystemView() {
         if (changed && v.auditionHeld) audition(v)
     }
 
+    /** Edit tapped on the slot strip: an empty slot gets a new sound to start from, a sound is selected for entry. */
+    internal fun slotTap(v: ViewController): Boolean {
+        val session = v.session
+        val slot = v.state.instrument
+        if (sound(session.song, v.state) == null) {
+            return session.setOpl3Instrument(slot, defaultOpl3Instrument(slot), "New sound").also {
+                session.note("Sound ${EditorSession.hex2(slot)}: a new sound to start from")
+            }
+        }
+        publish(v)
+        session.note("Sound ${EditorSession.hex2(slot)} selected for entry")
+        return false
+    }
+
+    /** Clear tapped on the slot strip: the slot is emptied, and notes naming it are refused. */
+    internal fun emptySlot(v: ViewController) {
+        val slot = v.state.instrument
+        v.session.setOpl3Instrument(slot, null, "Empty sound")
+        v.session.note("Sound ${EditorSession.hex2(slot)} is empty: notes naming it are refused")
+    }
+
     override fun clear(v: ViewController) {
         if (Opl3SoundFace.clear(v)) return
         val st = v.state
@@ -385,7 +439,7 @@ object Opl3InstrumentView : SystemView() {
         val blank = defaultOpl3Instrument(slot)
         val reset = Opl3Curated.controls(blank)
         when (row) {
-            Row.SLOT -> session.setOpl3Instrument(slot, null, "Empty sound").also { session.note("Sound ${EditorSession.hex2(slot)} is empty: notes naming it are refused") }
+            Row.SLOT -> emptySlot(v)
             Row.PRESET, Row.DRUM_PRESET -> session.setOpl3Instrument(slot, blank, "Reset sound")
             Row.NAME -> session.editOpl3Instrument(slot, "Rename sound") { it.copy(name = ViewController.deleteChar(it.name, st.textPos)) }
             Row.ALGORITHM -> session.editOpl3Instrument(slot, "Reset algorithm") { Opl3Curated.withAlgorithm(it, reset.algorithm) }
@@ -466,10 +520,6 @@ object Opl3InstrumentView : SystemView() {
         val slot = st.instrument
         val row = row(st)
         when (a) {
-            Action.PREV_CHANNEL, Action.NEXT_CHANNEL -> {
-                val d = if (a == Action.NEXT_CHANNEL) 1 else -1
-                if (row in GRID) moveOperator(v, d) else showPage(v, st.envelope + d)
-            }
             Action.COPY -> if (Opl3SoundFace.panel(v).advanced && page(st) == Page.CHORDS) session.copyOpl3Chords() else session.copyOpl3Instrument(slot)
             Action.PASTE -> session.pasteOpl3(slot)
             Action.CUT -> if (!Opl3SoundFace.panel(v).advanced || page(st) != Page.CHORDS) {
@@ -498,41 +548,50 @@ object Opl3InstrumentView : SystemView() {
         val row = row(st)
         val song = v.session.song
         val ins = sound(song, st)
+        val move = v.keys.dpad()
+        // Most important first, for a footer with room for three or four: move, change, the sound, Listen.
+        var reset: String? = null
         when {
+            st.instField == -1 -> { h += Hint(move, "Move"); h += Hint(v.editLr(), "Sound / Advanced"); h += Hint(v.channels(), "Sound") }
             row == Row.SLOT -> {
-                h += Hint(v.lr(), "Sound slot"); h += Hint(v.editUd(), "$COARSE slots")
+                h += Hint(v.lr(), "Sound"); h += Hint(v.ud(), "Move")
                 h += Hint(v.k(Action.EDIT), if (ins == null) "Make a sound here" else "Use for entry")
-                h += Hint(v.k(Action.CLEAR), "Empty the slot")
+                h += Hint(v.editUd(), "$COARSE slots")
+                reset = "Empty the slot"
             }
-            row == Row.NAME -> { h += Hint(v.lr(), "Letter position"); h += Hint(v.editLr(), "Change letter"); h += Hint(v.k(Action.CLEAR), "Delete letter") }
-            row == Row.LISTEN -> h += Hint(v.lr(), "Channel Listen plays on")
-            row == Row.PAGE -> h += Hint(v.lr(), "Page")
-            row == Row.PRESET || row == Row.DRUM_PRESET -> {
-                h += Hint(v.editLr(), if (row == Row.PRESET) "Start from a preset" else "Drum presets"); h += Hint(v.k(Action.CLEAR), "Default sound")
+            row == Row.PAGE -> { h += Hint(v.lr(), "Page"); h += Hint(v.ud(), "Move"); h += Hint(v.channels(), "Sound") }
+            row == Row.NAME -> {
+                h += Hint(move, "Move"); h += Hint(v.editUd(), "Change letter"); h += Hint(v.editLr(), "Letter cursor")
+                reset = "Delete letter"
             }
-            row in GRID -> {
-                h += Hint(v.lr(), "Operator"); h += Hint(v.channels(), "Operator")
-                if (row in TOGGLES) h += Hint(v.k(Action.EDIT), "Switch ${row.label}") else h += Hint(v.editLr(), "${row.label} ±1 (${v.ud()} coarse)")
-                h += Hint(v.k(Action.CLEAR), "Default")
+            row == Row.SHAPES && st.envStep >= song.opl3.chords.size -> {
+                h += Hint(move, "Move"); h += Hint(v.k(Action.EDIT), "Add a shape"); h += Hint(v.channels(), "Sound")
             }
             row == Row.SHAPES -> {
-                val chords = song.opl3.chords
-                if (st.envStep >= chords.size) h += Hint(v.k(Action.EDIT), "Add a shape")
-                else {
-                    h += Hint(v.lr(), "Interval")
-                    h += Hint(v.editLr(), "Semitones ±1 (${v.ud()} octave)")
-                    h += Hint(v.k(Action.CLEAR), "Delete interval")
-                    h += Hint(v.k(Action.DUPLICATE), "Duplicate shape")
-                }
+                h += Hint(move, "Move"); h += Hint(v.editLr(), "Semitones ±1 (${v.ud()} octave)"); h += Hint(v.channels(), "Sound")
+                reset = "Delete interval"
             }
-            row == Row.MODE -> { h += Hint(v.k(Action.EDIT), "2-op / 4-op"); h += Hint(v.k(Action.CLEAR), "Connection 0") }
-            row == Row.ALGORITHM || row == Row.RATIO || row == Row.WAVES || row == Row.KEY_SCALE || row == Row.LFO || row == Row.CONNECTION ->
-                { h += Hint(v.editLr(), "Choose"); h += Hint(v.k(Action.CLEAR), "Default") }
-            else -> { h += Hint(v.editLr(), "±1 (${v.ud()} coarse)"); h += Hint(v.k(Action.CLEAR), "Default") }
+            else -> {
+                h += Hint(move, "Move")
+                when {
+                    row == Row.LISTEN -> h += Hint(v.editLr(), "Channel Listen plays on")
+                    row == Row.PRESET || row == Row.DRUM_PRESET -> { h += Hint(v.editLr(), if (row == Row.PRESET) "Start from a preset" else "Drum presets"); reset = "Default sound" }
+                    row in GRID -> {
+                        if (row in TOGGLES) h += Hint(v.k(Action.EDIT), "Switch OP ${operator(st) + 1} ${row.label}")
+                        else h += Hint(v.editLr(), "OP ${operator(st) + 1} ${row.label} ±1 (${v.ud()} coarse)")
+                        reset = "Default"
+                    }
+                    row == Row.MODE -> { h += Hint(v.k(Action.EDIT), "2-op / 4-op"); reset = "Connection 0" }
+                    row == Row.ALGORITHM || row == Row.RATIO || row == Row.WAVES || row == Row.KEY_SCALE || row == Row.LFO || row == Row.CONNECTION ->
+                        { h += Hint(v.editLr(), "Choose"); reset = "Default" }
+                    else -> { h += Hint(v.editLr(), "±1 (${v.ud()} coarse)"); reset = "Default" }
+                }
+                h += Hint(v.channels(), "Sound")
+            }
         }
-        if (row != Row.SLOT && row != Row.NAME && row != Row.LISTEN && row != Row.PAGE && row !in GRID && row != Row.SHAPES) h += Hint(v.lr(), "Sound slot")
-        if (row !in GRID) h += Hint(v.channels(), "Page")
         h += Hint(v.k(Action.AUDITION), "Listen on ${song.system.channels.getOrNull(listenChannel(st, ins))?.name ?: ""}")
+        if (row == Row.SHAPES && st.envStep < song.opl3.chords.size) h += Hint(v.k(Action.DUPLICATE), "Duplicate shape")
+        if (reset != null) h += Hint(v.k(Action.CLEAR), reset)
         h += Hint(v.octaves(), "Listen at ${Opl3System.noteName(v.defaultNote())}")
         h += Hint(v.copyPaste(), if (page(st) == Page.CHORDS) "Copy/paste chord shapes" else "Copy/paste sound")
     }
@@ -546,21 +605,28 @@ object Opl3InstrumentView : SystemView() {
         val ud = keys.pair(Action.UP, Action.DOWN)
         val channels = keys.pair(Action.PREV_CHANNEL, Action.NEXT_CHANNEL)
         val editLr = keys.held(Action.EDIT, lr)
+        val dpad = keys.dpad()
         return listOf(
             "Sound face" to listOf(
-                ud to "Choose instrument slot; $lr chooses mode, name or a musical control",
-                editLr to "Shape the selected sound; $edit on mode switches Sound / Advanced without changing the patch",
+                dpad to "Move the cursor the way you press, as the page is laid out: $ud between the header (name and Sound / Advanced), " +
+                    "the sound strip and the controls, $lr along a row",
+                lr to "On the sound strip: choose the sound",
+                channels to "Previous / next sound, from anywhere on the page, on both faces",
+                keys.held(Action.EDIT, dpad) to "Shape the focused control; on the name $lr moves the letter cursor and $ud changes the letter; " +
+                    "$edit on the mode tab switches Sound / Advanced without changing the patch",
                 "Organ" to "Voicing selects 2/4-op routing; Drawbar shapes modulation; Reed shapes output waves; Contour, Release and Drop shape articulation",
                 "Touch" to "Tap the name to rename; drag a control to shape it. Compact panes use arrows to page. Advanced retains presets, exact registers and chords",
             ),
             "Instruments" to listOf(
-                ud to "Sound slot, name, Listen channel, page, then the page's settings",
-                lr to "On settings: the sound slot; on the Expert grid: the operator; on a chord shape: its intervals",
-                channels to "Pages: Sound (curated), Expert (every register), Drum (pitch sweep), Chords (Kxx shapes); on the Expert grid: the operator",
-                "Listen on" to "The channel $listen plays the sound on (4-op sounds on FM 1-6). Holding $edit on a setting sounds the sound and every change restarts it",
-                editLr to "Change the value (${keys.held(Action.EDIT, ud)} in bigger steps); lists step through their choices",
-                "$clear tap" to "The setting's default; on Slot: empty the slot (notes naming it are refused)",
-                "$edit on Slot" to "An empty slot gets a new sound (the Lead preset) to start from",
+                dpad to "Advanced moves the same way: the strip, then the name, Listen channel and page tabs on the left beside the page's " +
+                    "settings on the right; the Expert grid moves as a grid ($ud through the registers, $lr through the operators) and the " +
+                    "Chords table as a table ($ud through the shapes, $lr through the intervals)",
+                lr to "On the page tabs: Sound (curated), Expert (every register), Drum (pitch sweep), Chords (Kxx shapes)",
+                "Listen on" to "The channel $listen plays the sound on ($editLr changes it; 4-op sounds on FM 1-6). Holding $edit on a setting " +
+                    "sounds the sound and every change restarts it",
+                editLr to "Change the value (${keys.held(Action.EDIT, ud)} in bigger steps, $COARSE slots on the strip); lists step through their choices",
+                "$clear tap" to "The setting's default; on the sound strip: empty the slot (notes naming it are refused)",
+                "$edit on the strip" to "An empty slot gets a new sound (the Lead preset) to start from",
             ),
             "Sound page" to listOf(
                 "Preset" to "Starting sounds: E-piano, brass, bell, organs, bass, pad, lead, pluck, marimba, clav, flute and pitched drums (kick, snare, tom, hats)",

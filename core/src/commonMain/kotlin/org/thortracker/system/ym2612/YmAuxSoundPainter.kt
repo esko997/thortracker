@@ -105,7 +105,7 @@ internal class YmAuxSoundPainter(v: PaneView, private val advanced: YmInstrument
         val shell = if (highContrast) p.BG else 0xFF222329.toInt()
         val paper = if (highContrast) p.TEXT else 0xFFE4DFD0.toInt()
         val accent = if (highContrast) p.FOCUS else if (YmAuxSoundControls.pcm(song, st)) 0xFFE4A25F.toInt() else 0xFF64CBB7.toInt()
-        val bank = advanced.drawSidebar(c, area, p.channel(YmInstrumentView.listenChannel(st, preview)), false)
+        val bank = advanced.drawSidebar(c, area, p.channel(YmInstrumentView.listenChannel(st, preview)), st.instField == YmSoundFace.STRIP)
         c.fillRect(bank.right, bank.top, area.right, area.bottom, shell)
         val touch = ink.dp(48f)
         val pad = ink.dp(8f)

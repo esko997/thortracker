@@ -7,6 +7,7 @@ import org.thortracker.editor.EditorSession
 import org.thortracker.editor.ViewController
 import org.thortracker.editor.ViewKind
 import org.thortracker.editor.ViewState
+import org.thortracker.system.panel.SoundFaceBinding
 
 class Opl3SoundFaceTest {
     private fun patch(four: Boolean, algorithm: Int) = Opl3Instrument(name = "Registration", fourOp = four, algorithm = algorithm,
@@ -69,8 +70,14 @@ class Opl3SoundFaceTest {
         assertSame(before, session.song)
         v.tap(Action.RIGHT)
         assertEquals(3, v.state.instField)
-        v.tap(Action.UP); assertEquals(59, v.state.instrument)
-        v.tap(Action.DOWN); assertEquals(60, v.state.instrument)
+        // L1/R1 pick the sound and keep the control; Up from the top row reaches the strip, whose Left/Right pick too.
+        v.tap(Action.PREV_CHANNEL); assertEquals(59, v.state.instrument)
+        v.tap(Action.NEXT_CHANNEL); assertEquals(60, v.state.instrument)
+        assertEquals(3, v.state.instField)
+        v.tap(Action.UP); assertEquals(SoundFaceBinding.STRIP, v.state.instField)
+        v.tap(Action.LEFT); assertEquals(59, v.state.instrument)
+        v.tap(Action.RIGHT); assertEquals(60, v.state.instrument)
+        v.tap(Action.DOWN); assertEquals("back to the control it came from", 3, v.state.instField)
         v.press(Action.EDIT); v.tap(Action.RIGHT); v.tap(Action.RIGHT); v.release(Action.EDIT)
         assertNotNull(session.song.opl3Instrument(60))
         session.undo(); assertSame(before, session.song)
@@ -81,7 +88,7 @@ class Opl3SoundFaceTest {
         val source = patch(true, 2)
         session.setOpl3Instrument(50, source, "Fixture")
         val v = ViewController(session, ViewState(kind = ViewKind.INSTRUMENT, instrument = 50, envelope = Opl3InstrumentView.Page.CHORDS.ordinal))
-        v.tap(Action.COPY); v.tap(Action.DOWN); v.tap(Action.PASTE)
+        v.tap(Action.COPY); v.tap(Action.NEXT_CHANNEL); v.tap(Action.PASTE)
         assertEquals(source, session.song.opl3Instrument(51))
     }
 }
