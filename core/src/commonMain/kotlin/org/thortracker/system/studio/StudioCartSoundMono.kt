@@ -14,9 +14,9 @@ import org.thortracker.ui.cart.Px
  * The mono synth's face, as [StudioSoundPainter] shows it on a steel faceplate.
  *
  * Sound: the oscillator's display runs the full width with the two waves it can play side by side, the stored one
- * lit; under it stand the six dials in one row (Filter, then Motion) and under those the two Output rails. Left to
- * right and top to bottom is the order Left and Right walk the controls. Advanced: the display moves to the left and
- * every value is a row on the right with a step button at each end, top to bottom in the same order.
+ * lit; under it stand the six dials in one row (Filter, then Motion) and under those the two Output rails. Advanced:
+ * the display moves to the left and every value is a row on the right with a step button at each end. The D-pad
+ * moves the cursor as these stand ([StudioSoundFocus]).
  *
  * Extra rows on a taller canvas go to the dials first (a larger knob) and then to the oscillator's display.
  */
@@ -90,7 +90,7 @@ internal class StudioCartSoundMono(host: StudioCartSoundPainter) : StudioCartFac
         description = when (st.instField) {
             StudioSoundView.MODE -> StudioCartSoundWords.MONO_MODE
             StudioSoundView.NAME -> StudioCartSoundWords.NAME
-            else -> StudioSoundView.param(st)?.help ?: ""
+            else -> StudioSoundView.param(st)?.help ?: StudioCartSoundWords.NO_FIELD
         }
     }
 

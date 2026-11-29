@@ -19,7 +19,8 @@ import org.thortracker.ui.cart.Px
  *
  * The header, the slot strip and the description line are [CartSound]'s, so the instrument list of the original is
  * gone: the strip shows sixteen of the thirty-two slots at a time (all of them on a canvas wide enough), each with a
- * small picture of what kind of sound it holds. The rows between belong to one of three faces, chosen by the kind of
+ * small picture of what kind of sound it holds. The strip is a field of its own: its caps show Left and Right while
+ * it has the cursor, L1 and R1 otherwise. The rows between belong to one of three faces, chosen by the kind of
  * patch in the slot: [StudioCartSoundMono] (the mono synth), [StudioCartSoundModule] (sampler, FM, drums, wavetable
  * and pluck) and [StudioCartModular]. As in the original, a touch stays with the face that took it even when an
  * edit changes the kind of patch under it.
@@ -91,8 +92,8 @@ internal class StudioCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.S
     // header words, rebuilt only when they change
     private var mKeys: Keymap? = null
     private var listenKeys = "X"
-    private var upKeys = "↑"
-    private var downKeys = "↓"
+    private var leftKeys = "←"
+    private var rightKeys = "→"
     private var mSlot = -1
     private var title = ""
     private var nameFrom: String? = null
@@ -156,7 +157,10 @@ internal class StudioCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.S
             face.tabs, face.shortTabs, if (panel.advanced) 1 else 0, focus, st.textPos, held,
         )
         // All thirty-two slots where each still has room for its number; otherwise a run of them that follows the sound.
-        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, upKeys, downKeys, true, false, held, slotWidth = 18)
+        // Left and Right step through them while the strip has the cursor; from anywhere else L1 and R1 do, and the
+        // caps at the strip's ends say which.
+        val strip = StudioSoundView.onStrip(st)
+        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, leftKeys, rightKeys, strip, strip, held, slotWidth = 18)
         face.draw(p, patch, chrome.top, chrome.bottom)
         chrome.description(p, face.description, listenKeys, listening)
 
@@ -180,8 +184,10 @@ internal class StudioCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.S
         if (ctl.keys !== mKeys) {
             mKeys = ctl.keys
             listenKeys = ctl.k(Action.AUDITION).uppercase()
-            upKeys = ctl.k(Action.UP).uppercase()
-            downKeys = ctl.k(Action.DOWN).uppercase()
+            leftKeys = ctl.k(Action.LEFT).uppercase()
+            rightKeys = ctl.k(Action.RIGHT).uppercase()
+            chrome.idlePreviousKeys = ctl.k(Action.PREV_CHANNEL).uppercase()
+            chrome.idleNextKeys = ctl.k(Action.NEXT_CHANNEL).uppercase()
         }
         if (st.instrument != mSlot) {
             mSlot = st.instrument

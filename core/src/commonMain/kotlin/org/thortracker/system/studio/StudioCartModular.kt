@@ -12,14 +12,14 @@ import org.thortracker.ui.cart.Px
 /**
  * The modular patch's face, as [ModularPainter] shows it.
  *
- * Performance: the eight macros as ribbons, two to a row in the order Left and Right walk them, each with its name,
+ * Performance: the eight macros as ribbons, two to a row (the D-pad moves as they stand), each with its name,
  * its value, what it moves and a rail a finger drags; under them what the patch is made of, and Presets.
  *
  * Build: the patch bay. The module that sends and the module that receives head the two halves with an arrow from
  * one to the other; under them the sender's outputs stand on the left and the receiver's inputs on the right of a
  * dark bay, and every cable between the two is drawn across it in the colour of its signal, so the path reads left
  * to right. A socket whose cable goes to a module that is not showing says which one beside it. Under the bay are
- * the sender's control and the five tools, left to right in the order Left and Right walk them. A canvas wide enough
+ * the sender's control and then the five tools, left to right, where the D-pad finds them. A canvas wide enough
  * also lists every module with its neighbours on the left.
  *
  * Nothing here is a meter: the bay shows cables and stored values only.

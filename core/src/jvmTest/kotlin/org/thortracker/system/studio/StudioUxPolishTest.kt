@@ -151,6 +151,15 @@ class StudioUxPolishTest {
         menu.pick("Add track")
         assertEquals(2, session.song.studio.tracks.size)
         assertEquals(1, state.channel)
+
+        // The D-pad moves as the Cartridge strip stands, in this look too: down from the name to the source tile,
+        // right along the sockets, down to the gain fader.
+        pane.press(Action.DOWN); pane.release(Action.DOWN)
+        assertEquals(StudioStripView.SOURCE, state.stripField)
+        pane.press(Action.RIGHT); pane.release(Action.RIGHT)
+        assertEquals(StudioStripView.FIRST_SLOT, state.stripField)
+        pane.press(Action.DOWN); pane.release(Action.DOWN)
+        assertEquals(StudioStripView.GAIN, state.stripField)
     }
 
     @Test fun modularBuildShowsElsewherePortStubsPercentCableReadoutsAndFollowChain() {
