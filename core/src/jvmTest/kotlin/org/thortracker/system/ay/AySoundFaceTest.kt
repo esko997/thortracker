@@ -68,16 +68,17 @@ class AySoundFaceTest {
             assertSame(before, s.song)
             v.tap(Action.RIGHT)
             assertEquals(3, v.state.instField)
-            v.tap(Action.DOWN)
+            // L1/R1 choose the sound from anywhere; the D-pad follows the screen.
+            v.tap(Action.NEXT_CHANNEL)
             assertEquals(2, v.state.instrument)
             assertEquals(3, v.state.instField)
-            v.tap(Action.UP)
+            v.tap(Action.PREV_CHANNEL)
             assertEquals(1, v.state.instrument)
             v.state.instField = 1
             v.press(Action.EDIT)
-            repeat(60) { v.tap(Action.DOWN) }
+            repeat(60) { v.tap(Action.RIGHT) }
             assertEquals(AyInstrumentView.NAME_MAX - 1, v.state.textPos)
-            repeat(60) { v.tap(Action.UP) }
+            repeat(60) { v.tap(Action.LEFT) }
             assertEquals(0, v.state.textPos)
             v.release(Action.EDIT)
             assertSame(before, s.song)

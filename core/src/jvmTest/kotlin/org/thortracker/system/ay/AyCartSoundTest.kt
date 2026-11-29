@@ -341,7 +341,8 @@ class AyCartSoundTest {
     @Test
     fun theStripShowsARunOfTheSixtyFourSlotsThatFollowsTheSelection() {
         val r = rig()
-        assertEquals(14, r.painter.slotCount)
+        // The caps at the strip's ends keep room for L1/R1 as well as Left/Right, so one slot fewer fits.
+        assertEquals(13, r.painter.slotCount)
         assertEquals(0, r.painter.slotScroll)
         for (slot in listOf(1, 14, 15, 40, 64, 63, 51, 50, 2, 1)) {
             r.state.instrument = slot

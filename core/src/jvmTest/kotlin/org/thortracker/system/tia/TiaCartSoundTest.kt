@@ -263,7 +263,8 @@ class TiaCartSoundTest {
     @Test
     fun theStripShowsARunOfTheSixtyFourSlotsThatFollowsTheSelection() {
         val r = rig()
-        assertEquals(14, r.painter.slotCount)
+        // The caps at the strip's ends keep room for L1/R1 as well as Left/Right, so one slot fewer fits.
+        assertEquals(13, r.painter.slotCount)
         assertEquals(0, r.painter.slotScroll)
         for (slot in listOf(1, 14, 15, 40, 64, 63, 51, 50, 2, 1)) {
             r.state.instrument = slot
@@ -883,7 +884,8 @@ class TiaCartSoundTest {
         val faces = listOf<Page?>(null) + Page.entries
         for ((w, h, zoom) in listOf(displays[0], displays[4])) for (slot in listOf(9, 5, 40)) for (page in faces) {
             val r = Rig(w, h, zoom, Palette.CARTRIDGE, slot)
-            if (page == null) { r.state.instField = 3; r.draw() } else r.advanced(page, if (page.envelope == null) Row.LADDER else Row.STEPS)
+            // On the Sound face slot 40's frame has the cursor on the strip, the others on a control.
+            if (page == null) { r.state.instField = if (slot == 40) TiaSoundFace.STRIP else 3; r.draw() } else r.advanced(page, if (page.envelope == null) Row.LADDER else Row.STEPS)
             r.now = 60_000
             r.draw()
             repeat(300) { r.painter.draw(r.px, r.bottom) }

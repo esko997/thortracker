@@ -49,10 +49,10 @@ class TiaCartShotsTest {
             assertTrue("${file.name} is blank", distinctColours(surface) > 8)
         }
         // The classic look of the same states, to compare what each one shows.
-        for (shot in SHOTS) {
+        for (shot in SHOTS) for (display in if (shot.id.startsWith("cursor-")) DISPLAYS else listOf(DISPLAYS[0])) {
             if (only != null && only.none { shot.id.contains(it) }) continue
-            val surface = render(shot, DISPLAYS[0], Palette.SLATE)
-            println("ui-shot ${surface.writePng(File(dir, "tiaclassic-${shot.id}-${DISPLAYS[0].id}.png")).path}")
+            val surface = render(shot, display, Palette.SLATE)
+            println("ui-shot ${surface.writePng(File(dir, "tiaclassic-${shot.id}-${display.id}.png")).path}")
         }
     }
 
@@ -147,6 +147,10 @@ class TiaCartShotsTest {
             Shot("adv-guide-pal", true, slot = 1, row = Row.LADDER, page = Page.GUIDE, step = 9, region = TiaRegion.PAL),
             Shot("adv-empty", true, slot = 40, row = Row.WAVEFORM),
             Shot("adv-mode-row", true, slot = 2, field = -1),
+            // Where the D-pad's cursor stands on the elements it can now reach: the strip.
+            Shot("cursor-sound-strip", false, slot = 3, field = TiaSoundFace.STRIP, everywhere = true),
+            Shot("cursor-sound-strip-held", false, slot = 3, field = TiaSoundFace.STRIP) { pane, _ -> pane.controller.press(Action.EDIT) },
+            Shot("cursor-adv-strip", true, slot = 2, page = Page.GUIDE, field = 0, everywhere = true),
         )
     }
 }

@@ -167,7 +167,8 @@ internal class TiaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
 
     private var listenKeys = "X"
     private var upKeys = "↑"
-    private var downKeys = "↓"
+    private var slotText = ""
+    private var emptyText = ""
     private var leftKeys = "←"
     private var rightKeys = "→"
     private var editKeys = "A"
@@ -259,12 +260,10 @@ internal class TiaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         )
 
         // The strip shows a run of the 64 slots that follows the selection; the bar under it says where the run stands.
-        val previous = if (friendly) upKeys else leftKeys
-        val next = if (friendly) downKeys else rightKeys
-        // Sound steps through the slots with Up and Down from any field; Advanced with Left and Right from the slot
-        // and the settings, while the mode row, the name, Listen on, the page and the steps use those two themselves.
-        val stepsSlots = friendly || st.instField == 0 || (st.instField > 0 && row != Row.NAME && row != Row.LISTEN && row != Row.PAGE && row != Row.STEPS && row != Row.LADDER)
-        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
+        // Left and Right step through the slots while the strip has the cursor; from anywhere else L1 and R1 do,
+        // and the caps at the strip's ends say which.
+        val strip = st.instField == if (friendly) TiaSoundFace.STRIP else 0
+        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, leftKeys, rightKeys, strip, strip, held)
 
         val sounding = if (friendly) st.instField >= 2 else st.instField >= 1 && soundRow(row)
         val listening = ctl.auditionHeld || (ctl.editHeld && sounding && !panel().editBlocked && actual != null)
@@ -295,10 +294,13 @@ internal class TiaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
             mKeys = ctl.keys
             listenKeys = ctl.k(Action.AUDITION).uppercase()
             upKeys = ctl.k(Action.UP).uppercase()
-            downKeys = ctl.k(Action.DOWN).uppercase()
             leftKeys = ctl.k(Action.LEFT).uppercase()
             rightKeys = ctl.k(Action.RIGHT).uppercase()
+            chrome.idlePreviousKeys = ctl.k(Action.PREV_CHANNEL).uppercase()
+            chrome.idleNextKeys = ctl.k(Action.NEXT_CHANNEL).uppercase()
             editKeys = ctl.k(Action.EDIT)
+            slotText = CartWords.slot(editKeys)
+            emptyText = CartWords.emptySlot(editKeys)
             editLr = ctl.editLr()
             words = true
         }
@@ -474,6 +476,7 @@ internal class TiaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         if (st.instField == -1) return CartWords.MODE
         if (friendly) {
             if (st.instField == 1) return CartWords.NAME
+            if (st.instField == TiaSoundFace.STRIP) return if (actual == null) emptyText else slotText
             val n = (st.instField - 2).coerceIn(0, CONTROLS - 1)
             val hint = TiaCartWords.control(ins, n)
             if (n != 0 || !macroOn[0]) return hint
@@ -483,9 +486,9 @@ internal class TiaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         }
         val kind = TiaInstrumentView.envelopeKind(st)
         val env = kind?.of(ins) ?: TiaEnvelope.NONE
-        if (actual == null && row != Row.SLOT && row != Row.LISTEN && row != Row.PAGE && row != Row.LADDER && row != Row.STEPS) return CartWords.emptySlot(editKeys)
+        if (actual == null && row != Row.SLOT && row != Row.LISTEN && row != Row.PAGE && row != Row.LADDER && row != Row.STEPS) return emptyText
         return when (row) {
-            Row.SLOT -> CartWords.slot(editKeys)
+            Row.SLOT -> slotText
             Row.NAME -> CartWords.NAME
             Row.LISTEN -> CartWords.LISTEN
             Row.WAVEFORM -> TiaCartWords.waveform(ins, region)

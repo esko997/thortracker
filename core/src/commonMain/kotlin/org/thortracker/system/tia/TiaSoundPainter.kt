@@ -30,6 +30,7 @@ internal class TiaSoundPainter(v: PaneView) : Painter(v) {
     private val name = Rect()
     private val previousSlot = Rect()
     private val nextSlot = Rect()
+    private val slotPair = Rect()
     private val previous = Rect()
     private val next = Rect()
     private val signal = Rect()
@@ -108,6 +109,11 @@ internal class TiaSoundPainter(v: PaneView) : Painter(v) {
         }
         ink.label(c, "Slot −", previousSlot.left + pad, previousSlot.top, touch, MUTED, size = ink.unit * 0.75f)
         ink.label(c, "Slot +", nextSlot.left + pad, nextSlot.top, touch, MUTED, size = ink.unit * 0.75f)
+        // This face has no strip: the slot buttons stand for it when the cursor is on the slot.
+        if (st.instField == TiaSoundFace.STRIP) {
+            slotPair.set(previousSlot.left, previousSlot.top, nextSlot.right, nextSlot.bottom)
+            ink.outline(c, slotPair, ACCENT, ink.dp(2f))
+        }
         val focus = (st.instField - 2).coerceIn(0, 3)
         val footer = if (wide) ink.dp(32f) else touch
         val signalH = if (area.height() >= touch * 3.5f) ink.dp(24f) else 0f
