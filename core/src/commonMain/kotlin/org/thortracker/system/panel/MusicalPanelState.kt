@@ -30,6 +30,13 @@ data class MusicalPanelState(
      */
     internal var arrangement: Int = 0
 
+    /**
+     * How many Sound controls the last drawn face stood side by side before it wrapped to a second row (0: one row
+     * of all, or one control at a time): a face whose controls wrap with the canvas reads it to move as they stand.
+     * The painter writes it each frame; presentation only.
+     */
+    internal var across: Int = 0
+
     fun invalidate() {
         cancelTouch?.invoke()
         revision++

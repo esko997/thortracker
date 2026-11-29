@@ -239,15 +239,23 @@ class NesCartSoundTest {
                 assertFalse("$where: no more tabs", r.has(NesCartAdvanced.PAGE + pages))
                 val last = NesCartAdvanced.PAGE + pages - 1
                 assertTrue("$where: the tabs fit the band", r.left(last) + r.wide(last) <= r.px.w - 8)
-                // The cursor can stand on every row, and the row it stands on is on screen.
+                // The cursor can stand on every row, and the row it stands on is on screen: in the list, or where the
+                // D-pad finds it, the page tabs on the band and the steps, samples or table on the display.
                 val rows = r.rows()
                 for (f in 1 until rows.size) {
                     r.state.instField = f
                     r.draw()
                     val row = rows[f]
-                    val shown = r.has(r.rowId(row))
-                    assertTrue("$where: $row is on screen under the cursor", shown)
-                    assertTrue("$where: $row is above the description", r.top(r.rowId(row)) + r.tall(r.rowId(row)) <= r.painter.chrome.bottom + 1)
+                    val id = when (row) {
+                        Row.ENVELOPE -> NesCartAdvanced.PAGE + page
+                        Row.STEPS -> NesCartAdvanced.PLOT
+                        Row.WAVE_SAMPLES -> NesCartAdvanced.WAVE
+                        Row.MOD_TABLE -> NesCartAdvanced.MOD
+                        else -> r.rowId(row)
+                    }
+                    assertTrue("$where: $row is on screen under the cursor", r.has(id))
+                    assertTrue("$where: $row is above the description", r.top(id) + r.tall(id) <= r.painter.chrome.bottom + 1)
+                    if (row == Row.ENVELOPE || NesInstrumentView.onDisplay(row)) assertFalse("$where: the list leaves $row to the screen", r.has(r.rowId(row)))
                 }
                 clean(r, where)
             }

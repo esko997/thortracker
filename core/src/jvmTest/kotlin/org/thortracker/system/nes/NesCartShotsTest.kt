@@ -51,10 +51,10 @@ class NesCartShotsTest {
             assertTrue("${file.name} is blank", distinctColours(surface) > 8)
         }
         // The classic look of the same states, to compare what each one shows.
-        for (shot in SHOTS) {
+        for (shot in SHOTS) for (display in if (shot.id.startsWith("cursor-")) DISPLAYS else listOf(DISPLAYS[0])) {
             if (only != null && only.none { shot.id.contains(it) }) continue
-            val surface = render(shot, DISPLAYS[0], Palette.SLATE)
-            println("ui-shot ${surface.writePng(File(dir, "nesclassic-${shot.id}-${DISPLAYS[0].id}.png")).path}")
+            val surface = render(shot, display, Palette.SLATE)
+            println("ui-shot ${surface.writePng(File(dir, "nesclassic-${shot.id}-${display.id}.png")).path}")
         }
     }
 
@@ -213,6 +213,16 @@ class NesCartShotsTest {
             Shot("epsm-adv-rhythm", EPSM, NesChip.EPSM, true, nth = 4, listen = 15, page = NesInstrumentView.EPSM_RHYTHM_PAGE, row = Row.RHYTHM_LEVEL, everywhere = true),
             Shot("epsm-adv-ssg-env", EPSM, NesChip.EPSM, true, nth = 1, listen = 5, page = NesInstrumentView.S5B_ENV_PAGE, row = Row.ENV_OCTAVE),
             Shot("epsm-adv-listening", EPSM, NesChip.EPSM, true, nth = 4, listen = 8, page = NesInstrumentView.EPSM_FM_PAGE, row = Row.OPN_ATTACK, settleMs = 120L) { pane, _ -> pane.controller.press(Action.AUDITION) },
+            // Where the D-pad's cursor stands on the places it can now reach: the strip, the page tabs on the band,
+            // the steps beside the list, the grids.
+            Shot("cursor-apu-sound-strip", NONE, NesChip.APU, false, listen = 0, field = NesSoundFace.STRIP, everywhere = true),
+            Shot("cursor-dpcm-sound-strip-held", NONE, NesChip.APU, false, nth = 9, listen = 4, field = NesSoundFace.STRIP) { pane, _ -> pane.controller.press(Action.EDIT) },
+            Shot("cursor-apu-adv-tabs", NONE, NesChip.APU, true, nth = 2, page = 1, row = Row.ENVELOPE, everywhere = true),
+            Shot("cursor-apu-adv-steps", NONE, NesChip.APU, true, nth = 2, page = 0, row = Row.STEPS, step = 2, everywhere = true),
+            Shot("cursor-apu-adv-dpcm-tabs", NONE, NesChip.APU, true, nth = 9, page = 4, row = Row.ENVELOPE, everywhere = true) { pane, _ -> pane.state.dpcmKey = 36 },
+            Shot("cursor-vrc7-adv-tabs", VRC7, NesChip.VRC7, true, nth = 0, listen = 5, page = NesInstrumentView.FM_PAGE, row = Row.ENVELOPE, everywhere = true),
+            Shot("cursor-n163-adv-samples", N163, NesChip.N163, true, nth = 0, listen = 5, page = NesInstrumentView.WAVE_PAGE, row = Row.WAVE_SAMPLES, everywhere = true) { pane, _ -> pane.state.waveCol = 9 },
+            Shot("cursor-epsm-adv-grid-op4", EPSM, NesChip.EPSM, true, nth = 4, listen = 8, page = NesInstrumentView.EPSM_EXPERT_PAGE, row = Row.OPN_OP_AR, everywhere = true) { pane, _ -> pane.state.programField = 3 },
         )
 
         /** Shows a key the sound maps to a PCM sample. */

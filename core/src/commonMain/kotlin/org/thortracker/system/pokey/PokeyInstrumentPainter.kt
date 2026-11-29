@@ -50,7 +50,7 @@ internal class PokeyInstrumentPainter(v: PaneView) : FmInstrumentPainter(v) {
         sampleRect = Rect()
         addRect = Rect()
 
-        val left = drawBank(c, area, top, PokeySystem.SLOTS, col, PokeySoundFace.panel(st).advanced && row == Row.SLOT) { i ->
+        val left = drawBank(c, area, top, PokeySystem.SLOTS, col, PokeySoundFace.onStrip(st)) { i ->
             s.pokey.instrument(i)?.let { it.name.ifEmpty { "(unnamed)" } + TAGS[it.kind.ordinal] }
         }
 

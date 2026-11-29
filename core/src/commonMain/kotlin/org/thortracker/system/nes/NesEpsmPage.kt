@@ -318,7 +318,6 @@ object NesEpsmPage {
         when {
             row == Row.OPN_PRESET -> { h += Hint(v.editLr(), "Start from a Mega Drive FM preset"); h += Hint(v.k(Action.CLEAR), "Default patch") }
             row in GRID -> {
-                h += Hint(v.lr(), "Operator")
                 if (row == Row.OPN_OP_AM) h += Hint(v.k(Action.EDIT), "Switch AM") else h += Hint(v.editLr(), "${label(row)} ±1 (${v.ud()} coarse)")
                 h += Hint(v.k(Action.CLEAR), "Default")
             }
@@ -330,7 +329,6 @@ object NesEpsmPage {
             row == Row.RHYTHM_ROM -> h += Hint(v.k(Action.EDIT), if (Ym2608RhythmRom.installed) "Replace the rhythm ROM…" else "Import the rhythm ROM…")
             else -> return false
         }
-        if (row !in GRID) h += Hint(v.lr(), "Sound slot")
         return true
     }
 
@@ -370,7 +368,7 @@ object NesEpsmPage {
                     "algorithm, ratios, brightness, level, feedback, attack, decay, sustain, sustain rate, release, tone decay, key " +
                     "scaling, vibrato, tremolo, SSG-EG, pan. A value marked ≈ was hand-edited on the Expert page",
                 "FM Expert" to "Algorithm, feedback, pan, AMS and PMS as stored, then per operator DT, MUL, TL (level, 0 loudest), KS, " +
-                    "AR, AM ($edit switches), D1R, D2R, SL, RR and SSG-EG; $lr picks the operator. Carriers are marked ♪",
+                    "AR, AM ($edit switches), D1R, D2R, SL, RR and SSG-EG, moving as a grid: $ud the field, $lr the operator. Carriers are marked ♪",
                 "Pan" to "The patch's left/right outputs (register \$B4): both, left, right or off (silent). The rhythm drums use the same bits",
                 "LFO" to "Vibrato (PMS) and tremolo (AMS) need the song's LFO (Song view, LFO): the YMF288 has one LFO for all six FM " +
                     "channels, so it is a song setting, written into every EPSM sound when exported",

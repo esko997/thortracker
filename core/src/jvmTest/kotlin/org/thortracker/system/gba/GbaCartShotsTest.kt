@@ -49,10 +49,10 @@ class GbaCartShotsTest {
             assertTrue("${file.name} is blank", distinctColours(surface) > 8)
         }
         // The classic look of the same states, to compare what each one shows.
-        for (shot in SHOTS) {
+        for (shot in SHOTS) for (display in if (shot.id.startsWith("cursor-")) DISPLAYS else listOf(DISPLAYS[0])) {
             if (only != null && only.none { shot.id.contains(it) }) continue
-            val surface = render(shot, DISPLAYS[0], Palette.SLATE)
-            println("ui-shot ${surface.writePng(File(dir, "gbaclassic-${shot.id}-${DISPLAYS[0].id}.png")).path}")
+            val surface = render(shot, display, Palette.SLATE)
+            println("ui-shot ${surface.writePng(File(dir, "gbaclassic-${shot.id}-${display.id}.png")).path}")
         }
     }
 
@@ -140,6 +140,11 @@ class GbaCartShotsTest {
             Shot("adv-empty", true, Row.SAMPLE, slot = 40),
             Shot("adv-no-samples", true, Row.RATE, slot = 1, song = ::bareSong),
             Shot("adv-mode-row", true, Row.MODE, slot = 2),
+            // Where the D-pad's cursor stands on the places it can now reach: the strip on both faces and the page tabs.
+            Shot("cursor-sound-strip", false, Row.KEY, slot = 3, everywhere = true) { pane, _ -> pane.state.instField = GbaSoundView.STRIP },
+            Shot("cursor-adv-strip", true, Row.RATE, slot = 3, everywhere = true) { pane, _ -> pane.state.instField = GbaSoundView.STRIP },
+            Shot("cursor-adv-page-tabs", true, Row.PAGE, slot = 1, page = 2, everywhere = true),
+            Shot("cursor-adv-page-tabs-held", true, Row.PAGE, slot = 1, page = 0) { pane, _ -> pane.controller.press(Action.EDIT) },
         )
     }
 }

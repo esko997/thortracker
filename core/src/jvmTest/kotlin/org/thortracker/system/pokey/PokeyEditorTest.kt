@@ -407,7 +407,7 @@ class PokeyEditorTest {
         assertEquals(1, ins(50).sample)
         // rename the listed sample
         v.goTo(Row.SAMPLE_NAME)
-        oneStep { v.hold(Action.EDIT, Action.RIGHT) }
+        oneStep { v.hold(Action.EDIT, Action.UP) } // Edit+Up/Down change the letter, Edit+Left/Right move the cursor
         assertEquals("Tnare", session.song.pokey.samples[1].name)
         // a sample a sound plays is not deleted
         v.goTo(Row.SAMPLES)
@@ -501,7 +501,7 @@ class PokeyEditorTest {
         session.setPokeyInstrument(50, defaultPokeyInstrument(50).copy(name = "Bass"), "test")
         val v = view(50)
         v.goTo(Row.NAME)
-        oneStep { v.hold(Action.EDIT, Action.RIGHT) }
+        oneStep { v.hold(Action.EDIT, Action.UP) } // Edit+Up/Down change the letter, Edit+Left/Right move the cursor
         assertEquals("Cass", ins(50).name)
         v.tap(Action.CLEAR)
         assertEquals("ass", ins(50).name)
@@ -515,18 +515,18 @@ class PokeyEditorTest {
         v.goTo(Row.PAGE)
         v.tap(Action.RIGHT)
         assertEquals(Page.SAMPLE, PokeyInstrumentView.page(session.song, v.state))
-        v.tap(Action.NEXT_CHANNEL)
-        assertEquals(Page.ARPEGGIO, PokeyInstrumentView.page(session.song, v.state))
-        // moving to an 8-bit sound keeps the Arpeggio page
-        v.goTo(Row.LENGTH)
         v.tap(Action.RIGHT)
+        assertEquals(Page.ARPEGGIO, PokeyInstrumentView.page(session.song, v.state))
+        // moving to an 8-bit sound (R1) keeps the Arpeggio page
+        v.goTo(Row.LENGTH)
+        v.tap(Action.NEXT_CHANNEL)
         assertEquals(51, v.state.instrument)
         assertEquals(Page.ARPEGGIO, PokeyInstrumentView.page(session.song, v.state))
         assertEquals(Row.LENGTH, PokeyInstrumentView.row(session.song, v.state))
         // its Distortion page has no counterpart on a sample sound: back there, the Sound page shows
         v.showPage(Page.DISTORTION)
         v.goTo(Row.LENGTH)
-        v.tap(Action.LEFT)
+        v.tap(Action.PREV_CHANNEL)
         assertEquals(50, v.state.instrument)
         assertEquals(Page.SOUND, PokeyInstrumentView.page(session.song, v.state))
     }

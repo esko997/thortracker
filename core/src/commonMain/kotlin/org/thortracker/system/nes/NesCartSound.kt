@@ -28,8 +28,9 @@ import org.thortracker.ui.cart.Px
  *
  * Sound face: the display runs the full width and shows the signal memory of the voice the sound is heard on
  * ([NesCartSignal]) in the 2C02's colours, inside the Famicom's frame with the cartridge's label on its band
- * ([NesCartPpu]). The voice's musical controls stand under it in the order Left and Right walk them: one row where
- * they fit, two rows of three where the voice has six. Advanced face: [NesCartAdvanced].
+ * ([NesCartPpu]). The voice's musical controls stand under it: one row where they fit, two rows of three where the
+ * voice has six, and the D-pad moves through them as they stand ([NesSoundFace.soundMap]). The strip's caps show
+ * Left and Right while it has the cursor, L1 and R1 otherwise. Advanced face: [NesCartAdvanced].
  *
  * Everything the screen says is read from the sound once, when it changes, and kept as numbers and strings; a frame
  * that changes nothing allocates nothing. Motion (a changed value's flash, the volume step being played) runs
@@ -179,10 +180,10 @@ internal class NesCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         )
 
         // The strip shows a run of the 64 slots that follows the selection; the bar under it says where the run stands.
-        val previous = if (friendly) upKeys else leftKeys
-        val next = if (friendly) downKeys else rightKeys
-        val stepsSlots = friendly || advanced.slotKeysLive()
-        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
+        // Left and Right step through the slots while the strip has the cursor; from anywhere else L1 and R1 do, and
+        // the caps at the strip's ends say which.
+        val strip = NesSoundFace.onStrip(st)
+        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, leftKeys, rightKeys, strip, strip, held)
 
         val listening = ctl.auditionHeld || (ctl.editHeld && friendly && st.instField >= 2 && !panel().editBlocked)
         if (listening && (!wasListening || ins !== listenIns)) {
@@ -218,6 +219,8 @@ internal class NesCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
             downKeys = ctl.k(Action.DOWN).uppercase()
             leftKeys = ctl.k(Action.LEFT).uppercase()
             rightKeys = ctl.k(Action.RIGHT).uppercase()
+            chrome.idlePreviousKeys = ctl.k(Action.PREV_CHANNEL).uppercase()
+            chrome.idleNextKeys = ctl.k(Action.NEXT_CHANNEL).uppercase()
             editKeys = ctl.k(Action.EDIT)
             editLr = ctl.editLr()
             words = true
@@ -244,6 +247,7 @@ internal class NesCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
                 val spec = specs.getOrNull(st.instField - 2)
                 description = when {
                     st.instField == -1 -> NesCartWords.MODE
+                    st.instField == NesSoundFace.STRIP -> NesCartWords.slot(st.instrument, editKeys)
                     spec == null -> signal.status
                     spec == NesSoundControl.VOICE -> "${NesCartWords.HINT[spec.ordinal]} ${signal.status}".let { both ->
                         if (chrome.descriptionLines(p, both) <= 2) both else NesCartWords.HINT[spec.ordinal]
@@ -290,6 +294,8 @@ internal class NesCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         val w = p.w - 16
         val n = specs.size
         val perRow = if (n <= 4 || w >= n * 100) n else (n + 1) / 2
+        // The D-pad moves through the controls as they stand: one row, or rows of [perRow].
+        panel().across = if (perRow == n) 0 else perRow
         val lines = (n + perRow - 1) / perRow
         val tall = lines == 1
         val ch = if (tall) TALL_HEIGHT else COMPACT_HEIGHT
