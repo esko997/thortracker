@@ -48,8 +48,9 @@ internal abstract class NesCartPage(protected val v: PaneView, protected val hos
  * The Advanced face of the NES sound editor in the Cartridge look. Under the slot strip runs the Famicom's band
  * with the label of the cartridge the sound belongs to and the sound's pages as tabs; a tab is underlined when its
  * page holds something and dimmed when the channel Listen plays on ignores it. Under the band the settings list
- * stands on the left, top to bottom in the order Up and Down walk it ([CartRows]), and the display on the right
- * shows the page: an envelope's steps ([NesCartEnvelope]), the sample deck ([NesCartSamples]), the waves and the
+ * stands on the left ([CartRows]), and the display on the right shows the page (the D-pad moves as these stand:
+ * [NesInstrumentView.focusMap]; the page tabs and the steps, samples or table on the display are where it finds
+ * them, so the list leaves those rows out): an envelope's steps ([NesCartEnvelope]), the sample deck ([NesCartSamples]), the waves and the
  * N163's RAM ([NesCartWaves]), the FDS modulation table ([NesCartFdsMod]), the SSG envelope ([NesCartSsg]), the
  * rhythm drums. The FM pages (a VRC7 patch, the EPSM's FM and FM Expert) are laid out as the FM kit's editors are:
  * the sound's own rows and the algorithm on the left, the registers on the right ([NesCartVrc7], [NesCartEpsmFm]).
@@ -207,16 +208,6 @@ internal class NesCartAdvanced(private val v: PaneView, private val host: NesCar
     /** Row [row]'s value as its list says it, and whether the row applies as the sound stands. */
     internal fun text(row: Row): String = value[row.ordinal]
     internal fun live(row: Row): Boolean = on[row.ordinal]
-
-    /** Whether Left and Right step through the slots from the row the cursor is on. */
-    fun slotKeysLive(): Boolean {
-        if (st.instField < 0) return false
-        return when (val row = NesInstrumentView.row(st, song)) {
-            Row.NAME, Row.LISTEN, Row.ENVELOPE, Row.STEPS, Row.WAVE_INDEX, Row.WAVE_SAMPLES, Row.MOD_TABLE,
-            Row.KEY, Row.SAMPLES, Row.SAMPLE_NAME, Row.PCM_KEY, Row.PCM_SAMPLES, Row.PCM_NAME -> false
-            else -> !FM_PARAM[row.ordinal] && !EPSM_GRID[row.ordinal]
-        }
-    }
 
     /** What the description line says for [ins] with the cursor where it is; reads the rows afresh when they changed. */
     fun describe(p: Px, ins: NesInstrument): String {
@@ -709,7 +700,7 @@ internal class NesCartAdvanced(private val v: PaneView, private val host: NesCar
             var own = 0
             for (i in 1 until list.size) {
                 val r = list[i]
-                if (FM_PARAM[r.ordinal] || (EPSM_ROW[r.ordinal])) continue
+                if (r == Row.ENVELOPE || FM_PARAM[r.ordinal] || (EPSM_ROW[r.ordinal])) continue
                 addRow(rows, r, plain = true)
                 own++
             }
@@ -745,7 +736,11 @@ internal class NesCartAdvanced(private val v: PaneView, private val host: NesCar
         }
 
         var count = 0
-        for (i in 1 until list.size) { addRow(rows, list[i]); count++ }
+        for (i in 1 until list.size) {
+            val r = list[i]
+            if (r == Row.ENVELOPE || NesInstrumentView.onDisplay(r)) continue
+            addRow(rows, r); count++
+        }
         val lw = (w * 38 / 100).coerceIn(124, 204)
         val lineH = ((bodyH - CartRows.PART) / maxOf(count, 9)).coerceIn(9, 14)
         // Where a tall canvas leaves room under the rows, the voice the sound is heard on is pictured there: the

@@ -38,6 +38,10 @@ internal object NesCartWords {
 
     const val MODE = "Sound: musical controls for the channel you hear. Advanced: every value."
 
+    /** The slot strip on the Sound face, as Advanced's Slot row says it; [edit] selects the sound. It builds a string. */
+    fun slot(slot: Int, edit: String): String =
+        "Sound ${org.thortracker.editor.EditorSession.hex2(slot)} of the bank every channel shares. $edit selects it for entry."
+
     /** Two letters for each 2A03 channel, for the Voice control's chips. */
     val APU_CHANNEL = arrayOf("P1", "P2", "TR", "NO", "DM")
 

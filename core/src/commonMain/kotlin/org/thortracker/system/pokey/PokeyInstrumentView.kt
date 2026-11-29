@@ -14,6 +14,8 @@ import org.thortracker.model.Song
 import org.thortracker.system.SystemView
 import org.thortracker.system.fm.FmControls
 import org.thortracker.system.nes.NesEnvelope
+import org.thortracker.system.panel.FocusMap
+import org.thortracker.system.panel.SoundFocus
 import org.thortracker.ui.PaneView
 import org.thortracker.ui.Painter
 
@@ -63,7 +65,7 @@ object PokeyInstrumentView : SystemView() {
     /** On/off settings: a tap switches them. */
     private val TOGGLES = setOf(Row.CLOCK, Row.DIFFERENCE, Row.MODE)
 
-    private const val COARSE = FmControls.COARSE
+    internal const val COARSE = FmControls.COARSE
     const val NAME_MAX = POKEY_NAME_MAX
 
     fun sound(song: Song, state: ViewState): PokeyInstrument? = song.pokeyInstrument(state.instrument)
@@ -82,6 +84,46 @@ object PokeyInstrumentView : SystemView() {
     private val PITCH_ROWS = HEAD + listOf(Row.LENGTH, Row.LOOP, Row.ENV_RELEASE, Row.MODE, Row.STEPS)
     private val SAMPLE_ROWS = HEAD + listOf(Row.SAMPLE, Row.ROOT, Row.RATE, Row.SAMPLE_LOOP, Row.SAMPLES, Row.SAMPLE_NAME, Row.ADD)
     private val ENVELOPE_ROWS = HEAD + listOf(Row.LENGTH, Row.LOOP, Row.ENV_RELEASE, Row.STEPS)
+
+    /** Where the Advanced list ends and the screen begins, in columns of the face ([PokeyCartSoundPainter]'s 36%). */
+    private const val SPLIT = 36
+
+    /**
+     * The Advanced face as the Cartridge draws it, for one list of [rows]: the mode tab at the header's right, the
+     * strip, then the settings list down the left (every row but the page and the steps) beside the screen, whose
+     * menu line is the page tabs; on an envelope page the steps stand under the tabs, else the tabs are the one
+     * thing to focus on the screen and stand beside the whole list.
+     */
+    private fun advancedMap(rows: List<Row>): FocusMap {
+        val b = FocusMap.Builder()
+            .at(SoundFocus.key(-1), 0, 70, FocusMap.WIDTH)
+            .at(SoundFocus.key(0), 1, 0, FocusMap.WIDTH, selector = true)
+        var line = 2
+        var page = -1
+        var steps = -1
+        for (f in 1 until rows.size) when (val r = rows[f]) {
+            Row.PAGE -> page = f
+            Row.STEPS -> steps = f
+            else -> { b.at(SoundFocus.key(f), line, 0, SPLIT, selector = r == Row.SAMPLES); line++ }
+        }
+        val listed = line - 2
+        if (steps >= 0) {
+            b.at(SoundFocus.key(page), 2, SPLIT, FocusMap.WIDTH, selector = true)
+            b.at(SoundFocus.key(steps), 3, SPLIT, FocusMap.WIDTH, rows = maxOf(1, listed - 1), selector = true)
+        } else b.at(SoundFocus.key(page), 2, SPLIT, FocusMap.WIDTH, rows = maxOf(1, listed), selector = true)
+        return b.build()
+    }
+
+    /** Each row list's map, made once: the lists are the ones [rows] hands out. */
+    private val ROW_LISTS = listOf(SOUND_ROWS_PLAIN, SOUND_ROWS_JOINED, SOUND_ROWS_FILTERED, PITCH_ROWS, SAMPLE_ROWS, ENVELOPE_ROWS)
+    private val ADVANCED_MAPS = Array(ROW_LISTS.size) { advancedMap(ROW_LISTS[it]) }
+
+    /** The Advanced face's map for the showing page. */
+    internal fun focusMap(song: Song, state: ViewState): FocusMap {
+        val rows = rows(song, state)
+        for (i in ROW_LISTS.indices) if (ROW_LISTS[i] === rows) return ADVANCED_MAPS[i]
+        return ADVANCED_MAPS[0]
+    }
 
     fun rows(song: Song, state: ViewState): List<Row> {
         val kind = kind(song, state)
@@ -173,7 +215,9 @@ object PokeyInstrumentView : SystemView() {
         st.instrument = st.instrument.coerceIn(1, PokeySystem.SLOTS)
         st.listenChannel = st.listenChannel.coerceIn(0, song.system.channels.size - 1)
         st.envelope = st.envelope.coerceIn(0, pages(song, st).size - 1)
-        st.instField = st.instField.coerceIn(-1, if (PokeySoundFace.friendly(st)) PokeySoundFace.COUNT + 1 else rows(song, st).size - 1)
+        val friendly = PokeySoundFace.friendly(st)
+        // The Sound face's strip is Advanced's Slot row ([PokeySoundFace.settle]).
+        st.instField = st.instField.coerceIn(PokeySoundFace.STRIP, if (friendly) PokeySoundFace.COUNT + 1 else rows(song, st).size - 1)
         PokeySoundFace.settle(st)
         envelope(song, st)?.let { st.envStep = st.envStep.coerceIn(0, lastStep(it)) }
         st.dpcmSample = st.dpcmSample.coerceIn(0, maxOf(0, song.pokey.samples.size - 1))
@@ -227,43 +271,55 @@ object PokeyInstrumentView : SystemView() {
         envelope(song, st)?.let { st.envStep = st.envStep.coerceIn(0, lastStep(it)) }
     }
 
-    /** Moves to another slot; Listen moves to the channel that slot plays on most. */
-    internal fun moveSlot(v: ViewController, delta: Int) {
+    /**
+     * Moves to another slot; Listen moves to the channel that slot plays on most. A held Edit is used up and blocked
+     * ([block]) unless the move is the strip's own stepping, which a held Edit goes on doing.
+     */
+    internal fun moveSlot(v: ViewController, delta: Int, block: Boolean = true) {
         val st = v.state
         val slot = (st.instrument + delta).coerceIn(1, PokeySystem.SLOTS)
         if (slot == st.instrument) return
-        PokeySoundFace.invalidate(v)
+        if (block) PokeySoundFace.invalidate(v) else PokeySoundFace.panel(st).invalidate()
         val song = v.session.song
         val row = row(song, st)
         val page = page(song, st)
+        val field = st.instField
         st.instrument = slot
         FmControls.mostUsedChannel(song, slot)?.let { st.listenChannel = it }
         keepPage(v, row, page)
+        // The mode tab keeps the cursor: it is no row of the page.
+        if (field < 0) st.instField = field
         publish(v)
     }
 
+    /**
+     * Advanced: bare directions move the cursor as the screen is laid out ([focusMap]); on the strip Left and Right
+     * pick the slot, on the page tabs the page, on the steps the step and on the samples the sample, and past the
+     * ends go on to what stands beside. Edit+direction switches the mode on the mode tab and otherwise changes the
+     * focused value; Clear held on the steps jumps along them.
+     */
     override fun direction(v: ViewController, dx: Int, dy: Int) {
         if (PokeySoundFace.direction(v, dx, dy)) return
         val st = v.state
         val song = v.session.song
-        val rows = rows(song, st)
         val row = row(song, st)
         val e = envelope(song, st)
-        when {
-            v.editHeld -> { v.useEdit(); adjust(v, dx, dy) }
-            row == Row.STEPS && v.clearHeld -> { v.useClear(); if (e != null) st.envStep = (st.envStep + COARSE * dx).coerceIn(0, lastStep(e)) }
-            dy != 0 -> {
-                st.instField = (st.instField - dy).coerceIn(-1, rows.size - 1)
-                st.textPos = 0
-            }
-            row == Row.NAME -> st.textPos = (st.textPos + dx).coerceIn(0, NAME_MAX - 1)
-            row == Row.SAMPLE_NAME -> st.textPos = (st.textPos + dx).coerceIn(0, PokeySample.MAX_NAME - 1)
-            row == Row.LISTEN -> st.listenChannel = (st.listenChannel + dx).mod(song.system.channels.size)
-            row == Row.PAGE -> showPage(v, st.envelope + dx)
-            row == Row.STEPS -> if (e != null) st.envStep = (st.envStep + dx).coerceIn(0, lastStep(e))
-            row == Row.SAMPLES -> st.dpcmSample = (st.dpcmSample + dx).coerceIn(0, maxOf(0, song.pokey.samples.size - 1))
-            else -> moveSlot(v, dx)
+        if (v.editHeld) {
+            v.useEdit()
+            if (st.instField == -1) { if (dx != 0) PokeySoundFace.selectMode(v, dx > 0, true) } else adjust(v, dx, dy)
+            return
         }
+        if (st.instField >= 0 && row == Row.STEPS && v.clearHeld) { v.useClear(); if (e != null) st.envStep = (st.envStep + COARSE * dx).coerceIn(0, lastStep(e)); return }
+        if (dx != 0 && st.instField >= 0) when {
+            st.instField == 0 -> { moveSlot(v, dx, block = false); return }
+            row == Row.PAGE && st.envelope + dx in pages(song, st).indices -> { showPage(v, st.envelope + dx); return }
+            row == Row.STEPS && e != null && st.envStep + dx in 0..lastStep(e) -> { st.envStep += dx; return }
+            row == Row.SAMPLES && st.dpcmSample + dx in song.pokey.samples.indices -> { st.dpcmSample += dx; return }
+        }
+        val next = SoundFocus.move(focusMap(song, st), PokeySoundFace.panel(st), SoundFocus.key(st.instField), dx, dy)
+        if (next == SoundFocus.NONE) return
+        st.instField = SoundFocus.field(next)
+        st.textPos = 0
     }
 
     private fun adjust(v: ViewController, dx: Int, dy: Int) {
@@ -275,10 +331,12 @@ object PokeyInstrumentView : SystemView() {
         val row = row(song, st)
         val ins = sound(song, st) ?: defaultPokeyInstrument(slot)
         val changed = when (row) {
-            Row.SLOT -> { moveSlot(v, dx + COARSE * dy); false }
-            Row.NAME -> session.editPokeyInstrument(slot, "Rename sound") { it.copy(name = NameEdit.edit(it.name, st.textPos, dx + 26 * dy, NAME_MAX)) }
+            Row.SLOT -> { moveSlot(v, dx + COARSE * dy, block = false); false }
+            // A name: Edit+Left/Right moves the letter cursor, Edit+Up/Down changes the letter under it.
+            Row.NAME -> if (dx != 0) { st.textPos = (st.textPos + dx).coerceIn(0, NAME_MAX - 1); false }
+                else session.editPokeyInstrument(slot, "Rename sound") { it.copy(name = NameEdit.edit(it.name, st.textPos, dy, NAME_MAX)) }
             Row.LISTEN -> { st.listenChannel = (st.listenChannel + d).mod(song.system.channels.size); false }
-            Row.PAGE -> { showPage(v, st.envelope + d); false }
+            Row.PAGE -> { showPage(v, (st.envelope + d).coerceIn(0, pages(song, st).size - 1)); false }
             Row.KIND -> switchKind(v, PokeyKind.entries[(kind(song, st).ordinal + d).mod(PokeyKind.entries.size)])
             Row.PRESET -> applyPreset(v, d)
             Row.CLOCK -> session.setPokeyFast(slot, !ins.fast)
@@ -304,7 +362,8 @@ object PokeyInstrumentView : SystemView() {
             Row.RATE -> session.setPokeyRate(slot, stepRate(ins.rate, dx, dy))
             Row.SAMPLE_LOOP -> stepLoop(v, ins, dx, dy)
             Row.SAMPLES -> { st.dpcmSample = (st.dpcmSample + d).coerceIn(0, maxOf(0, song.pokey.samples.size - 1)); false }
-            Row.SAMPLE_NAME -> session.renamePokeySample(st.dpcmSample) { NameEdit.edit(it, st.textPos, dx + 26 * dy, PokeySample.MAX_NAME) }
+            Row.SAMPLE_NAME -> if (dx != 0) { st.textPos = (st.textPos + dx).coerceIn(0, PokeySample.MAX_NAME - 1); false }
+                else session.renamePokeySample(st.dpcmSample) { NameEdit.edit(it, st.textPos, dy, PokeySample.MAX_NAME) }
             Row.ADD -> false
         }
         if (changed) heard(v)
@@ -438,6 +497,10 @@ object PokeyInstrumentView : SystemView() {
             if (!v.auditionHeld) v.session.releaseAudition()
             return
         }
+        if (v.state.instField == PokeySoundFace.STRIP) {
+            if (tap) slotTap(v)
+            return
+        }
         if (v.state.instField < 0) {
             if (tap) PokeySoundFace.selectMode(v, !panel.advanced, true)
             return
@@ -456,9 +519,7 @@ object PokeyInstrumentView : SystemView() {
         val slot = st.instrument
         val ins = sound(song, st)
         val changed = when (row) {
-            Row.SLOT -> if (ins == null) session.setPokeyInstrument(slot, defaultPokeyInstrument(slot), "New sound").also {
-                session.note("Sound ${EditorSession.hex2(slot)}: a new 8-bit sound to start from")
-            } else { publish(v); session.note("Sound ${EditorSession.hex2(slot)} selected for entry"); false }
+            Row.SLOT -> slotTap(v)
             Row.KIND -> switchKind(v, PokeyKind.entries[(kind(song, st).ordinal + 1).mod(PokeyKind.entries.size)])
             Row.PRESET -> applyPreset(v, 1)
             in TOGGLES -> { adjust(v, 1, 0); false }
@@ -490,8 +551,36 @@ object PokeyInstrumentView : SystemView() {
         if (changed && v.auditionHeld) audition(v)
     }
 
+    /** Edit tapped on the slot strip (either face): an empty slot gets a new sound to start from, a sound is selected for entry. */
+    private fun slotTap(v: ViewController): Boolean {
+        val session = v.session
+        val slot = v.state.instrument
+        if (sound(session.song, v.state) == null) {
+            return session.setPokeyInstrument(slot, defaultPokeyInstrument(slot), "New sound").also {
+                session.note("Sound ${EditorSession.hex2(slot)}: a new 8-bit sound to start from")
+            }
+        }
+        publish(v)
+        session.note("Sound ${EditorSession.hex2(slot)} selected for entry")
+        return false
+    }
+
+    /** Clear tapped on the slot strip (either face): the slot is emptied, and notes naming it are refused. */
+    private fun emptySlot(v: ViewController) {
+        val st = v.state
+        val slot = st.instrument
+        val field = st.instField
+        val page = page(v.session.song, st)
+        v.session.setPokeyInstrument(slot, null, "Empty sound")
+        keepPage(v, Row.SLOT, page)
+        if (PokeySoundFace.friendly(st)) st.instField = field
+        v.session.note("Sound ${EditorSession.hex2(slot)} is empty: notes naming it are refused")
+    }
+
     override fun clear(v: ViewController) {
-        if (v.state.instField < 0 || (PokeySoundFace.panel(v.state).editBlocked && v.editHeld)) return
+        if (PokeySoundFace.panel(v.state).editBlocked && v.editHeld) return
+        if (v.state.instField == PokeySoundFace.STRIP) { emptySlot(v); return }
+        if (v.state.instField < 0) return
         if (PokeySoundFace.friendly(v.state) && v.state.instField >= 2) return
         val st = v.state
         val session = v.session
@@ -500,12 +589,7 @@ object PokeyInstrumentView : SystemView() {
         val row = row(song, st)
         val reset = PokeyInstrument()
         when (row) {
-            Row.SLOT -> {
-                val page = page(song, st)
-                session.setPokeyInstrument(slot, null, "Empty sound")
-                keepPage(v, row, page)
-                session.note("Sound ${EditorSession.hex2(slot)} is empty: notes naming it are refused")
-            }
+            Row.SLOT -> emptySlot(v)
             Row.NAME -> session.renamePokey(slot) { ViewController.deleteChar(it, st.textPos) }
             Row.KIND -> if (sound(song, st) != null) switchKind(v, PokeyKind.TONE)
             Row.PRESET -> {
@@ -564,7 +648,6 @@ object PokeyInstrumentView : SystemView() {
         val kind = envelopeKind(song, st)
         val onEnvelope = kind != null && row !in HEAD
         when (a) {
-            Action.PREV_CHANNEL, Action.NEXT_CHANNEL -> showPage(v, st.envelope + if (a == Action.NEXT_CHANNEL) 1 else -1)
             Action.COPY -> if (onEnvelope) session.copyPokeyEnvelope(slot, kind!!) else session.copyPokeyInstrument(slot)
             Action.PASTE -> {
                 val page = page(song, st)
@@ -595,6 +678,7 @@ object PokeyInstrumentView : SystemView() {
         return true
     }
 
+    /** Most important first, for a footer with room for three or four: move, change, the sound, Listen. */
     override fun hints(v: ViewController, h: MutableList<Hint>) {
         if (PokeySoundFace.friendly(v.state) || v.state.instField == -1) { PokeySoundFace.hints(v, h); return }
         val st = v.state
@@ -603,40 +687,58 @@ object PokeyInstrumentView : SystemView() {
         val ins = sound(song, st)
         val clear = v.k(Action.CLEAR)
         val edit = v.k(Action.EDIT)
+        val listen = Hint(v.k(Action.AUDITION), "Listen on POKEY ${listenChannel(st, ins) + 1}")
+        // The row's own change and what Clear sets it to, for the rows that are values.
+        var change: Hint? = null
+        var cleared: String? = null
         when (row) {
             Row.SLOT -> {
-                h += Hint(v.lr(), "Sound slot"); h += Hint(v.editUd(), "$COARSE slots")
+                h += Hint(v.lr(), "Sound"); h += Hint(v.ud(), "Move")
                 h += Hint(edit, if (ins == null) "Make a sound here" else "Use for entry")
+                h += Hint(v.editUd(), "$COARSE slots")
                 h += Hint(clear, "Empty the slot")
             }
-            Row.NAME, Row.SAMPLE_NAME -> { h += Hint(v.lr(), "Letter position"); h += Hint(v.editLr(), "Change letter"); h += Hint(clear, "Delete letter") }
-            Row.LISTEN -> h += Hint(v.lr(), "Channel Listen plays on")
-            Row.PAGE -> h += Hint(v.lr(), "Page")
-            Row.KIND -> { h += Hint(v.editLr(), "Kind"); h += Hint(edit, "Next kind"); h += Hint(clear, "8-bit") }
-            Row.PRESET -> { h += Hint(v.editLr(), "Start from a preset"); h += Hint(clear, "New 8-bit sound") }
-            Row.CLOCK -> { h += Hint(edit, "1.79 MHz / ${baseText(song)} base"); h += Hint(clear, "Base clock") }
-            Row.DIFFERENCE -> { h += Hint(edit, "Difference on / off"); h += Hint(clear, "Off") }
-            Row.MODE -> { h += Hint(edit, "Relative / absolute"); h += Hint(clear, "Absolute") }
-            Row.FILTER -> { h += Hint(v.editLr(), "Offset ±1 (${v.ud()} ±$COARSE)"); h += Hint(clear, "Offset 1") }
-            Row.PARTNER_DIST -> { h += Hint(v.editLr(), "Distortion"); h += Hint(clear, "A (pure tone)") }
-            Row.PARTNER_VOL -> { h += Hint(v.editLr(), "Volume ±1 (${v.ud()} ±4)"); h += Hint(clear, "Silent") }
+            Row.PAGE -> { h += Hint(v.lr(), "Page"); h += Hint(v.ud(), "Move"); h += Hint(v.channels(), "Sound") }
             Row.STEPS -> {
-                h += Hint(v.lr(), "Step"); h += Hint(v.editUd(), "Value"); h += Hint(v.editLr(), "Draw value along")
-                h += Hint(clear, "Delete step")
+                h += Hint(v.lr(), "Step"); h += Hint(v.editUd(), "Value"); h += Hint(v.channels(), "Sound"); h += listen
+                h += Hint(v.editLr(), "Draw value along"); h += Hint(clear, "Delete step")
             }
-            Row.LENGTH -> { h += Hint(v.editLr(), "Steps ±1 (${v.ud()} ±$COARSE)"); h += Hint(clear, "Empty envelope") }
-            Row.LOOP -> { h += Hint(v.editLr(), "Loop start"); h += Hint(clear, "No loop") }
-            Row.ENV_RELEASE -> { h += Hint(v.editLr(), "Release step"); h += Hint(clear, "No release") }
-            Row.SAMPLE -> { h += Hint(v.editLr(), "Song sample"); h += Hint(edit, "Play the listed sample"); h += Hint(clear, "First sample") }
-            Row.ROOT -> { h += Hint(v.editLr(), "Semitone (${v.ud()} octave)"); h += Hint(clear, PokeySystem.noteName(PokeyInstrument.DEFAULT_ROOT)) }
-            Row.RATE -> { h += Hint(v.editLr(), "±10 Hz (${v.ud()} import rates)"); h += Hint(clear, "${PokeyInstrument.DEFAULT_RATE} Hz") }
-            Row.SAMPLE_LOOP -> { h += Hint(v.editLr(), "Loop start (${v.ud()} ¹⁄₁₆)"); h += Hint(edit, "Loop on / off"); h += Hint(clear, "Play once") }
-            Row.SAMPLES -> { h += Hint(v.lr(), "Sample"); h += Hint(edit, "This sound plays it"); h += Hint(clear, "Delete sample") }
-            Row.ADD -> h += Hint(edit, "Starter kit or .wav file")
+            Row.SAMPLES -> {
+                h += Hint(v.lr(), "Sample"); h += Hint(edit, "This sound plays it"); h += Hint(v.channels(), "Sound"); h += listen
+                h += Hint(clear, "Delete sample")
+            }
+            Row.NAME, Row.SAMPLE_NAME -> {
+                h += Hint(v.keys.dpad(), "Move"); h += Hint(v.editUd(), "Change letter"); h += Hint(v.editLr(), "Letter cursor")
+                h += Hint(clear, "Delete letter")
+            }
+            Row.LISTEN -> change = Hint(v.editLr(), "Channel Listen plays on")
+            Row.KIND -> { change = Hint(v.editLr(), "Kind"); cleared = "8-bit" }
+            Row.PRESET -> { change = Hint(v.editLr(), "Start from a preset"); cleared = "New 8-bit sound" }
+            Row.CLOCK -> { change = Hint(edit, "1.79 MHz / ${baseText(song)} base"); cleared = "Base clock" }
+            Row.DIFFERENCE -> { change = Hint(edit, "Difference on / off"); cleared = "Off" }
+            Row.MODE -> { change = Hint(edit, "Relative / absolute"); cleared = "Absolute" }
+            Row.FILTER -> { change = Hint(v.editLr(), "Offset ±1 (${v.ud()} ±$COARSE)"); cleared = "Offset 1" }
+            Row.PARTNER_DIST -> { change = Hint(v.editLr(), "Distortion"); cleared = "A (pure tone)" }
+            Row.PARTNER_VOL -> { change = Hint(v.editLr(), "Volume ±1 (${v.ud()} ±4)"); cleared = "Silent" }
+            Row.LENGTH -> { change = Hint(v.editLr(), "Steps ±1 (${v.ud()} ±$COARSE)"); cleared = "Empty envelope" }
+            Row.LOOP -> { change = Hint(v.editLr(), "Loop start"); cleared = "No loop" }
+            Row.ENV_RELEASE -> { change = Hint(v.editLr(), "Release step"); cleared = "No release" }
+            Row.SAMPLE -> { change = Hint(v.editLr(), "Song sample"); cleared = "First sample" }
+            Row.ROOT -> { change = Hint(v.editLr(), "Semitone (${v.ud()} octave)"); cleared = PokeySystem.noteName(PokeyInstrument.DEFAULT_ROOT) }
+            Row.RATE -> { change = Hint(v.editLr(), "±10 Hz (${v.ud()} import rates)"); cleared = "${PokeyInstrument.DEFAULT_RATE} Hz" }
+            Row.SAMPLE_LOOP -> { change = Hint(v.editLr(), "Loop start (${v.ud()} ¹⁄₁₆)"); cleared = "Play once" }
+            Row.ADD -> change = Hint(edit, "Starter kit or .wav file")
         }
-        if (row !in HEAD && row != Row.STEPS && row != Row.SAMPLES && row != Row.SAMPLE_NAME) h += Hint(v.lr(), "Sound slot")
-        h += Hint(v.channels(), "Page")
-        h += Hint(v.k(Action.AUDITION), "Listen on POKEY ${listenChannel(st, ins) + 1}")
+        if (change != null) {
+            h += Hint(v.keys.dpad(), "Move")
+            h += change
+            h += Hint(v.channels(), "Sound")
+            h += listen
+            if (row == Row.KIND) h += Hint(edit, "Next kind")
+            if (row == Row.SAMPLE) h += Hint(edit, "Play the listed sample")
+            if (row == Row.SAMPLE_LOOP) h += Hint(edit, "Loop on / off")
+            if (cleared != null) h += Hint(clear, cleared)
+        } else if (row != Row.STEPS && row != Row.SAMPLES) h += listen
         if (ins?.kind != PokeyKind.SAMPLE) h += Hint(v.octaves(), "Listen at ${PokeySystem.noteName(v.defaultNote())}")
         h += Hint(v.copyPaste(), if (envelopeKind(song, st) != null && row !in HEAD) "Copy/paste envelope" else "Copy/paste sound")
     }
@@ -651,23 +753,29 @@ object PokeyInstrumentView : SystemView() {
         val channels = keys.pair(Action.PREV_CHANNEL, Action.NEXT_CHANNEL)
         val editLr = keys.held(Action.EDIT, lr)
         val editUd = keys.held(Action.EDIT, ud)
+        val dpad = keys.dpad()
         return listOf(
             "Sound face" to listOf(
-                ud to "Choose an instrument slot; $lr cycles mode, name and musical controls",
-                editLr to "Shape the selected control; on Name change a letter, $editUd moves the caret",
+                dpad to "Move the cursor the way you press, as the page is laid out: $ud between the header (name and Sound / Advanced), " +
+                    "the sound strip and the controls, $lr along a row",
+                lr to "On the sound strip: choose the sound ($editUd: $COARSE at a time)",
+                channels to "Previous / next sound, from anywhere on the page, on both faces",
+                keys.held(Action.EDIT, dpad) to "Shape the focused control; on Name $editLr moves the letter cursor and $editUd changes the letter",
                 "Sound / Advanced" to "Switch faces without changing the patch. Advanced retains every page and sample tool",
                 "Voice" to "8-bit, paired 16-bit, high-pass, all-channel 16-bit high-pass or samples; the channel lamps show ownership",
                 "Custom" to "Programs stay intact. A contour choice explicitly replaces only volume; distortion programs require Advanced",
             ),
             "Instruments" to listOf(
-                ud to "Sound slot, name, Listen channel, kind, page, then the page's settings",
-                lr to "On settings: the sound slot; on envelope steps: the step; on names: the letter",
-                channels to "Pages: Sound, then the Volume, Arpeggio, Pitch and Distortion envelopes; sample sounds: Sound, Sample, Arpeggio, Pitch",
-                "Listen on" to "The channel $listen plays the sound on (POKEY 1-4). A kind that cannot play there listens on its first channel. " +
+                dpad to "Advanced moves the same way: the strip, then the settings down the left beside the screen, whose top line is the " +
+                    "page tabs; on an envelope page the steps stand under the tabs",
+                lr to "On the page tabs: Sound, then the Volume, Arpeggio, Pitch and Distortion envelopes (sample sounds: Sound, Sample, " +
+                    "Arpeggio, Pitch); on the steps: the step; on Samples: the sample. Past the ends they move on to what stands beside",
+                channels to "Previous / next sound, from anywhere",
+                "Listen on" to "The channel $listen plays the sound on (POKEY 1-4, $editLr changes it). A kind that cannot play there listens on its first channel. " +
                     "Holding $edit on a setting sounds the sound and every change restarts it",
                 editLr to "Change the value ($editUd in bigger steps); lists step through their choices",
-                "$clear tap" to "The setting's default; on Slot: empty the slot (notes naming it are refused)",
-                "$edit on Slot" to "An empty slot gets a new 8-bit pure tone to start from; Kind or Preset make another",
+                "$clear tap" to "The setting's default; on the sound strip: empty the slot (notes naming it are refused)",
+                "$edit on the strip" to "An empty slot gets a new 8-bit pure tone to start from; Kind or Preset make another",
             ),
             "Kinds and channels" to listOf(
                 "8-bit" to "One channel, any of POKEY 1-4: 256 pitches per clock, coarse in the high notes",

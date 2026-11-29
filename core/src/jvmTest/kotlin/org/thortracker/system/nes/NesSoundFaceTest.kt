@@ -50,26 +50,35 @@ class NesSoundFaceTest {
         }
     }
 
-    @Test fun bareAxesNavigateWithoutEditingAndModeIsInTheHorizontalRing() {
+    @Test fun bareDirectionsMoveTheCursorAsTheFaceStandsWithoutEditing() {
         val session = EditorSession(NesSystem.blank())
         val v = view(session)
         val before = session.song
         assertEquals(2, v.state.instField)
-        v.tap(Action.DOWN)
-        assertEquals(2, v.state.instrument); assertEquals(2, v.state.instField)
+        // Right walks the controls in a row; Up goes to the strip, where Left and Right pick the sound.
+        val n = NesSoundFace.controls(session.song, v.state).size
+        for (field in 3..n + 1) { v.tap(Action.RIGHT); assertEquals(field, v.state.instField) }
+        v.tap(Action.RIGHT)
+        assertEquals("the row's right edge", n + 1, v.state.instField)
         v.tap(Action.UP)
+        assertEquals(NesSoundFace.STRIP, v.state.instField)
+        v.tap(Action.RIGHT)
+        assertEquals(2, v.state.instrument); assertEquals(NesSoundFace.STRIP, v.state.instField)
+        v.tap(Action.LEFT)
         assertEquals(1, v.state.instrument)
-        for (field in listOf(3, 4, 5, -1, 1, 2)) {
-            v.tap(Action.RIGHT); assertEquals(field, v.state.instField)
-        }
-        v.tap(Action.LEFT); v.tap(Action.LEFT)
+        // Up from the strip, under the column the cursor came from (the last control): the mode tab; the name beside it.
+        v.tap(Action.UP)
+        assertEquals(-1, v.state.instField)
+        v.tap(Action.LEFT)
+        assertEquals(1, v.state.instField)
+        v.tap(Action.RIGHT)
         assertEquals(-1, v.state.instField)
         v.edit(Action.RIGHT)
         assertTrue(NesSoundFace.panel(v.state).advanced)
         v.tap(Action.DOWN)
         assertEquals(0, v.state.instField)
         v.tap(Action.RIGHT)
-        assertEquals(2, v.state.instrument) // Advanced retains horizontal slot navigation.
+        assertEquals(2, v.state.instrument) // Advanced's strip picks the slot too.
         v.tap(Action.UP)
         assertEquals(-1, v.state.instField)
         v.tap(Action.EDIT)
@@ -126,12 +135,13 @@ class NesSoundFaceTest {
         val v = view(session)
         v.state.instField = 1
         val before = sound(v)
+        // Edit+Left/Right move the letter cursor, Edit+Up/Down change the letter: the name is spatial too.
         v.press(Action.EDIT)
-        repeat(EditorSession.MAX_NAME + 4) { v.tap(Action.DOWN) }
+        repeat(EditorSession.MAX_NAME + 4) { v.tap(Action.RIGHT) }
         assertEquals(EditorSession.MAX_NAME - 1, v.state.textPos)
-        repeat(EditorSession.MAX_NAME + 4) { v.tap(Action.UP) }
+        repeat(EditorSession.MAX_NAME + 4) { v.tap(Action.LEFT) }
         assertEquals(0, v.state.textPos)
-        v.tap(Action.RIGHT)
+        v.tap(Action.UP)
         v.release(Action.EDIT)
         assertEquals(before.copy(name = NameEdit.edit(before.name, 0, 1, EditorSession.MAX_NAME)), sound(v))
     }

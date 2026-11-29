@@ -181,7 +181,7 @@ class GbaUiWorkflowTest {
         assertSame(before, s.song)
         assertEquals(label, s.undoLabel)
         assertEquals(31, s.song.gba.instrument(1)!!.fadeout)
-        v.tap(Action.DOWN)
+        v.tap(Action.NEXT_CHANNEL) // L1/R1 pick the sound from anywhere
         assertEquals(2, v.state.instrument)
         assertSame(before, s.song)
     }

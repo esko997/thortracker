@@ -93,9 +93,9 @@ internal object NesPcmPage {
             }
             Row.PCM_LOOP -> if (!needsMapping(v)) session.editPcmMapping(slot, key, "Set PCM $keyName loop") { it.copy(loop = !it.loop) }
             Row.PCM_SAMPLES -> st.dpcmSample = (st.dpcmSample + dx + dy).coerceIn(0, maxOf(0, samples.size - 1))
-            Row.PCM_NAME -> session.editPcmSample(st.dpcmSample, "Rename PCM sample") {
-                it.copy(name = NameEdit.edit(it.name, st.textPos, dx + 26 * dy, Pcm.MAX_NAME))
-            }
+            // A name: Edit+Left/Right moves the letter cursor, Edit+Up/Down changes the letter under it.
+            Row.PCM_NAME -> if (dx != 0) st.textPos = (st.textPos + dx).coerceIn(0, Pcm.MAX_NAME - 1)
+                else session.editPcmSample(st.dpcmSample, "Rename PCM sample") { it.copy(name = NameEdit.edit(it.name, st.textPos, dy, Pcm.MAX_NAME)) }
             Row.PCM_LOOP_START -> session.editPcmSample(st.dpcmSample, "Set PCM loop start") {
                 // ←→ a hundredth of the sample, ↑↓ a tenth.
                 val step = maxOf(1, it.data.size / 100)
@@ -173,13 +173,10 @@ internal object NesPcmPage {
             Row.PCM_LOOP -> h += Hint(edit, "Loop on / off")
             Row.PCM_SPREAD -> h += Hint(edit, "Map an octave either way")
             Row.PCM_SAMPLES -> { h += Hint(v.lr(), "Sample"); h += Hint(edit, "Map to key"); h += Hint(clear, "Delete sample") }
-            Row.PCM_NAME -> { h += Hint(v.lr(), "Letter position"); h += Hint(v.editLr(), "Change letter"); h += Hint(clear, "Delete letter") }
             Row.PCM_LOOP_START -> { h += Hint(v.editLr(), "Loop start ±1% (${v.ud()} ±10%)"); h += Hint(clear, "Whole sample") }
             Row.PCM_ADD -> h += Hint(edit, "Import a .wav file")
             else -> Unit
         }
-        if (row == Row.PCM_SAMPLE || row == Row.PCM_PITCH || row == Row.PCM_LOOP || row == Row.PCM_SPREAD || row == Row.PCM_LOOP_START ||
-            row == Row.PCM_ADD) h += Hint(v.lr(), "Sound slot")
     }
 
     fun helpRows(keys: Keymap): List<Pair<String, String>> {

@@ -91,9 +91,9 @@ internal object NesDpcmPage {
                 it.copy(dmcInitial = (it.dmcInitial + dx + COARSE_LEVEL * dy).coerceIn(-1, DpcmSample.DMC_INITIAL.last))
             }
             Row.SAMPLES -> st.dpcmSample = (st.dpcmSample + dx + dy).coerceIn(0, maxOf(0, samples.size - 1))
-            Row.SAMPLE_NAME -> session.editDpcmSample(st.dpcmSample, "Rename sample") {
-                it.copy(name = NameEdit.edit(it.name, st.textPos, dx + 26 * dy, DpcmSample.MAX_NAME))
-            }
+            // A name: Edit+Left/Right moves the letter cursor, Edit+Up/Down changes the letter under it.
+            Row.SAMPLE_NAME -> if (dx != 0) st.textPos = (st.textPos + dx).coerceIn(0, DpcmSample.MAX_NAME - 1)
+                else session.editDpcmSample(st.dpcmSample, "Rename sample") { it.copy(name = NameEdit.edit(it.name, st.textPos, dy, DpcmSample.MAX_NAME)) }
             Row.SAMPLE_LEVEL -> session.editDpcmSample(st.dpcmSample, "Set sample level") {
                 it.copy(dmcInitial = (it.dmcInitial + dx + COARSE_LEVEL * dy).coerceIn(DpcmSample.DMC_INITIAL))
             }
@@ -162,12 +162,10 @@ internal object NesDpcmPage {
             Row.SAMPLE_LOOP -> h += Hint(edit, "Loop on / off")
             Row.LEVEL -> { h += Hint(v.editLr(), "Level ±2 (${v.ud()} ±16)"); h += Hint(clear, "Sample's own") }
             Row.SAMPLES -> { h += Hint(v.lr(), "Sample"); h += Hint(edit, "Map to key"); h += Hint(clear, "Delete sample") }
-            Row.SAMPLE_NAME -> { h += Hint(v.lr(), "Letter position"); h += Hint(v.editLr(), "Change letter"); h += Hint(clear, "Delete letter") }
             Row.SAMPLE_LEVEL -> { h += Hint(v.editLr(), "Level ±2 (${v.ud()} ±16)"); h += Hint(clear, "Level 64") }
             Row.ADD -> h += Hint(edit, "Starter kit or file")
             else -> Unit
         }
-        if (row == Row.SAMPLE || row == Row.PITCH || row == Row.SAMPLE_LOOP || row == Row.LEVEL || row == Row.SAMPLE_LEVEL || row == Row.ADD) h += Hint(v.lr(), "Sound slot")
     }
 
     fun helpRows(keys: Keymap): List<Pair<String, String>> {

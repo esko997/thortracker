@@ -81,6 +81,9 @@ internal object GbaCartWords {
 
     const val PAGE_TEXT = "What the screen shows: the sample, the key map, or an envelope."
     const val LISTEN = "The lane Listen plays on: one of the eight voices Maxmod mixes."
+
+    /** The strip of the 64 slots; [edit] is the button that picks one to enter. It builds a string. */
+    fun slot(edit: String): String = "The 64 sound slots. $edit picks this one to enter."
     const val KEYMAP_KEY = "The key the map's cursor is on, and the note Listen plays. Tap a key."
 
     fun enabled(pan: Boolean) = if (pan) "Whether the pan envelope moves notes across. Off: the sample's pan." else
