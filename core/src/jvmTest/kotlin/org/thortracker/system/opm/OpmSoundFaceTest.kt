@@ -76,5 +76,11 @@ class OpmSoundFaceTest {
         OpmSoundFace.selectMode(v, true)
         v.tap(Action.RIGHT); v.release(Action.EDIT)
         assertSame(before, session.song)
+        // R1 picks the next sound from a control and leaves the cursor where it was; a held Edit is used up by it.
+        OpmSoundFace.selectMode(v, false)
+        v.press(Action.EDIT); v.tap(Action.NEXT_CHANNEL); v.tap(Action.RIGHT); v.release(Action.EDIT)
+        assertEquals(2, v.state.instrument)
+        assertEquals(2, v.state.instField)
+        assertSame(before, session.song)
     }
 }

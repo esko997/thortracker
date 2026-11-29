@@ -171,6 +171,27 @@ class SoundFaceChromeTest {
             val p = Panel(fixture)
             val before = p.session.song
             p.state.instField = 2
+            if (fixture.family == "opm") {
+                // The YM2151 follows the screen: up through the strip to the name, Edit+Left/Right for its caret.
+                p.key(Action.UP); assertEquals(SoundFaceBinding.STRIP, p.state.instField)
+                p.key(Action.UP); assertEquals(1, p.state.instField)
+                p.pane.controller.press(Action.EDIT)
+                repeat(40) { p.key(Action.RIGHT) }
+                assertEquals(15, p.state.textPos)
+                repeat(40) { p.key(Action.LEFT) }
+                assertEquals(0, p.state.textPos)
+                p.pane.controller.release(Action.EDIT)
+                p.key(Action.RIGHT); assertEquals(-1, p.state.instField)
+                p.key(Action.EDIT); assertTrue(p.state.soundPanel(fixture.family).advanced)
+                p.key(Action.EDIT); assertFalse(p.state.soundPanel(fixture.family).advanced)
+                p.key(Action.DOWN); assertEquals(SoundFaceBinding.STRIP, p.state.instField)
+                p.key(Action.DOWN); assertEquals("under the mode tab: the last control", 7, p.state.instField)
+                p.key(Action.NEXT_CHANNEL); assertEquals(61, p.state.instrument)
+                assertEquals(7, p.state.instField)
+                p.key(Action.PREV_CHANNEL); assertEquals(60, p.state.instrument)
+                assertSame(before, p.session.song)
+                continue
+            }
             p.key(Action.LEFT); assertEquals(1, p.state.instField)
             p.pane.controller.press(Action.EDIT)
             repeat(40) { p.key(Action.DOWN) }
@@ -364,12 +385,13 @@ class SoundFaceChromeTest {
             p.tap(p.painter.nameTarget())
             val request = host.requests.single()
             when (change) {
-                0 -> { p.key(Action.DOWN); p.key(Action.UP) }
+                0 -> if (fixture.family == "opm") { p.key(Action.NEXT_CHANNEL); p.key(Action.PREV_CHANNEL) } else { p.key(Action.DOWN); p.key(Action.UP) }
                 1 -> p.session.replaceSong(fixture.song)
                 2 -> { p.tap(p.painter.modeRect(true)); p.draw(); p.tap(p.painter.modeRect(false)) }
                 else -> {
+                    // A letter changed from the controller (Edit+Up on the YM2151, whose Edit+Right moves the caret).
                     p.pane.controller.press(Action.EDIT)
-                    p.key(Action.RIGHT)
+                    p.key(if (fixture.family == "opm") Action.UP else Action.RIGHT)
                     p.pane.controller.release(Action.EDIT)
                 }
             }

@@ -73,11 +73,21 @@ an instrument. A patch outside a musical control's recognized choices stays **Cu
 no invented slider position. Deliberate edits own only the fields listed below.
 
 - Touch: tap Sound/Advanced; move a control horizontally. Hold X or A to hear accepted edits.
-- Sound controller: **Up/Down selects the instrument slot; Left/Right cycles controls;
-  hold A + Left/Right to adjust.** New Sound views focus the first musical control. X listens.
-  The horizontal cycle also includes Name and Sound/Advanced: A switches faces on the mode
-  selector; on Name, A+Left/Right edits a letter and A+Up/Down moves the letter cursor.
-  Advanced retains its existing precise-editor navigation.
+- Game Boy and OPM controller, both faces: **the D-pad moves the cursor the way you press, as
+  the page is laid out.** Up/Down move between the header (Name, Sound/Advanced), the sound
+  strip, the Game Boy's bank tabs and the controls or the Advanced list; Left/Right move along a
+  row and off its end to whatever stands beside it (Advanced's list has the screen beside it,
+  the YM2151 Expert grid moves as a grid of registers by operators). Vertical moves remember the
+  column they started from. On the strip Left/Right pick the sound, on bank or page tabs the
+  bank or page; **L1/R1 pick the previous or next sound from anywhere**, as they pick the
+  channel in Pattern. **Hold A + a direction to change the focused value** (A+Up/Down in bigger
+  steps where a control has them); on Name, A+Left/Right moves the letter cursor and A+Up/Down
+  changes the letter. New Sound views focus the first musical control. X listens. The shared
+  model is `system/panel/SoundFocus.kt`: one small map per face, built once.
+- Other chips' Sound controller: **Up/Down selects the instrument slot; Left/Right cycles
+  controls; hold A + Left/Right to adjust.** The horizontal cycle also includes Name and
+  Sound/Advanced: A switches faces on the mode selector; on Name, A+Left/Right edits a letter
+  and A+Up/Down moves the letter cursor. Advanced retains its existing precise-editor navigation.
 - A continuous edit is one Undo. Mode/slot changes and Undo end stale pointer edits. A held
   across a mode change must be released before it can change a different control.
 - The instrument list uses the same typography, geometry and hit targets in both faces;
@@ -95,7 +105,8 @@ lettering is an original small bitmap alphabet, not a copied console font or log
 ## Game Boy — pixel LCD
 
 Four olive/near-black shades, integer-pixel lettering, stepped selectors and real chip diagrams.
-Pulse, Wave and Noise all start in Sound. L1/R1 switches banks.
+Pulse, Wave and Noise all start in Sound. The bank tabs at the top of the screen take the cursor:
+Left/Right there switch banks. L1/R1 pick the sound.
 
 | Bank | Controls | Exact ownership and limits |
 | --- | --- | --- |

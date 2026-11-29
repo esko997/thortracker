@@ -619,7 +619,7 @@ An MSX SCC song (**Menu → Files → New blank song → MSX SCC… → Konami S
 
 ### OPM (YM2151) instruments and the chip's shared LFO, noise and CSM
 
-An OPM song (**Menu → Files → New blank song → OPM FM (YM2151)**; **Load demo** has *Sharp Corners*) plays a Yamaha **YM2151**, the X68000's sound chip, at the X68000's **4 MHz** clock: eight 4-operator FM channels **FM 1-8**, stereo, each with up to four effect columns, notes D#0 to D-8 at true pitch (A-4 = 440 Hz; the 4 MHz clock plays the chip's key codes 192 cents sharp, which the player corrects). It runs Thor Tracker's own player on ymfm's YM2151, 60 ticks per second times the song's multispeed, and exports **VGM** (and WAV, as every system). One bank of 64 sounds; the instrument view has three pages (**L1/R1**): **Sound** — curated controls (**Preset**, the eight **Algorithms** drawn as operator diagrams, **Ratios** with fine detune DT1 and the OPM's coarse detune **DT2** for bell and metal tones, brightness, level, feedback, attack, decay, sustain, sustain rate, release, tone decay, key scaling, vibrato (PMS) and tremolo (AMS) sensitivities); **Expert** — algorithm, feedback, PMS, AMS and every operator register (DT1, MUL, TL, KS, AR, AM, D1R, DT2, D2R, D1L, RR) as a grid; **Drum** — drum presets, the pitch sweep and **Noise**. There are no chords (every channel is one chip channel).
+An OPM song (**Menu → Files → New blank song → OPM FM (YM2151)**; **Load demo** has *Sharp Corners*) plays a Yamaha **YM2151**, the X68000's sound chip, at the X68000's **4 MHz** clock: eight 4-operator FM channels **FM 1-8**, stereo, each with up to four effect columns, notes D#0 to D-8 at true pitch (A-4 = 440 Hz; the 4 MHz clock plays the chip's key codes 192 cents sharp, which the player corrects). It runs Thor Tracker's own player on ymfm's YM2151, 60 ticks per second times the song's multispeed, and exports **VGM** (and WAV, as every system). One bank of 64 sounds; Advanced has three pages (its page tabs, under the Listen channel): **Sound** — curated controls (**Preset**, the eight **Algorithms** drawn as operator diagrams, **Ratios** with fine detune DT1 and the OPM's coarse detune **DT2** for bell and metal tones, brightness, level, feedback, attack, decay, sustain, sustain rate, release, tone decay, key scaling, vibrato (PMS) and tremolo (AMS) sensitivities); **Expert** — algorithm, feedback, PMS, AMS and every operator register (DT1, MUL, TL, KS, AR, AM, D1R, DT2, D2R, D1L, RR) as a grid; **Drum** — drum presets, the pitch sweep and **Noise**. There are no chords (every channel is one chip channel).
 
 Some of the YM2151 exists once for the whole chip, so it is song data, not instrument data. The Song view lists it after the shared rows, and effects change it while the song plays: the **LFO** (frequency `Lxx`, waveform saw/square/triangle/noise `Wxx`, amplitude depth AMD `Txx`, pitch depth PMD `Vxx`; each sound only says how much of it it takes, with PMS/AMS, or `Hxy` per channel), the **noise generator** (it exists only on FM 8's fourth operator: a sound with **Noise** on plays on FM 8 alone, `Nxx` changes its frequency there) and **CSM** (`Xxx` on/off; timer A, `Qxx`, keys on every channel's operators 62500 / (1024 − NA) times per second, retriggering released voices into a buzzing, formant-like tone). The Pattern inspector shows the state of all three at the cursor.
 
@@ -692,17 +692,28 @@ synthesis engines. They share the instrument list and document Undo history. Swi
 does not convert or normalize a native patch. A Sound control labelled **Custom** means its
 native values do not match one of that control's choices; opening the face preserves them.
 
-1. In **Sound**, **Up/Down** chooses the slot and **Left/Right** cycles controls.
-   Hold **A+Left/Right** to adjust; **X** auditions. The horizontal cycle also reaches **Name**
-   and **Sound/Advanced**; press **A** on the face selector to switch.
+1. On **Game Boy** and **OPM (YM2151)**, the D-pad moves the cursor the way you press, as the
+   page is laid out, on both faces: **Up/Down** between the header (**Name** and
+   **Sound/Advanced**), the sound strip, the Game Boy's bank tabs and the controls (on
+   Advanced, the settings list), **Left/Right** along a row. On the sound strip **Left/Right**
+   picks the sound, on the bank or page tabs the bank or page; **L1/R1** picks the previous or
+   next sound from anywhere. Hold **A** + a direction to change the focused control (**A+Up/Down**
+   in bigger steps where a control has them); on **Name**, **A+Left/Right** moves the letter
+   cursor and **A+Up/Down** changes the letter. **X** auditions; press **A** on the
+   Sound/Advanced tab to switch. The YM2151's Expert grid moves as a grid: Up/Down through the
+   registers, Left/Right through the operators.
+
+   On the other chips, **Up/Down** chooses the slot and **Left/Right** cycles controls in
+   **Sound**. Hold **A+Left/Right** to adjust. The horizontal cycle also reaches **Name** and
+   **Sound/Advanced**; press **A** on the face selector to switch.
 2. Use the musical controls for focused changes: Game Boy **Shape/Length** gives a short
    pluck or held sound; SID **Pulse/Color** shapes PWM and filter programs; Mega Drive FM
    **Brightness/Edge** changes modulation and feedback without replacing the whole voice.
    Controls differ by chip and voice type; unavailable controls reflect native limits.
 3. Use **Advanced** for exact envelopes, table steps, operator registers, wave/sample data or
-   mappings. Its navigation is editor-specific: follow the on-screen hints and **L1/R1**
-   bank/page controls. On Sound's Name control, **A+Left/Right** edits the letter and
-   **A+Up/Down** moves the letter cursor.
+   mappings. Apart from Game Boy and OPM, its navigation is editor-specific: follow the
+   on-screen hints and **L1/R1** bank/page controls. On those chips' Sound Name control,
+   **A+Left/Right** edits the letter and **A+Up/Down** moves the letter cursor.
 4. Touch **Sound/Advanced** to switch faces; drag musical controls horizontally.
    Hold **X** or **A** while changing a control to hear accepted edits.
    **Select+L1/R1**, or **L2+Left/Right** in sound views, changes the listening octave.

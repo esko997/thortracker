@@ -13,6 +13,10 @@ data class MusicalPanelState(
     /** Pointer ownership belongs to a live painter, never a copied workspace. */
     internal var cancelTouch: (() -> Unit)? = null
 
+    /** The D-pad's remembered column ([SoundFocus]) and the element it was remembered on; presentation only. */
+    internal var column: Int = -1
+    internal var columnKey: Int = SoundFocus.NONE
+
     fun invalidate() {
         cancelTouch?.invoke()
         revision++
@@ -39,6 +43,7 @@ internal object MusicalPanelMode {
             if (panel.advanced) panel.advancedField = v.state.instField else panel.soundField = v.state.instField
         }
         panel.advanced = advanced
+        SoundFocus.forget(panel)
         v.state.instField = if (keepModeFocus) -1 else if (advanced) panel.advancedField else panel.soundField
         if (v.editHeld) { v.useEdit(); panel.editBlocked = true }
         if (v.clearHeld) v.useClear()

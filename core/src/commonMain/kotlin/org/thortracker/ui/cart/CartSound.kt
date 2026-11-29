@@ -166,7 +166,8 @@ internal class CartSound(private val v: PaneView) {
      * can be tapped. [focused] puts the cursor on the selected slot, for screens where the slot is a field. [digits]
      * is how many hex digits a slot's number has: 2, or 1 for a set the app numbers 0 to F. [labels], when given,
      * letters slot i with `labels[i]` instead of a number, for a set whose members have names. [widest] is the most
-     * a slot may be wide: a short strip then stands in the middle with the caps at its ends.
+     * a slot may be wide: a short strip then stands in the middle with the caps at its ends. With [idlePreviousKeys]
+     * and [idleNextKeys] set, the caps name those while [keysLive] is false instead of going quiet.
      */
     fun slots(
         p: Px, count: Int, selected: Int, firstNumber: Int, art: SlotArt,
@@ -180,12 +181,17 @@ internal class CartSound(private val v: PaneView) {
             lastSlot = slot
         }
         val y = STRIP_TOP
-        val capRoom = maxOf(p.capWidth(previousKeys), p.capWidth(nextKeys))
+        val capRoom = capRoom(p, previousKeys, nextKeys)
         val sw = minOf((p.w - 2 * (8 + capRoom + 3)) / count, widest)
         val left = (p.w - sw * count + 1) / 2
-        val capColour = if (keysLive) Cart.FOG else Cart.SLATE
-        p.cap(left - 3 - p.capWidth(previousKeys), y + 8, previousKeys, capColour)
-        p.cap(left + sw * count + 2, y + 8, nextKeys, capColour)
+        val idlePrevious = if (keysLive) null else idlePreviousKeys
+        val idleNext = if (keysLive) null else idleNextKeys
+        val idle = idlePrevious != null && idleNext != null
+        val capColour = if (keysLive || idle) Cart.FOG else Cart.SLATE
+        val previousCap = if (idlePrevious != null && idleNext != null) idlePrevious else previousKeys
+        val nextCap = if (idlePrevious != null && idleNext != null) idleNext else nextKeys
+        p.cap(left - 3 - p.capWidth(previousCap), y + 8, previousCap, capColour)
+        p.cap(left + sw * count + 2, y + 8, nextCap, capColour)
         hits.add(PREVIOUS, 0, y, left, STRIP_HEIGHT)
         hits.add(NEXT, left + sw * count, y, p.w - left - sw * count, STRIP_HEIGHT)
         val bumping = p.full && v.motion.progress(bumpStart, BUMP_MS) < 1f
@@ -202,6 +208,24 @@ internal class CartSound(private val v: PaneView) {
         if (focused && selected in 0 until count) p.cursor(left + selected * sw - 2, y - 2, sw + 3, STRIP_HEIGHT + 4, held)
         stripLeft = left
         stripRight = left + sw * count
+    }
+
+    /**
+     * The buttons that step through the slots while the strip's own keys are not live, for a screen where the strip
+     * takes Left and Right only while it is focused and the shoulders pick the slot from anywhere else: with both
+     * set, the caps at the strip's ends name these instead of going quiet, and the strip keeps one width for both
+     * pairs. Unset (the default), the caps keep the strip's keys and dim them.
+     */
+    var idlePreviousKeys: String? = null
+    var idleNextKeys: String? = null
+
+    /** The widest of the caps at the strip's ends, both pairs. */
+    private fun capRoom(p: Px, previousKeys: String, nextKeys: String): Int {
+        var room = maxOf(p.capWidth(previousKeys), p.capWidth(nextKeys))
+        val idlePrevious = idlePreviousKeys
+        val idleNext = idleNextKeys
+        if (idlePrevious != null && idleNext != null) room = maxOf(room, p.capWidth(idlePrevious), p.capWidth(idleNext))
+        return room
     }
 
     /** The slots [windowedSlots] showed in the last frame: the first (counted from 0 over all of them) and how many. */
@@ -232,7 +256,7 @@ internal class CartSound(private val v: PaneView) {
     ) {
         // No slots: nothing is drawn and nothing can be touched, and the window keeps its place for when they return.
         if (total <= 0) { windowCount = 0; return }
-        val room = p.w - 2 * (8 + maxOf(p.capWidth(previousKeys), p.capWidth(nextKeys)) + 3)
+        val room = p.w - 2 * (8 + capRoom(p, previousKeys, nextKeys) + 3)
         val count = minOf(total, (room / slotWidth).coerceAtLeast(1)).coerceAtLeast(1)
         windowFirst = windowFirst.coerceIn(maxOf(0, selected - count + 1), maxOf(0, selected)).coerceIn(0, maxOf(0, total - count))
         windowCount = count
@@ -246,12 +270,14 @@ internal class CartSound(private val v: PaneView) {
         }
         slots(p, count, selected - windowFirst, firstNumber + windowFirst, art, previousKeys, nextKeys, keysLive, focused, held, digits, labels, widest)
         if (marks) {
+            val idlePrevious = if (keysLive) null else idlePreviousKeys
+            val idleNext = if (keysLive) null else idleNextKeys
             if (windowFirst > 0) {
-                val capW = p.capWidth(previousKeys)
+                val capW = p.capWidth(if (idlePrevious != null && idleNext != null) idlePrevious else previousKeys)
                 p.text("◀", stripLeft - 3 - capW + (capW - 5) / 2, STRIP_TOP, Cart.FOG)
             }
             if (windowFirst + count < total) {
-                val capW = p.capWidth(nextKeys)
+                val capW = p.capWidth(if (idlePrevious != null && idleNext != null) idleNext else nextKeys)
                 p.text("▶", stripRight + 2 + (capW - 5) / 2, STRIP_TOP, Cart.FOG)
             }
         }

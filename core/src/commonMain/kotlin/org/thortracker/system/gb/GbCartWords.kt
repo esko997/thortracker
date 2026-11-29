@@ -8,6 +8,7 @@ package org.thortracker.system.gb
 internal object GbCartWords {
     const val MODE = "Two faces of one patch: Sound for musical choices, Advanced for every register."
     const val SLOT = "The bank's 15 sound slots. Notes you enter play the chosen slot."
+    const val BANK = "Pulse, wave or noise: each bank has 15 sounds for its own channels."
     const val NAME = "The sound's name, up to 24 letters."
 
     private val PULSE_LEAD = arrayOf(

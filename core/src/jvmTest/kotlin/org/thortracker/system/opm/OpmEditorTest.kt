@@ -212,8 +212,8 @@ class OpmEditorTest {
         val v = view { instrument = lead }
         v.show(Page.EXPERT)
         v.goTo(Row.OP_DT2)
-        v.tap(Action.NEXT_CHANNEL)
-        v.tap(Action.NEXT_CHANNEL)
+        v.tap(Action.RIGHT) // The grid's operators stand side by side: Left/Right move between them.
+        v.tap(Action.RIGHT)
         assertEquals(2, v.state.envStep)
         val others = ins(lead).operators.filterIndexed { i, _ -> i != 2 }
         assertEquals(0, ins(lead).operators[2].dt2)

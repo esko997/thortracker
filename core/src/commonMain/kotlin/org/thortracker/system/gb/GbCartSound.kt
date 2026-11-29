@@ -26,11 +26,12 @@ import org.thortracker.ui.cart.Px
  * Game Boy's screen from [GbCartLcd] and [GbCartTimeline]; the description sentences from [GbCartWords].
  *
  * Sound face: the Game Boy's screen runs the full width (bank tabs, the sound's timbre large on the left, its level
- * over two seconds on the right) and the musical controls stand in one row under it, left to right in the order Left
- * and Right walk them. The wave bank's timbre is the wave itself, which a finger can redraw. Advanced face: the
- * screen moves to the left and shows the exact timeline, the voice, a timing sentence and the register bytes; the
- * name and every register setting are a list on the right, top to bottom in the order Up and Down walk them, with
- * the focused setting's full value under the list. Extra room on a larger canvas goes to the screen.
+ * over two seconds on the right) and the musical controls stand in one row under it. The wave bank's timbre is the
+ * wave itself, which a finger can redraw. Advanced face: the screen moves to the left and shows the exact timeline,
+ * the voice, a timing sentence and the register bytes; the name and every register setting are a list on the right,
+ * with the focused setting's full value under the list. Extra room on a larger canvas goes to the screen. The D-pad
+ * moves the cursor as these stand ([GbSoundView]'s focus maps follow this layout): the header, the strip (whose caps
+ * show Left and Right while it is focused, L1 and R1 otherwise), the bank tabs, then the controls or the list.
  *
  * Everything the screen says is read from the sound once, when the sound, the listening note or the canvas changes,
  * and kept as plain numbers and strings; a frame that changes nothing draws from those and allocates nothing. Motion
@@ -136,12 +137,8 @@ internal class GbCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
     private var noteControl = -1
 
     private var listenKeys = "X"
-    private var upKeys = "↑"
-    private var downKeys = "↓"
     private var leftKeys = "←"
     private var rightKeys = "→"
-    private var bankPrevious = "L1"
-    private var bankNext = "R1"
 
     // Sound face
     private val macroIndex = IntArray(4)
@@ -224,13 +221,10 @@ internal class GbCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         // A name reads in capitals like every label; while its letters are edited it shows them as they are.
         if (ins.name != nameFrom) { nameFrom = ins.name; nameShown = ins.name.uppercase() }
         chrome.header(p, title, if (focus == CartSound.FOCUS_NAME) ins.name else nameShown, detail, st.lockedSubject >= 0, TABS, SHORT_TABS, if (friendly) 0 else 1, focus, st.textPos, held)
-        // Sound steps through the slots with Up and Down from any field; Advanced with Left and Right from the slot
-        // and the settings, while the mode row and the name use those two buttons themselves.
-        chrome.slots(
-            p, SLOTS, st.instrument - 1, 1, this,
-            if (friendly) upKeys else leftKeys, if (friendly) downKeys else rightKeys,
-            friendly || st.instField == 0 || st.instField >= 2, !friendly && st.instField == 0, held,
-        )
+        // Left and Right step through the slots while the strip has the cursor; from anywhere else L1 and R1 do,
+        // and the caps at the strip's ends say which.
+        val strip = GbSoundView.onStrip(st)
+        chrome.slots(p, SLOTS, st.instrument - 1, 1, this, leftKeys, rightKeys, strip, strip, held)
 
         val listening = ctl.auditionHeld || (ctl.editHeld && st.instField >= 2 && !st.gbPanel.editBlocked)
         if (listening && (!wasListening || ins !== listenIns)) {
@@ -254,12 +248,10 @@ internal class GbCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         if (ctl.keys !== mKeys) {
             mKeys = ctl.keys
             listenKeys = ctl.k(Action.AUDITION).uppercase()
-            upKeys = ctl.k(Action.UP).uppercase()
-            downKeys = ctl.k(Action.DOWN).uppercase()
             leftKeys = ctl.k(Action.LEFT).uppercase()
             rightKeys = ctl.k(Action.RIGHT).uppercase()
-            bankPrevious = ctl.k(Action.PREV_CHANNEL).uppercase()
-            bankNext = ctl.k(Action.NEXT_CHANNEL).uppercase()
+            chrome.idlePreviousKeys = ctl.k(Action.PREV_CHANNEL).uppercase()
+            chrome.idleNextKeys = ctl.k(Action.NEXT_CHANNEL).uppercase()
         }
         val subject = kind.ordinal * 16 + st.instrument
         if (subject != mSubject) title = "SOUND ${hex2(st.instrument)}"
@@ -380,7 +372,8 @@ internal class GbCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
 
     private fun describe(p: Px, ins: GbInstrument, kind: GbBank, friendly: Boolean): String = when (val field = st.instField) {
         -1 -> GbCartWords.MODE
-        0 -> GbCartWords.SLOT
+        0, GbSoundView.STRIP_FIELD -> GbCartWords.SLOT
+        GbSoundView.BANK_FIELD -> GbCartWords.BANK
         1 -> GbCartWords.NAME
         else -> if (friendly) {
             val control = (field - 2).coerceIn(0, GbMusicalMacros.count(kind) - 1)
@@ -394,9 +387,9 @@ internal class GbCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
     private fun flashing(p: Px, start: Long): Boolean = p.full && motion.progress(start, FLASH_MS) < 1f
 
     /**
-     * The Game Boy screen's frame and its top band: the three bank tabs, the buttons that step through them when
-     * there is room, and [aside] (the Sound face's caution about the sound) at the right. Returns the first row
-     * under the band.
+     * The Game Boy screen's frame and its top band: the three bank tabs, with the cursor and the buttons that step
+     * through them while they are focused, and [aside] (the Sound face's caution about the sound) at the right.
+     * Returns the first row under the band.
      */
     private fun screen(p: Px, x: Int, y: Int, w: Int, h: Int, kind: GbBank, aside: String): Int {
         p.frame(x, y, w, h, GbCartLcd.L3, Cart.FOG)
@@ -405,20 +398,30 @@ internal class GbCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         p.rect(x + 2, by + 12, w - 4, 1, GbCartLcd.L1)
         var tabsWidth = 0
         for (name in BANKS) tabsWidth += p.textWidth(name) + 7
-        // The caution matters more than the button caps, which the footer can also show.
+        // The caution matters more than the button caps, which the footer can also show. The caps keep their room
+        // when the tabs are not focused, so the tabs stay where they are as the cursor comes and goes.
         val asideWidth = if (aside.isEmpty()) 0 else p.textWidth(aside) + 8
-        val caps = 4 + p.capWidth(bankPrevious) + 3 + tabsWidth + 2 + p.capWidth(bankNext) + asideWidth <= w - 6
+        val caps = 4 + p.capWidth(leftKeys) + 3 + tabsWidth + 2 + p.capWidth(rightKeys) + asideWidth <= w - 6
+        val focused = st.instField == GbSoundView.BANK_FIELD
+        val held = focused && ctl.editHeld
         var tx = x + 4
-        if (caps) tx += GbCartLcd.cap(p, tx, by + 2, bankPrevious) + 3
+        if (caps) {
+            if (focused) GbCartLcd.cap(p, tx, by + 2, leftKeys)
+            tx += p.capWidth(leftKeys) + 3
+        }
         for (k in BANKS.indices) {
             val tw = p.textWidth(BANKS[k]) + 6
             val on = k == kind.ordinal
             if (on) p.rect(tx, by + 1, tw, 12, GbCartLcd.L0)
             p.text(BANKS[k], tx + 3, by + 3, if (on) GbCartLcd.L3 else GbCartLcd.L1)
+            if (on && focused) p.cursor(tx - 1, by, tw + 2, 14, held)
             targets.add(BANK + k, tx - 1, y, tw + 1, 16)
             tx += tw + 1
         }
-        if (caps) tx += 2 + GbCartLcd.cap(p, tx + 2, by + 2, bankNext)
+        if (caps) {
+            if (focused) GbCartLcd.cap(p, tx + 2, by + 2, rightKeys)
+            tx += 2 + p.capWidth(rightKeys)
+        }
         if (aside.isNotEmpty() && tx + 8 + p.textWidth(aside) <= x + w - 6) p.textRight(aside, x + w - 6, by + 3, GbCartLcd.L0)
         return by + 13
     }

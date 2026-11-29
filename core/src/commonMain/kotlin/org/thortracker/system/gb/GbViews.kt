@@ -11,23 +11,71 @@ import org.thortracker.editor.ViewState
 import org.thortracker.model.Song
 import org.thortracker.model.Songs
 import org.thortracker.system.SystemView
+import org.thortracker.system.panel.FocusMap
 import org.thortracker.system.panel.MusicalPanelMode
+import org.thortracker.system.panel.SoundFocus
 import org.thortracker.ui.PaneView
 import org.thortracker.ui.Painter
 
 /**
- * The Game Boy's three typed banks share musical Sound and precise Advanced faces beside one bank and slot list.
- * The mode and its cursors live only in the pane. Field -1 is the mode row, 0 bank/slot (Advanced only), 1 name,
- * and 2+ the current mode's controls. Holding Edit on a control listens and groups changes into one Undo.
- * Sound moves between slots vertically and between its mode, name and controls horizontally; Advanced keeps
- * its precise vertical field list with slots horizontal.
+ * The Game Boy's three typed banks share musical Sound and precise Advanced faces beside one bank and slot strip.
+ * The mode and its cursors live only in the pane. Fields: -1 the mode tab, -2 the bank tabs, -3 the slot strip on
+ * Sound and 0 on Advanced, 1 the name, and 2+ the current face's controls. Holding Edit on a control listens and
+ * groups changes into one Undo.
+ *
+ * The D-pad follows the screen ([SoundFocus], maps in [SOUND_MAPS] and [ADVANCED_MAPS]): Up and Down move between
+ * the header, the strip, the bank tabs and the controls (on Advanced, the list beside the screen), Left and Right
+ * move along a band; on the strip they pick the sound and on the bank tabs the bank. L1/R1 pick the previous or
+ * next sound from anywhere. Edit+direction changes the focused value; on the name, Edit+Left/Right moves the letter
+ * cursor and Edit+Up/Down changes the letter.
  */
 object GbSoundView : SystemView() {
+    /** The bank tabs at the top of the Game Boy's screen. */
+    const val BANK_FIELD = -2
+
+    /** The slot strip on Sound (Advanced keeps field 0, so a fresh pane still opens Sound on its first control). */
+    const val STRIP_FIELD = -3
+
     fun kind(state: ViewState): GbBank = GbSystem.kindOf(state.bank)
 
     fun friendly(state: ViewState): Boolean = !state.gbPanel.advanced
 
     private fun lastField(state: ViewState) = if (friendly(state)) 1 + GbMusicalMacros.count(kind(state)) else 1 + params(state).size
+
+    /** Whether the cursor is on the slot strip, on either face. */
+    fun onStrip(state: ViewState): Boolean = state.instField == STRIP_FIELD || (state.instField == 0 && !friendly(state))
+
+    /**
+     * The Sound face in the Cartridge layout: the name and the mode tab across the header, the strip, the bank tabs
+     * across the top of the Game Boy's screen, then the musical controls in one row under it (the wave choice wider).
+     */
+    private val SOUND_MAPS = Array(GbBank.entries.size) { b ->
+        val kind = GbBank.entries[b]
+        val map = FocusMap.Builder()
+            .at(SoundFocus.key(1), 0, 0, 70).at(SoundFocus.key(-1), 0, 70, FocusMap.WIDTH)
+            .at(SoundFocus.key(STRIP_FIELD), 1, 0, FocusMap.WIDTH, selector = true)
+            .at(SoundFocus.key(BANK_FIELD), 2, 0, FocusMap.WIDTH, selector = true)
+        if (kind == GbBank.WAVE) map.at(SoundFocus.key(2), 3, 0, 48).at(SoundFocus.key(3), 3, 48, 74).at(SoundFocus.key(4), 3, 74, FocusMap.WIDTH)
+        else map.across(SoundFocus.key(2), SoundFocus.key(1), GbMusicalMacros.count(kind), 3)
+        map.build()
+    }
+
+    /**
+     * The Advanced face: the mode tab, the strip, then the screen on the left (its bank tabs the one thing to focus
+     * there, beside the whole list) and the name and every register setting top to bottom on the right.
+     */
+    private val ADVANCED_MAPS = Array(GbBank.entries.size) { b ->
+        val n = SoundParams.forKind(GbBank.entries[b]).size
+        val map = FocusMap.Builder()
+            .at(SoundFocus.key(-1), 0, 58, FocusMap.WIDTH)
+            .at(SoundFocus.key(0), 1, 0, FocusMap.WIDTH, selector = true)
+            .at(SoundFocus.key(BANK_FIELD), 2, 0, 58, rows = 1 + n, selector = true)
+            .at(SoundFocus.key(1), 2, 58, FocusMap.WIDTH)
+        for (i in 0 until n) map.at(SoundFocus.key(2 + i), 3 + i, 58, FocusMap.WIDTH)
+        map.build()
+    }
+
+    internal fun focusMap(state: ViewState): FocusMap = (if (friendly(state)) SOUND_MAPS else ADVANCED_MAPS)[kind(state).ordinal]
 
     /** Switching presentation never writes a patch or creates an undo step. Keep physical holds owned by input. */
     internal fun setAdvanced(v: ViewController, advanced: Boolean, keepModeFocus: Boolean = false) {
@@ -41,12 +89,13 @@ object GbSoundView : SystemView() {
 
     override val gestureLabel = "Edit sound"
 
-    /** Sound has no slot field: its slot is chosen with Up/Down, so a fresh or slot-focused Sound starts on its first control. */
+    /** A fresh or slot-focused Sound starts on its first control; the strip has a field of its own on each face. */
     override fun normalise(v: ViewController) {
         val st = v.state
         st.bank = st.bank.coerceIn(0, GbBank.entries.size - 1)
-        st.instField = st.instField.coerceIn(-1, lastField(st))
+        st.instField = st.instField.coerceIn(STRIP_FIELD, lastField(st))
         if (st.instField == 0 && friendly(st)) st.instField = 2
+        if (st.instField == STRIP_FIELD && !friendly(st)) st.instField = 0
     }
 
     override fun subject(state: ViewState): Int = state.bank * 16 + state.instrument
@@ -79,40 +128,37 @@ object GbSoundView : SystemView() {
         session.select(session.selection.copy(bank = GbSystem.bankOf(kind), instrument = st.instrument, wave = wave, context = context))
     }
 
-    override fun direction(v: ViewController, dx: Int, dy: Int) {
-        val st = v.state
-        if (friendly(st)) { soundDirection(v, dx, dy); return }
-        when {
-            st.instField == -1 && dx != 0 -> {
-                if (v.editHeld) v.useEdit()
-                setAdvanced(v, dx > 0, keepModeFocus = true)
-            }
-            v.editHeld -> { v.useEdit(); if (!st.gbPanel.editBlocked) adjust(v, dx, dy) }
-            dy != 0 -> navigateSetting(st, -dy)
-            st.instField == 1 -> st.textPos = (st.textPos + dx).coerceIn(0, EditorSession.MAX_NAME - 1)
-            else -> moveSlot(v, dx)
-        }
-    }
-
     /**
-     * Sound: bare Up/Down chooses the slot and keeps the focused setting; bare Left/Right walks the ring of mode,
-     * name and musical controls. Edit+Left/Right switches mode, changes a letter or shapes the control; Edit+Up/Down
-     * moves the name's caret or shapes the control.
+     * Bare directions move the cursor as the screen is laid out; on the strip and the bank tabs Left and Right pick
+     * the sound or the bank, and past the last bank go on to what stands beside the tabs. Edit+direction changes
+     * what is focused: the mode, a letter, the slot or bank, or the control's value.
      */
-    private fun soundDirection(v: ViewController, dx: Int, dy: Int) {
+    override fun direction(v: ViewController, dx: Int, dy: Int) {
         val st = v.state
         if (v.editHeld) {
             v.useEdit()
             when {
                 st.instField == -1 -> if (dx != 0) setAdvanced(v, dx > 0, keepModeFocus = true)
                 st.gbPanel.editBlocked -> Unit
-                st.instField == 1 && dy != 0 -> st.textPos = (st.textPos - dy).coerceIn(0, EditorSession.MAX_NAME - 1)
+                st.instField == 1 -> {
+                    if (dx != 0) st.textPos = (st.textPos + dx).coerceIn(0, EditorSession.MAX_NAME - 1)
+                    else v.session.editInstrument(kind(st), st.instrument, "Rename sound") {
+                        it.copy(name = NameEdit.edit(it.name, st.textPos, dy, EditorSession.MAX_NAME))
+                    }
+                }
+                onStrip(st) -> if (dx != 0) moveSlot(v, dx)
+                st.instField == BANK_FIELD -> if (dx != 0) stepBank(v, dx)
                 else -> adjust(v, dx, dy)
             }
             return
         }
-        if (dy != 0) moveSlot(v, -dy)
-        else MusicalPanelMode.cycleSoundField(v, st.gbPanel, GbMusicalMacros.count(kind(st)), dx)
+        if (dx != 0 && onStrip(st)) { moveSlot(v, dx); return }
+        if (dx != 0 && st.instField == BANK_FIELD && st.bank + dx in GbBank.entries.indices) { stepBank(v, dx); return }
+        val next = SoundFocus.move(focusMap(st), st.gbPanel, SoundFocus.key(st.instField), dx, dy)
+        if (next != SoundFocus.NONE) {
+            st.instField = SoundFocus.field(next)
+            st.textPos = 0
+        }
     }
 
     private fun moveSlot(v: ViewController, delta: Int) {
@@ -122,7 +168,15 @@ object GbSoundView : SystemView() {
         publish(v)
     }
 
-    /** Shared controller/touch field order; navigation never edits the selected sound. */
+    private fun stepBank(v: ViewController, delta: Int) {
+        val st = v.state
+        st.bank = (st.bank + delta).coerceIn(0, GbBank.entries.size - 1)
+        st.gbPanel.invalidate()
+        normalise(v)
+        publish(v)
+    }
+
+    /** Shared touch field order (the classic Advanced list's scroll buttons); navigation never edits the sound. */
     internal fun navigateSetting(st: ViewState, delta: Int) {
         st.instField = (st.instField + delta).coerceIn(-1, lastField(st))
         st.textPos = 0
@@ -132,42 +186,26 @@ object GbSoundView : SystemView() {
         val st = v.state
         val session = v.session
         val kind = kind(st)
-        when (st.instField) {
-            -1 -> Unit
-            0 -> {
-                st.instrument = (st.instrument + dx).coerceIn(1, HugeRules.INSTRUMENT_SLOTS)
-                st.gbPanel.invalidate()
-                if (dy != 0) {
-                    st.bank = (st.bank - dy).mod(GbBank.entries.size)
-                    st.instField = 0
-                }
-                publish(v)
+        if (st.instField < 2) return
+        if (friendly(st)) {
+            val control = st.instField - 2
+            if (control !in 0 until GbMusicalMacros.count(kind)) return
+            val delta = dx + dy
+            if (delta == 0) return
+            val changed = session.editInstrument(kind, st.instrument, "Set ${GbMusicalMacros.label(kind, control).lowercase()}") {
+                val current = GbMusicalMacros.value(control, it)
+                val next = if (current == null) { if (delta > 0) 0 else GbMusicalMacros.steps(kind, control) - 1 }
+                    else (current + delta).coerceIn(0, GbMusicalMacros.steps(kind, control) - 1)
+                GbMusicalMacros.apply(control, it, next)
             }
-            1 -> session.editInstrument(kind, st.instrument, "Rename sound") {
-                it.copy(name = NameEdit.edit(it.name, st.textPos, dx + 26 * dy, EditorSession.MAX_NAME))
-            }
-            else -> {
-                if (friendly(st)) {
-                    val control = st.instField - 2
-                    if (control !in 0 until GbMusicalMacros.count(kind)) return
-                    val delta = dx + dy
-                    if (delta == 0) return
-                    val changed = session.editInstrument(kind, st.instrument, "Set ${GbMusicalMacros.label(kind, control).lowercase()}") {
-                        val current = GbMusicalMacros.value(control, it)
-                        val next = if (current == null) { if (delta > 0) 0 else GbMusicalMacros.steps(kind, control) - 1 }
-                            else (current + delta).coerceIn(0, GbMusicalMacros.steps(kind, control) - 1)
-                        GbMusicalMacros.apply(control, it, next)
-                    }
-                    if (kind == GbBank.WAVE && control == 0) publish(v)
-                    if (changed) heard(v)
-                    return
-                }
-                val p = params(st).getOrNull(st.instField - 2) ?: return
-                val changed = session.editInstrument(kind, st.instrument, "Set ${p.label.lowercase()}") { p.adjust(it, dx + p.coarse * dy) }
-                if (p === SoundParams.wave) publish(v)
-                if (changed) heard(v)
-            }
+            if (kind == GbBank.WAVE && control == 0) publish(v)
+            if (changed) heard(v)
+            return
         }
+        val p = params(st).getOrNull(st.instField - 2) ?: return
+        val changed = session.editInstrument(kind, st.instrument, "Set ${p.label.lowercase()}") { p.adjust(it, dx + p.coarse * dy) }
+        if (p === SoundParams.wave) publish(v)
+        if (changed) heard(v)
     }
 
     /** After a change: a held Listen, or Edit held on a setting, sounds the changed sound again. */
@@ -187,8 +225,8 @@ object GbSoundView : SystemView() {
         if (!tap) return
         when (st.instField) {
             -1 -> setAdvanced(v, !st.gbPanel.advanced, keepModeFocus = true)
-            0 -> { publish(v); v.session.note("Sound ${EditorSession.hex2(st.instrument)} selected for entry") }
-            1 -> Unit
+            0, STRIP_FIELD -> { publish(v); v.session.note("Sound ${EditorSession.hex2(st.instrument)} selected for entry") }
+            1, BANK_FIELD -> Unit
             else -> {
                 if (friendly(st)) return
                 val p = params(st).getOrNull(st.instField - 2) ?: return
@@ -203,11 +241,11 @@ object GbSoundView : SystemView() {
 
     override fun clear(v: ViewController) {
         val st = v.state
-        if (st.instField < 0 || st.gbPanel.editBlocked) return
+        if (st.instField == -1 || st.instField == BANK_FIELD || st.gbPanel.editBlocked) return
         val session = v.session
         val kind = kind(st)
         val changed = when (st.instField) {
-            0 -> session.setInstrument(kind, st.instrument, defaultSound(kind, st.instrument))
+            0, STRIP_FIELD -> session.setInstrument(kind, st.instrument, defaultSound(kind, st.instrument))
             1 -> session.editInstrument(kind, st.instrument, "Rename sound") { it.copy(name = ViewController.deleteChar(it.name, st.textPos)) }
             else -> {
                 if (friendly(st)) {
@@ -238,12 +276,10 @@ object GbSoundView : SystemView() {
         val session = v.session
         val kind = kind(st)
         when (a) {
+            // L1/R1 pick the previous or next sound from anywhere, as they pick the channel in the Pattern view.
             Action.PREV_CHANNEL, Action.NEXT_CHANNEL -> {
-                st.bank = (st.bank + if (a == Action.NEXT_CHANNEL) 1 else -1).mod(GbBank.entries.size)
-                st.gbPanel.invalidate()
                 if (v.editHeld) { v.useEdit(); st.gbPanel.editBlocked = true }
-                st.instField = st.instField.coerceAtMost(lastField(st))
-                publish(v)
+                moveSlot(v, if (a == Action.NEXT_CHANNEL) 1 else -1)
             }
             Action.COPY -> session.copyInstrument(kind, st.instrument)
             Action.PASTE -> session.pasteInstrument(kind, st.instrument)
@@ -264,51 +300,46 @@ object GbSoundView : SystemView() {
         return true
     }
 
+    /** Most important first, for a footer with room for three or four: move, change, the sound, Listen. */
     override fun hints(v: ViewController, h: MutableList<Hint>) {
         val st = v.state
-        if (friendly(st)) soundHints(v, h) else when (st.instField) {
-            -1 -> {
-                h += Hint(v.lr(), "Sound / Advanced (same patch)")
-                h += Hint(v.k(Action.EDIT), "Switch mode")
+        val friendly = friendly(st)
+        when {
+            onStrip(st) -> {
+                h += Hint(v.lr(), "Sound")
+                h += Hint(v.ud(), "Move")
+                h += Hint(v.k(Action.EDIT), "Use for entry")
+                h += Hint(v.k(Action.CLEAR), "Reset sound")
             }
-            0 -> { h += Hint(v.lr(), "Sound slot"); h += Hint(v.editUd(), "Bank"); h += Hint(v.channels(), "Bank"); h += Hint(v.k(Action.CLEAR), "Reset sound") }
-            1 -> { h += Hint(v.lr(), "Letter position"); h += Hint(v.editLr(), "Change letter"); h += Hint(v.k(Action.CLEAR), "Delete letter") }
-            else -> {
-                val p = params(st).getOrNull(st.instField - 2)
-                if (p != null) h += Hint(v.editLr(), p.help)
-                h += Hint(v.lr(), "Sound slot")
-                h += Hint(v.k(Action.CLEAR), "Default value")
+            st.instField == BANK_FIELD -> {
+                h += Hint(v.lr(), "Bank")
+                h += Hint(v.ud(), "Move")
+                h += Hint(v.channels(), "Sound")
             }
-        }
-        if (!friendly(st)) h += Hint(v.ud(), "Controls; top row: Sound / Advanced")
-        h += Hint(v.k(Action.AUDITION), "Listen")
-        h += Hint(v.octaves(), "Listen at ${GbSystem.noteName(v.defaultNote())}")
-        h += Hint(v.copyPaste(), "Copy/paste sound")
-    }
-
-    private fun soundHints(v: ViewController, h: MutableList<Hint>) {
-        val st = v.state
-        h += Hint(v.ud(), "Sound slot")
-        when (st.instField) {
-            -1 -> {
-                h += Hint(v.lr(), "Name and controls")
+            st.instField == -1 -> {
+                h += Hint(v.keys.dpad(), "Move")
                 h += Hint(v.editLr(), "Sound / Advanced (same patch)")
-                h += Hint(v.k(Action.EDIT), "Switch mode")
+                h += Hint(v.channels(), "Sound")
             }
-            1 -> {
-                h += Hint(v.lr(), "Mode and controls")
-                h += Hint(v.editLr(), "Change letter")
-                h += Hint(v.editUd(), "Move letter cursor: up back, down forward")
+            st.instField == 1 -> {
+                h += Hint(v.keys.dpad(), "Move")
+                h += Hint(v.editUd(), "Change letter")
+                h += Hint(v.editLr(), "Letter cursor")
                 h += Hint(v.k(Action.CLEAR), "Delete letter")
             }
             else -> {
+                h += Hint(v.keys.dpad(), "Move")
                 val control = st.instField - 2
-                if (control in 0 until GbMusicalMacros.count(kind(st))) h += Hint(v.editLr(), GbMusicalMacros.help(kind(st), control))
-                h += Hint(v.lr(), "Mode, name and controls")
-                h += Hint(v.k(Action.CLEAR), "Default value")
+                if (friendly) {
+                    if (control in 0 until GbMusicalMacros.count(kind(st))) h += Hint(v.editLr(), GbMusicalMacros.help(kind(st), control))
+                } else params(st).getOrNull(control)?.let { h += Hint(v.editLr(), it.help) }
+                h += Hint(v.channels(), "Sound")
             }
         }
-        h += Hint(v.channels(), "Bank")
+        h += Hint(v.k(Action.AUDITION), "Listen")
+        if (st.instField >= 2) h += Hint(v.k(Action.CLEAR), "Default value")
+        h += Hint(v.octaves(), "Listen at ${GbSystem.noteName(v.defaultNote())}")
+        h += Hint(v.copyPaste(), "Copy/paste sound")
     }
 
     override fun painter(pane: PaneView): Painter = SoundPainter(pane)
