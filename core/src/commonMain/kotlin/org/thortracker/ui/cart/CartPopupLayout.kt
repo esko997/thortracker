@@ -14,6 +14,10 @@ import org.thortracker.ui.PopupSpec
  * least width and the canvas less a margin, and as tall as its rows up to the canvas; past that the body scrolls.
  * From the top: the title plate, which stands half above the window's top edge; the body (message, text field,
  * rows); and the key-hint strip. All numbers are canvas pixels.
+ *
+ * A menu of chords ([PopupSpec.shortcuts], the Views menu) sets each row's value, and its other chord, as key caps
+ * in one or two columns ([capsX], [caps2X]) named over them on the heading row ([columnHere], [columnThere]); a
+ * row's note (the view showing now) follows its label.
  */
 internal class CartPopupLayout {
     private var spec: PopupSpec? = null
@@ -60,6 +64,15 @@ internal class CartPopupLayout {
     private var kinds = IntArray(32)
     private var labels = arrayOfNulls<String>(32)
     private var values = arrayOfNulls<String>(32)
+    private var notes = arrayOfNulls<String>(32)
+    private var others = arrayOfNulls<String>(32)
+
+    /** A menu of chords: values and other chords are key caps, in columns starting at these columns of the canvas. */
+    var shortcuts = false; private set
+    var capsX = 0; private set
+    var caps2X = 0; private set
+    var columnHere = ""; private set
+    var columnThere = ""; private set
 
     /** Every value sits in a box of one width, so they read as a column; 0 when no row has a value. */
     var chipW = 0; private set
@@ -85,6 +98,8 @@ internal class CartPopupLayout {
     fun kind(entry: Int): Int = kinds[entry]
     fun label(entry: Int): String = labels[entry] ?: ""
     fun value(entry: Int): String? = values[entry]
+    fun note(entry: Int): String? = notes[entry]
+    fun other(entry: Int): String? = others[entry]
     fun hintKeys(i: Int): String = hintKeys[i]
     fun hintText(i: Int): String = hintTexts[i]
     fun hintX(i: Int): Int = hintXs[i]
@@ -97,7 +112,7 @@ internal class CartPopupLayout {
         spec = null
         keys = null
         message.clear()
-        for (i in 0 until count) { labels[i] = null; values[i] = null }
+        for (i in 0 until count) { labels[i] = null; values[i] = null; notes[i] = null; others[i] = null }
         hintKeys.clear(); hintTexts.clear()
         count = 0; hints = 0
     }
@@ -126,14 +141,30 @@ internal class CartPopupLayout {
         if (count > tops.size) {
             val size = maxOf(count, tops.size * 2)
             tops = IntArray(size); heights = IntArray(size); kinds = IntArray(size)
-            labels = arrayOfNulls(size); values = arrayOfNulls(size)
+            labels = arrayOfNulls(size); values = arrayOfNulls(size); notes = arrayOfNulls(size); others = arrayOfNulls(size)
         }
 
         // What each row says, in capitals, and the widest row.
+        val keyed = spec.shortcuts
+        shortcuts = keyed != null
+        columnHere = keyed?.let { CartCaps.of(it.here) } ?: ""
+        columnThere = keyed?.there?.let { CartCaps.of(it) } ?: ""
         var chip = 0
-        for (item in spec.items) item.value?.let { chip = maxOf(chip, p.textWidth(CartCaps.of(it)) + 2 * CHIP_PAD) }
+        var chip2 = 0
+        if (keyed != null) {
+            // Caps as wide as their chords, in a column at least as wide as its name.
+            chip = p.textWidth(columnHere)
+            chip2 = p.textWidth(columnThere)
+            for (item in spec.items) {
+                item.value?.let { chip = maxOf(chip, p.capWidth(CartCaps.of(it))) }
+                item.other?.let { chip2 = maxOf(chip2, p.capWidth(CartCaps.of(it))) }
+            }
+        } else {
+            for (item in spec.items) item.value?.let { chip = maxOf(chip, p.textWidth(CartCaps.of(it)) + 2 * CHIP_PAD) }
+        }
+        val columns = if (keyed == null) chip else chip + (if (chip2 > 0) VALUE_GAP + chip2 else 0)
         var widest = 0
-        if (first == 1) { kinds[0] = FIELD; labels[0] = null; values[0] = null }
+        if (first == 1) { kinds[0] = FIELD; labels[0] = null; values[0] = null; notes[0] = null; others[0] = null }
         for ((i, item) in spec.items.withIndex()) {
             val e = i + first
             kinds[e] = when {
@@ -145,10 +176,14 @@ internal class CartPopupLayout {
             val label = CartCaps.of(item.label ?: if (nested) "Back" else "Cancel")
             labels[e] = label
             values[e] = item.value?.let { CartCaps.of(it) }
-            val text = p.textWidth(label) + if (kinds[e] == PRIMARY) 2 * BUTTON_PAD else 0
+            notes[e] = if (keyed != null) item.note?.let { CartCaps.of(it) } else null
+            others[e] = if (keyed != null) item.other?.let { CartCaps.of(it) } else null
+            val noted = notes[e]?.let { NOTE_GAP + p.textWidth(it) + NOTE_PAD } ?: 0
+            val text = p.textWidth(label) + noted + if (kinds[e] == PRIMARY) 2 * BUTTON_PAD else 0
             widest = maxOf(widest, when {
+                item.heading && keyed != null -> TEXT_X + text + VALUE_GAP + columns + RIGHT
                 item.heading -> TEXT_X + text + HEADING_RULE + RIGHT
-                item.value != null -> LABEL_X + text + VALUE_GAP + chip + RIGHT
+                item.value != null || others[e] != null -> LABEL_X + text + VALUE_GAP + columns + RIGHT
                 else -> LABEL_X + text + RIGHT
             })
         }
@@ -209,18 +244,26 @@ internal class CartPopupLayout {
         plateY = y - PLATE_RISE
         title = p.fit(titleText, w - 2 * PLATE_INSET - 2 * PLATE_PAD - back)
         plateW = 2 * PLATE_PAD + back + p.textWidth(title)
-        chipW = minOf(chip, w * 2 / 5)
+        chipW = if (keyed != null) chip else minOf(chip, w * 2 / 5)
+        caps2X = if (chip2 > 0) x + w - RIGHT - chip2 else x + w - RIGHT
+        capsX = if (chip2 > 0) caps2X - VALUE_GAP - chipW else x + w - RIGHT - chipW
+        val columnsLeft = capsX - x
 
-        // Cut what does not fit its room.
+        // Cut what does not fit its room. Key caps are never cut: the label gives way first.
         for (e in first until count) {
             val label = labels[e] ?: continue
-            val right = if (values[e] != null) w - RIGHT - chipW - VALUE_GAP else w - RIGHT
-            labels[e] = when (kinds[e]) {
-                HEADING -> p.fit(label, w - RIGHT - TEXT_X)
-                PRIMARY -> p.fit(label, right - LABEL_X - 2 * BUTTON_PAD)
-                else -> p.fit(label, right - LABEL_X)
+            val right = when {
+                keyed != null && (values[e] != null || others[e] != null || kinds[e] == HEADING) -> columnsLeft - VALUE_GAP
+                values[e] != null -> w - RIGHT - chipW - VALUE_GAP
+                else -> w - RIGHT
             }
-            values[e]?.let { values[e] = p.fit(it, chipW - 2 * CHIP_PAD) }
+            val noted = notes[e]?.let { NOTE_GAP + p.textWidth(it) + NOTE_PAD } ?: 0
+            labels[e] = when (kinds[e]) {
+                HEADING -> p.fit(label, (if (keyed != null) right else w - RIGHT) - TEXT_X)
+                PRIMARY -> p.fit(label, right - LABEL_X - 2 * BUTTON_PAD)
+                else -> p.fit(label, right - LABEL_X - noted)
+            }
+            if (keyed == null) values[e]?.let { values[e] = p.fit(it, chipW - 2 * CHIP_PAD) }
         }
     }
 
@@ -239,7 +282,9 @@ internal class CartPopupLayout {
         } else {
             hint(keys.pair(Action.UP, Action.DOWN), "MOVE")
             // With the system's keyboard (Android) A on the field only brings that keyboard back, as the original says.
-            hint(keys.label(Action.EDIT), if (onField) (if (typing) (if (systemKeyboard) "KEYBOARD" else "DONE") else "TYPE") else "CHOOSE")
+            val choose = spec.shortcuts?.let { CartCaps.of(it.choose) } ?: "CHOOSE"
+            hint(keys.label(Action.EDIT), if (onField) (if (typing) (if (systemKeyboard) "KEYBOARD" else "DONE") else "TYPE") else choose)
+            spec.shortcuts?.alternate?.let { hint(keys.label(Action.AUDITION), CartCaps.of(it)) }
             if (onField && typing && systemKeyboard) hint(keys.pair(Action.LEFT, Action.RIGHT), "CURSOR")
             if (scrolls) hint("L1 R1", "PAGE")
             hint(keys.label(Action.CLEAR), if (spec.items.any { it.action == null }) "BACK" else "CLOSE")
@@ -383,6 +428,9 @@ internal class CartPopupLayout {
         const val RIGHT = 12
         const val VALUE_GAP = 8
         const val CHIP_PAD = 4
+        /** Between a row's label and its note, and what the note's tag adds to its lettering. */
+        const val NOTE_GAP = 6
+        const val NOTE_PAD = 6
         const val BUTTON_PAD = 4
         const val HEADING_RULE = 16
 

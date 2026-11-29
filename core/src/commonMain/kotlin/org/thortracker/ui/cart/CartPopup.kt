@@ -26,6 +26,10 @@ internal fun interface CartClock {
  * there is more below. A popup that has a parent wears "◀" at the start of its plate and stands on the corner of
  * the window underneath, which shows above and to the left.
  *
+ * A menu of chords ([org.thortracker.ui.PopupShortcuts], the Views menu) is where the chords are learned, so it shows
+ * them as the footer does: each row's chord as a key cap in the face button's colour, in a column named on the
+ * heading row, the other display's chord in a second column, and a gold note on the row of the view showing now.
+ *
  * **Its own canvas.** A popup covers the window, not a pane, so it lays a [Px] over the whole window with the scale
  * a pane of that size gets ([Px.begin]). Popups do not follow a pane's zoom, like the original's. It always draws
  * rectangles and never hands over an image: a surface that takes the canvas as one image ([Surface.blitsPixels])
@@ -377,7 +381,12 @@ internal class CartPopup {
                     val label = l.label(e)
                     p.text(label, x + CartPopupLayout.TEXT_X, ty + 4, Cart.FOG)
                     val from = x + CartPopupLayout.TEXT_X + p.textWidth(label) + 4
-                    p.rect(from, ty + 7, x + w - CartPopupLayout.RIGHT - from, 1, Cart.DEEP)
+                    if (l.shortcuts) {
+                        // The rule runs to the first column, and the columns are named where their caps stand.
+                        p.rect(from, ty + 7, l.capsX - 4 - from, 1, Cart.DEEP)
+                        p.text(l.columnHere, l.capsX, ty + 4, Cart.FOG)
+                        if (l.columnThere.isNotEmpty()) p.text(l.columnThere, l.caps2X, ty + 4, Cart.FOG)
+                    } else p.rect(from, ty + 7, x + w - CartPopupLayout.RIGHT - from, 1, Cart.DEEP)
                 }
                 else -> row(p, l, e, ty, on, on && flashing, valueFlash && changed[e - first])
             }
@@ -433,12 +442,37 @@ internal class CartPopup {
             lx += CartPopupLayout.BUTTON_PAD
         }
         p.text(label, lx, ty + 3, colour)
+        if (l.shortcuts) {
+            l.note(e)?.let { note(p, it, lx + p.textWidth(label) + CartPopupLayout.NOTE_GAP, ty + 1, if (flash) Cart.WHITE else Cart.GOLD) }
+            keyCap(p, l.value(e), l.capsX, ty, fresh)
+            keyCap(p, l.other(e), l.caps2X, ty, fresh)
+            return
+        }
         val value = l.value(e) ?: return
         val cx = x + w - CartPopupLayout.RIGHT - l.chipW
         p.rect(cx, ty + 1, l.chipW, 11, Cart.INK)
         p.rect(cx + 1, ty + 2, l.chipW - 2, 9, Cart.NIGHT)
         p.text(value, cx + (l.chipW - p.textWidth(value)) / 2, ty + 3,
             if (fresh) Cart.WHITE else if (kind == CartPopupLayout.DANGER) Cart.ERROR else Cart.BONE)
+    }
+
+    /**
+     * A row's note (the view showing now) as a tag: gold lettering in a gold outline, so it reads as where you are
+     * and never as one more key cap, whose faces are filled.
+     */
+    private fun note(p: Px, text: String, x: Int, y: Int, colour: Int) {
+        val w = p.textWidth(text) + CartPopupLayout.NOTE_PAD
+        p.rect(x + 1, y, w - 2, 1, colour); p.rect(x + 1, y + 10, w - 2, 1, colour)
+        p.rect(x, y + 1, 1, 9, colour); p.rect(x + w - 1, y + 1, 1, 9, colour)
+        p.rect(x + 1, y + 1, w - 2, 9, Cart.NIGHT)
+        p.text(text, x + 3, y + 2, colour)
+    }
+
+    /** A chord as the footer draws it, or the dash of an unbound one; nothing for none. */
+    private fun keyCap(p: Px, keys: String?, x: Int, ty: Int, fresh: Boolean) {
+        if (keys == null) return
+        if (keys == Keymap.UNBOUND) { p.text(keys, x + 2, ty + 3, Cart.FOG); return }
+        p.cap(x, ty + 2, keys, if (fresh) Cart.WHITE else p.capColour(keys))
     }
 
     private fun field(p: Px, s: PopupSpec, l: CartPopupLayout, ty: Int, on: Boolean) {

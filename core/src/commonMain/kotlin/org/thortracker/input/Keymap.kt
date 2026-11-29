@@ -249,6 +249,8 @@ class Keymap private constructor(bindings: Map<Control, Binding?>) {
             Control.UP to Keys.DPAD_UP, Control.DOWN to Keys.DPAD_DOWN,
             Control.LEFT to Keys.DPAD_LEFT, Control.RIGHT to Keys.DPAD_RIGHT,
             Control.EDIT to Keys.BUTTON_A, Control.CLEAR to Keys.BUTTON_B,
+            // A popup's second choice (the Views menu's "on the other display") is the Listen button's.
+            Control.AUDITION to Keys.BUTTON_X,
             Control.PREV_CHANNEL to Keys.BUTTON_L1, Control.NEXT_CHANNEL to Keys.BUTTON_R1,
         )
 

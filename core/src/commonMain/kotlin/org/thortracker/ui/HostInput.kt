@@ -28,10 +28,17 @@ import org.thortracker.input.StickFlicks
  * since before a modifier went down keeps its own meaning until released. A press the system cancels ([cancel])
  * is forgotten without acting.
  *
+ * One gesture of the modifiers alone is fixed, like Menu: a tap of both triggers ([Route.Views]) opens the Views
+ * menu, which only navigates, so a brushed trigger still never edits. A tap is L2 and R2 held together, in either
+ * order, then both let go, in either order, within [CHORD_OVERLAY_MS] of the moment both were down (later, the pane
+ * has shown the layer's chords and the hold was a look at them), with no other button pressed while either trigger
+ * was held, Select and L3 not held, and no popup open. [cancel], [forget] and [reset] end a tap in progress.
+ * [layerUsed] says whether a button was pressed since the held modifiers last changed, for the pane's chord overlay.
+ *
  * The right stick ([rightStick]) is not a key: double up/down jumps to the first/last Pattern row;
  * double left/right jumps to the first/last channel's note. Each axis detects flicks independently.
  */
-class HostInput(var keymap: Keymap = Keymap.DEFAULT) {
+class HostInput(var keymap: Keymap = Keymap.DEFAULT, private val clock: MotionClock = HostClock) {
     enum class Target { NONE, POPUP, TOOLBAR }
 
     sealed interface Route {
@@ -41,6 +48,8 @@ class HostInput(var keymap: Keymap = Keymap.DEFAULT) {
         data class Run(val control: Control) : Route
         /** Fixed menu key. */
         data object Menu : Route
+        /** Both triggers tapped together alone: open the Views menu ([AppMenus.viewsMenu]). Fixed, like [Menu]. */
+        data object Views : Route
         /** An editor action press, repeat or release for the focused view. */
         data class Editor(val action: Action) : Route
         /** Not a controller key: let the system handle it (volume and similar). */
@@ -66,12 +75,27 @@ class HostInput(var keymap: Keymap = Keymap.DEFAULT) {
     private var stickPane = -1
     private var stickView: ViewKind? = null
 
+    // The tap of both triggers that opens the Views menu: open from the first trigger's press while nothing else
+    // spoils it, with the moment both were held.
+    private var tapOpen = false
+    private var tapBoth = false
+    private var tapSpoiled = false
+    private var tapBothAt = 0L
+
+    /** A button was pressed since the held modifiers last changed: the layer is in use, so the pane hides its overlay. */
+    var layerUsed = false
+        private set
+
     /** Forgets every held key and pending stick flick, e.g. on pause, when matching key-ups may never arrive. */
     fun reset() {
         owners.clear()
         held.clear()
+        endTap()
+        layerUsed = false
         resetStick()
     }
+
+    private fun endTap() { tapOpen = false; tapBoth = false; tapSpoiled = false }
 
     /**
      * Keeps [heldModifiers] true to the hardware for a key that does not go through [route], because a binding
@@ -79,7 +103,7 @@ class HostInput(var keymap: Keymap = Keymap.DEFAULT) {
      */
     fun trackModifier(code: Int, down: Boolean): Boolean {
         if (code !in Keymap.MODIFIERS) return false
-        if (down) held += code else held -= code
+        if (if (down) held.add(code) else held.remove(code)) layerUsed = false
         return true
     }
 
@@ -90,6 +114,7 @@ class HostInput(var keymap: Keymap = Keymap.DEFAULT) {
      * rather than release them, since a release could count as a tap and write.
      */
     fun cancel(code: Int): Boolean {
+        endTap()
         if (trackModifier(code, false)) return false
         return owners.remove(code) is Owner.Editor
     }
@@ -101,6 +126,7 @@ class HostInput(var keymap: Keymap = Keymap.DEFAULT) {
      * another held key (or chord) still drives the same action.
      */
     fun forget(code: Int): Action? {
+        endTap()
         if (trackModifier(code, false)) return null
         val action = (owners.remove(code) as? Owner.Editor)?.action ?: return null
         return action.takeIf { owners.values.none { it is Owner.Editor && it.action == action } }
@@ -139,7 +165,12 @@ class HostInput(var keymap: Keymap = Keymap.DEFAULT) {
     fun route(code: Int, down: Boolean, repeat: Int, popupOpen: Boolean, toolbarFocused: Boolean, view: ViewKind): Route {
         // A button may open a menu, the toolbar or another view, so it ends any stick double flick; D-pad moves don't.
         if (down && repeat == 0 && code !in DIRECTIONS) resetStick()
-        if (trackModifier(code, down)) return Route.Deliver(Target.NONE)
+        if (code in Keymap.MODIFIERS) return modifier(code, down, repeat, popupOpen)
+        if (down && repeat == 0) {
+            // Any other press while a trigger is held makes the hold a chord, not a tap; and uses the held layer.
+            tapSpoiled = true
+            if (held.isNotEmpty()) layerUsed = true
+        }
         if (!down || repeat > 0) return continued(code, down, popupOpen, toolbarFocused, view)
         when (code) {
             Keys.MENU, Keys.BUTTON_MODE ->
@@ -167,6 +198,32 @@ class HostInput(var keymap: Keymap = Keymap.DEFAULT) {
         val action = control.action ?: return deliver(code, Owner.Global)
         owners[code] = Owner.Editor(action)
         return Route.Editor(action)
+    }
+
+    /**
+     * A modifier's press, repeat or release. Alone it does nothing, except that the release ending a tap of both
+     * triggers opens the Views menu.
+     */
+    private fun modifier(code: Int, down: Boolean, repeat: Int, popupOpen: Boolean): Route {
+        val trigger = code == Keys.BUTTON_L2 || code == Keys.BUTTON_R2
+        if (down && repeat == 0) {
+            if (!trigger) tapSpoiled = true
+            else if (!tapOpen) {
+                // The first trigger: a tap can start only with nothing else held.
+                tapOpen = held.isEmpty()
+                tapBoth = false
+                tapSpoiled = false
+            } else if (!tapBoth && (if (code == Keys.BUTTON_L2) Keys.BUTTON_R2 else Keys.BUTTON_L2) in held) {
+                tapBoth = true
+                tapBothAt = clock.millis()
+            }
+        }
+        trackModifier(code, down)
+        if (down || !trigger || !tapOpen || Keys.BUTTON_L2 in held || Keys.BUTTON_R2 in held) return Route.Deliver(Target.NONE)
+        // Both triggers are up: the gesture is over, and was a tap or not.
+        val tap = tapBoth && !tapSpoiled && !popupOpen && clock.millis() - tapBothAt < CHORD_OVERLAY_MS
+        endTap()
+        return if (tap) Route.Views else Route.Deliver(Target.NONE)
     }
 
     /** Repeats and releases follow the owner of the press. */
@@ -202,6 +259,12 @@ class HostInput(var keymap: Keymap = Keymap.DEFAULT) {
     }
 
     companion object {
+        /**
+         * How long a chord layer is held, with no button pressed, before the pane shows all its chords; a hold of
+         * both triggers this long is no longer a tap.
+         */
+        const val CHORD_OVERLAY_MS = 450L
+
         private val DIRECTIONS = setOf(Keys.DPAD_UP, Keys.DPAD_DOWN, Keys.DPAD_LEFT, Keys.DPAD_RIGHT)
 
         /** Gamepad buttons and the D-pad: consumed even when unbound, so they never trigger system fallbacks. */
@@ -210,4 +273,10 @@ class HostInput(var keymap: Keymap = Keymap.DEFAULT) {
                 code in Keys.BUTTON_A..Keys.BUTTON_MODE ||
                 code in Keys.BUTTON_1..Keys.BUTTON_16
     }
+}
+
+/** The steady clock a [HostInput] reads unless given another. */
+private object HostClock : MotionClock {
+    private val start = kotlin.time.TimeSource.Monotonic.markNow()
+    override fun millis(): Long = start.elapsedNow().inWholeMilliseconds
 }

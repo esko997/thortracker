@@ -128,11 +128,13 @@ class HostInputTest {
         assertEquals(HostInput.Route.Editor(Action.AUDITION), input.up(Keys.BUTTON_X))
     }
 
-    @Test fun triggersAloneNeverAct() {
-        val input = HostInput(layered())
+    @Test fun triggersAloneNeverEdit() {
+        val input = HostInput(layered(), clock)
         for (code in listOf(Keys.BUTTON_L2, Keys.BUTTON_R2)) assertEquals(none, input.down(code))
         assertEquals(none, input.route(Keys.BUTTON_L2, true, 3, false, false, ViewKind.PATTERN))  // a held trigger's repeat
-        for (code in listOf(Keys.BUTTON_L2, Keys.BUTTON_R2)) assertEquals(none, input.up(code))
+        assertEquals(none, input.up(Keys.BUTTON_L2))
+        // Both let go at once, nothing else pressed: the tap that opens the Views menu, which only navigates.
+        assertEquals(HostInput.Route.Views, input.up(Keys.BUTTON_R2))
         assertEquals(none, input.down(Keys.BUTTON_R2, popup = true))
         assertEquals(none, input.up(Keys.BUTTON_R2, popup = true))
         assertEquals(emptySet<Int>(), input.heldModifiers)
@@ -332,6 +334,177 @@ class HostInputTest {
         assertEquals("Already forgotten", null, input.forget(Keys.BUTTON_A))
         // The surviving X keeps its owner: even under a popup opened since, its release still ends the Listen hold.
         assertEquals(HostInput.Route.Editor(Action.AUDITION), input.up(Keys.BUTTON_X, popup = true))
+    }
+
+    // ---- the tap of both triggers: the Views menu --------------------------------------------------------------
+
+    private var now = 10_000L
+    private val clock = MotionClock { now }
+    private val l2 = Keys.BUTTON_L2
+    private val r2 = Keys.BUTTON_R2
+
+    /** Presses [first] then [second], waits [held] ms, then lets them go in [release] order; returns the last release's route. */
+    private fun HostInput.tap(first: Int, second: Int, release: List<Int> = listOf(first, second), held: Long = 120L, popup: Boolean = false): HostInput.Route {
+        assertEquals(none, down(first, popup))
+        now += 30
+        assertEquals(none, down(second, popup))
+        now += held
+        assertEquals(none, up(release[0], popup))
+        now += 20
+        return up(release[1], popup)
+    }
+
+    @Test fun aTapOfBothTriggersOpensTheViewsMenuInEitherPressAndReleaseOrder() {
+        for ((first, second) in listOf(l2 to r2, r2 to l2)) for (release in listOf(listOf(l2, r2), listOf(r2, l2))) {
+            val input = HostInput(clock = clock)
+            assertEquals("$first then $second, released $release", HostInput.Route.Views, input.tap(first, second, release))
+            assertEquals(emptySet<Int>(), input.heldModifiers)
+            // And again: each tap is its own gesture.
+            assertEquals(HostInput.Route.Views, input.tap(second, first, release))
+        }
+    }
+
+    @Test fun oneTriggerTappedAloneOrBothApartIsNotATap() {
+        val input = HostInput(clock = clock)
+        input.down(l2)
+        assertEquals(none, input.up(l2))
+        // Both pressed, but never held together.
+        input.down(l2)
+        input.up(l2)
+        input.down(r2)
+        assertEquals(none, input.up(r2))
+    }
+
+    @Test fun aButtonPressedDuringTheHoldMakesItAChordNotATap() {
+        // The third-layer chord itself, and an unbound button, and one pressed while only the first trigger was down.
+        for (button in listOf(Keys.BUTTON_A, Keys.BUTTON_Z, Keys.DPAD_UP)) {
+            val input = HostInput(layered(), clock)
+            input.down(l2)
+            input.down(r2)
+            input.down(button)
+            input.up(button)
+            input.up(l2)
+            assertEquals("$button", none, input.up(r2))
+        }
+        val input = HostInput(clock = clock)
+        input.down(r2)
+        assertEquals(HostInput.Route.Run(Control.SHOW_SONG), input.down(Keys.BUTTON_A))
+        input.up(Keys.BUTTON_A)
+        input.down(l2)
+        input.up(r2)
+        assertEquals(none, input.up(l2))
+        // A button held from before the triggers went down is not pressed during the hold.
+        assertEquals(HostInput.Route.Editor(Action.AUDITION), input.down(Keys.BUTTON_X))
+        assertEquals(HostInput.Route.Views, input.tap(l2, r2))
+        assertEquals(HostInput.Route.Editor(Action.AUDITION), input.up(Keys.BUTTON_X))
+    }
+
+    @Test fun selectOrL3HeldOrPressedPreventsTheTap() {
+        for (other in listOf(Keys.BUTTON_SELECT, Keys.BUTTON_THUMBL)) {
+            val before = HostInput(clock = clock)
+            before.down(other)
+            assertEquals("$other held first", none, before.tap(l2, r2))
+            before.up(other)
+            val during = HostInput(clock = clock)
+            during.down(l2)
+            during.down(other)
+            during.up(other)
+            during.down(r2)
+            during.up(l2)
+            assertEquals("$other pressed during", none, during.up(r2))
+        }
+    }
+
+    @Test fun aHoldAsLongAsTheOverlayDelayIsALookNotATap() {
+        val input = HostInput(clock = clock)
+        assertEquals(HostInput.Route.Views, input.tap(l2, r2, held = HostInput.CHORD_OVERLAY_MS - 21))
+        assertEquals(none, input.tap(l2, r2, held = HostInput.CHORD_OVERLAY_MS - 20))
+        assertEquals(none, input.tap(l2, r2, held = 5_000L))
+        // The time counts from both being down, not from the first trigger.
+        input.down(l2)
+        now += 2_000L
+        input.down(r2)
+        now += 100L
+        input.up(r2)
+        assertEquals(HostInput.Route.Views, input.up(l2))
+    }
+
+    @Test fun overAPopupTheTapOpensNothing() {
+        val input = HostInput(clock = clock)
+        assertEquals(none, input.tap(l2, r2, popup = true))
+        // A popup that opened while the triggers were held (the Views menu closes, an error appears) counts too.
+        input.down(l2)
+        input.down(r2)
+        input.up(l2)
+        assertEquals(none, input.up(r2, popup = true))
+    }
+
+    @Test fun cancelForgetAndResetEndATapInProgress() {
+        val ends: List<(HostInput) -> Unit> = listOf(
+            { it.cancel(l2) }, { it.cancel(Keys.BUTTON_A) }, { it.forget(r2) }, { it.forget(Keys.BUTTON_A) }, { it.reset() },
+        )
+        for ((i, end) in ends.withIndex()) {
+            val input = HostInput(clock = clock)
+            input.down(l2)
+            input.down(r2)
+            end(input)
+            // Whatever is still held, or pressed again, the gesture that was cut short opens nothing.
+            input.trackModifier(l2, true)
+            input.trackModifier(r2, true)
+            input.up(l2)
+            assertEquals("end $i", none, input.up(r2))
+            assertEquals("a fresh tap after end $i", HostInput.Route.Views, input.tap(l2, r2))
+        }
+    }
+
+    @Test fun chordsOfEveryTriggerLayerWorkAsBeforeAroundTaps() {
+        val input = HostInput(layered(), clock)
+        assertEquals(HostInput.Route.Views, input.tap(l2, r2))
+        input.down(r2)
+        input.down(l2)
+        assertEquals(HostInput.Route.Run(Control.OTHER_SONG), input.down(Keys.BUTTON_A))
+        input.up(Keys.BUTTON_A)
+        input.up(r2)
+        assertEquals(none, input.up(l2))
+        input.down(l2)
+        assertEquals(HostInput.Route.Run(Control.UNDO), input.down(Keys.BUTTON_A))
+        input.up(Keys.BUTTON_A)
+        assertEquals(none, input.up(l2))
+        input.down(r2)
+        assertEquals(HostInput.Route.Run(Control.SHOW_INSTRUMENT), input.down(Keys.BUTTON_B))
+        input.up(Keys.BUTTON_B)
+        assertEquals(none, input.up(r2))
+        assertEquals(HostInput.Route.Editor(Action.EDIT), input.down(Keys.BUTTON_A))
+    }
+
+    @Test fun theLayerIsUsedOnceAButtonIsPressedUntilTheModifiersChange() {
+        val input = HostInput(clock = clock)
+        input.down(l2)
+        assertFalse(input.layerUsed)
+        input.down(Keys.BUTTON_A)
+        assertTrue(input.layerUsed)
+        input.route(Keys.BUTTON_A, true, 1, false, false, ViewKind.PATTERN)
+        input.up(Keys.BUTTON_A)
+        assertTrue("a release does not end it", input.layerUsed)
+        input.down(r2)
+        assertFalse("a new layer starts unused", input.layerUsed)
+        input.route(r2, true, 2, false, false, ViewKind.PATTERN)
+        assertFalse("a trigger's own repeat is not a press", input.layerUsed)
+        input.down(Keys.DPAD_UP)
+        assertTrue(input.layerUsed)
+        input.reset()
+        assertFalse(input.layerUsed)
+        // A press with nothing held uses no layer.
+        input.down(Keys.BUTTON_B)
+        assertFalse(input.layerUsed)
+    }
+
+    @Test fun xReachesAPopupAsTheListenButtonSoItsSecondChoiceFollowsRebinding() {
+        val input = HostInput()
+        assertEquals(HostInput.Route.Deliver(HostInput.Target.POPUP, Keys.BUTTON_X), input.down(Keys.BUTTON_X, popup = true))
+        input.up(Keys.BUTTON_X, popup = true)
+        val rebound = HostInput(Keymap.DEFAULT.with(Control.AUDITION, Binding(Keys.BUTTON_C)))
+        assertEquals(HostInput.Route.Deliver(HostInput.Target.POPUP, Keys.BUTTON_X), rebound.down(Keys.BUTTON_C, popup = true))
     }
 
     /** A key that is not a controller button (Android's KEYCODE_VOLUME_UP). */

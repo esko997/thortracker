@@ -205,6 +205,35 @@ class AppMenus(
         }
     }
 
+    /**
+     * The Views menu, opened by tapping L2+R2 together ([HostInput.Route.Views]): every view the focused display can
+     * show (those the view chords reach and the song's system has), each with the chord that shows it as bound now,
+     * the one showing marked, so the menu is where the chords are learned. A shows a view here; with two displays X
+     * shows it on the other one. Both go through [run], the host's own handler for the view chords, so a choice does
+     * exactly what its chord does. A on the view already showing only closes the menu (its chord would go back).
+     */
+    fun viewsMenu(run: (Control) -> Unit) {
+        val showing = states.getOrNull(focus)?.kind
+        val views = session.song.system.views
+        val two = host.displayCount > 1
+        val items = ArrayList<PopupItem>()
+        items += PopupItem.heading("View")
+        var selected = 1
+        for (control in Control.entries) {
+            val kind = control.shows ?: continue
+            if (control.toOther || kind !in views) continue
+            val there = if (two) Control.entries.firstOrNull { it.toOther && it.shows == kind } else null
+            if (kind == showing) selected = items.size
+            items += PopupItem(kind.displayName, value = keymap.label(control), note = if (kind == showing) "Showing" else null,
+                other = there?.let { keymap.label(it) }, alternate = there?.let { { run(it) } },
+                action = { if (kind != showing) run(control) })
+        }
+        items += PopupItem.dismiss()
+        popups.show(PopupSpec("Views", items = items, selected = selected, shortcuts = PopupShortcuts(
+            choose = "Show", here = if (two) "Here" else "Chord", there = if (two) "Other" else null,
+            alternate = if (two) "Other display" else null)), host.modalDisplay)
+    }
+
     /** Magnifies only pane content, not the shell or modal controls. Zero resets; ±1 takes one bounded step. */
     fun zoom(index: Int, direction: Int) {
         val state = states[index]
@@ -360,7 +389,8 @@ class AppMenus(
         }
         items += PopupItem.dismiss()
         return PopupSpec("Controls", message = "Choose a row, then press its new button — or hold Select, L2, R2 or L3, " +
-            "or two of them such as L2+R2, and press a button for a chord. Menu and Back are fixed, so this screen is always reachable.",
+            "or two of them such as L2+R2, and press a button for a chord. Menu and Back are fixed, so this screen is always reachable, " +
+            "and so is tapping L2+R2 together alone, which opens the Views menu.",
             items = items, selected = 1)
     }
 

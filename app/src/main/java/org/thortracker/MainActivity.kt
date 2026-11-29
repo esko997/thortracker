@@ -698,6 +698,7 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
         return when (route) {
             is HostInput.Route.Run -> { run(route.control); true }
             HostInput.Route.Menu -> { if (documentReady) { modalDisplay = focus; menus.appMenu() }; true }
+            HostInput.Route.Views -> { if (documentReady) { modalDisplay = focus; menus.viewsMenu(::run) }; true }
             HostInput.Route.Pass -> false
             is HostInput.Route.Editor ->
                 if (!documentReady) true else hosts[focus]?.tracker?.controllerAction(route.action, down, repeat) ?: true
@@ -734,9 +735,12 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
         refresh(); workspace.save(states, focus)
     }
 
-    /** Only the controller-focused display shows held modifiers' chords. */
+    /** Only the controller-focused display shows held modifiers' chords, and their overlay until a button is pressed. */
     private fun showHeldModifiers() =
-        hosts.forEach { (index, host) -> host.tracker.heldModifiers = if (index == focus) input.heldModifiers else emptySet() }
+        hosts.forEach { (index, host) ->
+            host.tracker.heldModifiers = if (index == focus) input.heldModifiers else emptySet()
+            host.tracker.layerUsed = input.layerUsed
+        }
 
     private fun toolbarFocused(): Boolean = hosts[focus]?.toolbar?.controllerFocused == true
 
@@ -796,6 +800,7 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
             host.tracker.state = state
             host.tracker.controllerFocused = index == focus
             host.tracker.heldModifiers = if (index == focus) input.heldModifiers else emptySet()
+            host.tracker.layerUsed = input.layerUsed
             host.tracker.battery = battery
             host.tracker.visibility = if (documentReady) View.VISIBLE else View.INVISIBLE
             host.tracker.refresh()

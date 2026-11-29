@@ -155,7 +155,11 @@ internal class HelpPainter(v: PaneView) : Painter(v) {
             Line.Row("$listen hold", "Listen without writing anything"),
             Line.Row(channels, "Previous/next channel, bank, wave or page"),
             Line.Row(k.pair(Action.UNDO, Action.REDO), "Undo / redo (whole document, both displays)"),
-            Line.Row(Keymap.MODIFIERS.joinToString(" ") { Keymap.buttonName(it) }, "Alone: only start chords, so a brushed trigger never edits"),
+            Line.Row(Keymap.MODIFIERS.joinToString(" ") { Keymap.buttonName(it) }, "Alone: only start chords, so a brushed trigger never edits. " +
+                "Hold one a moment without pressing anything to see every chord it starts here"),
+            Line.Row("L2+R2 tap", "Press both triggers together and let go, nothing else: the Views menu lists every view with its " +
+                "chord. $edit shows it here, $listen on the other display (two displays), $clear leaves. It only moves between views. " +
+                "Fixed, like Menu; the footer always shows it"),
             Line.Row("L2+R2", "Hold both triggers, in either order, for a third layer of chords. While both are held, an L2 or R2 " +
                 "chord does nothing, so a third-layer press never undoes or switches a view by mistake"),
             Line.Row(k.label(Control.SWAP), "Swap the complete views of the two displays"),

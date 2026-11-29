@@ -259,4 +259,11 @@ class KeymapTest {
         assertEquals(Keys.ENTER, k.canonical(Keys.ENTER))
         assertEquals("Y+←→", k.held(Action.EDIT, k.pair(Action.LEFT, Action.RIGHT)))
     }
+
+    @Test fun popupsReadTheListenButtonAsX() {
+        // A popup's second choice (the Views menu's other display) is X, as Listen is bound.
+        assertEquals(Keys.BUTTON_X, Keymap.DEFAULT.canonical(Keys.BUTTON_X))
+        val k = Keymap.DEFAULT.with(Control.AUDITION, Binding(Keys.BUTTON_C))
+        assertEquals(Keys.BUTTON_X, k.canonical(Keys.BUTTON_C))
+    }
 }

@@ -172,6 +172,7 @@ class DeckApp(private val platform: Platform, appDir: String, opened: Song?, den
             if (typing != textInput) { textInput = typing; platform.textInput(typing) }
             pane.playback = transport.position() ?: PlaybackPosition()
             pane.heldModifiers = if (popups.isOpen) emptySet() else input.heldModifiers
+            pane.layerUsed = input.layerUsed
             pane.draw(output.width, output.height)
             popupInk.palette = pane.palette
             popup.draw(pane.surface, output.width.toFloat(), output.height.toFloat())
@@ -227,6 +228,7 @@ class DeckApp(private val platform: Platform, appDir: String, opened: Song?, den
         when (val r = input.route(code, down, repeat, popups.isOpen, false, pane.state.kind)) {
             is HostInput.Route.Run -> run(r.control)
             HostInput.Route.Menu -> menus.appMenu()
+            HostInput.Route.Views -> menus.viewsMenu(::run)
             HostInput.Route.Pass -> {}
             is HostInput.Route.Editor -> pane.controllerAction(r.action, down, repeat)
             is HostInput.Route.Deliver -> if (r.target == HostInput.Target.POPUP) popups.handleKey(r.code, down, repeat)

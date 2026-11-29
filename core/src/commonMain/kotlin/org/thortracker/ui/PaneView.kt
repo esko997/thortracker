@@ -29,7 +29,7 @@ class PaneView(
     state: ViewState,
     density: Float,
     val surface: Surface,
-    clock: MotionClock,
+    private val clock: MotionClock,
     private val invalidate: () -> Unit,
 ) {
     val controller = ViewController(session, state)
@@ -60,13 +60,45 @@ class PaneView(
             invalidate()
         }
 
-    /** Chord modifiers held on the controller; set by the host only for the controller-focused pane. */
+    /**
+     * Chord modifiers held on the controller; set by the host only for the controller-focused pane. A layer held
+     * [HostInput.CHORD_OVERLAY_MS] with no button pressed ([layerUsed]) shows the overlay of all its chords.
+     */
     var heldModifiers: Set<Int> = emptySet()
         set(value) {
             if (field == value) return
             field = value.toSet()
+            layer = null
+            layerStart = if (field.isEmpty()) Motion.OFF else clock.millis()
+            layerWakes = 0
+            overlayOpen = Motion.OFF
+            overlayShown = false
             invalidate()
         }
+
+    /**
+     * A button was pressed while the held modifiers were held ([HostInput.layerUsed]); set by the host with
+     * [heldModifiers]. The chord overlay then stays away until the next hold.
+     */
+    var layerUsed: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
+    // The held layer's chords, made when first needed for it, and the moment it began on this pane's clock.
+    private var layer: LayerChords? = null
+    private var layerStart = Motion.OFF
+    private var layerWakes = 0
+    private var overlayShown = false
+    private var overlayOpen = Motion.OFF
+    internal val cartOverlay = org.thortracker.ui.cart.CartChordOverlay()
+    private val classicOverlay = ClassicChordOverlay()
+
+    /** Whether the last frame showed the chord overlay; for tests. */
+    internal var chordOverlayShown = false
+        private set
 
     /** The user's controller bindings: hints, help and chord hints name these buttons. */
     var keymap: Keymap = Keymap.DEFAULT
@@ -74,6 +106,7 @@ class PaneView(
             if (field == value) return
             field = value
             controller.keys = value
+            layer = null
             invalidate()
         }
 
@@ -114,7 +147,8 @@ class PaneView(
 
     /**
      * Asks the host to draw this pane again after a delay in milliseconds. Hosts that draw only when asked set it so
-     * the Cartridge cursor can blink; hosts that draw every frame leave it unset. It is never called in the Basic tier.
+     * the Cartridge cursor can blink and the chord overlay can appear; hosts that draw every frame leave it unset. In
+     * the Basic tier it is called only once per hold of a chord layer, for the moment its overlay is due.
      */
     var wake: ((delayMs: Long) -> Unit)? = null
     private var blinkArmed = true
@@ -182,15 +216,34 @@ class PaneView(
     val hints: List<Pair<String, String>> get() = currentHints().map { it.keys to it.text }
 
     fun currentHints(): List<Hint> {
-        val mods = heldModifiers
-        if (mods.isEmpty()) return controller.hints()
-        val chords = keymap.chords(mods, state.kind)
-            .filter { (c, _) -> c.shows == null || c.shows in session.song.system.views }
-            .sortedBy { (c, _) -> if (c.host) 0 else 1 }
-            .map { (c, b) -> Hint(Keymap.label(b), c.short) }
-        if (chords.isEmpty() && mods.size > 1) return listOf(Hint(Keymap.modifiersLabel(mods), "No chord: release one"))
-        return chords
+        if (heldModifiers.isEmpty()) return controller.hints()
+        return layerChords().hints
     }
+
+    /** The held layer's chords in this view, kept until the layer, the view, the bindings or the system change. */
+    internal fun layerChords(): LayerChords {
+        val system = session.song.system
+        layer?.let { if (it.view == state.kind && it.system === system) return it }
+        return LayerChords(heldModifiers, state.kind, keymap, system).also { layer = it }
+    }
+
+    /**
+     * Whether the chord overlay shows this frame: a layer held [HostInput.CHORD_OVERLAY_MS] with no button pressed,
+     * that has chords here. Until it is due the pane asks its host once to be drawn at that moment ([wake]), and
+     * once more only if a frame comes just before it (a woken frame whose clock reads a little early); it never
+     * draws frames just to wait.
+     */
+    internal fun chordOverlayDue(): Boolean {
+        if (heldModifiers.isEmpty() || layerUsed || layerStart == Motion.OFF || !controllerFocused) return false
+        val now = motion.frameTime
+        val left = layerStart + HostInput.CHORD_OVERLAY_MS - now
+        if (left <= 0L) return layerChords().count > 0
+        if (layerWakes == 0 || (layerWakes == 1 && left <= EARLY_WAKE_MS)) { layerWakes++; wake?.invoke(left) }
+        return false
+    }
+
+    /** The footer's fixed first hint: how to reach the Views menu ([HostInput.Route.Views]). */
+    private val viewsHint = Hint(Keymap.modifiersLabel(setOf(org.thortracker.input.Keys.BUTTON_L2, org.thortracker.input.Keys.BUTTON_R2)), "Views")
 
     /** Re-reads the session: applies selection following and repaints. Call from the session callbacks. */
     fun refresh() {
@@ -350,7 +403,11 @@ class PaneView(
         painter().draw(c, area)
         geometryReady = true
         drawViewChange(c, area)
-        drawHintBar(c, Rect(0f, height - hintH, width.toFloat(), height.toFloat()))
+        val due = chordOverlayDue()
+        val all = drawHintBar(c, Rect(0f, height - hintH, width.toFloat(), height.toFloat()))
+        // The original looks' hint bar is wide: only a layer it cannot show whole gets the overlay.
+        chordOverlayShown = due && !all
+        if (chordOverlayShown) classicOverlay.draw(c, ink, layerChords(), width.toFloat(), height - hintH)
         if (controllerFocused) {
             val w = ink.dp(3f)
             scratch.set(w / 2, w / 2, width - w / 2, height - w / 2)
@@ -388,8 +445,20 @@ class PaneView(
             // Basic never starts a transition, so a new message or a focus change costs exactly one frame there.
             messageStart = if (msg != null && px.full) motion.start() else Motion.OFF
         }
-        val focusHint = if (controllerFocused) null else Hint(keymap.label(Control.FOCUS), "Control this display")
-        CartChrome.footer(px, currentHints(), focusHint, msg, if (px.full) motion.progress(messageStart, 450) else 1f, battery)
+        chordOverlayShown = chordOverlayDue()
+        if (chordOverlayShown) {
+            if (!overlayShown) {
+                overlayShown = true
+                // Full opens the window in a few whole steps; Basic shows it whole on the one frame it is woken for.
+                overlayOpen = if (px.full) motion.start() else Motion.OFF
+            }
+            val t = if (px.full) motion.progress(overlayOpen, org.thortracker.ui.cart.CartChordOverlay.OPEN_MS) else 1f
+            val steps = org.thortracker.ui.cart.CartChordOverlay.OPEN_STEPS
+            cartOverlay.draw(px, px.h - Cart.FOOTER, layerChords(), if (t >= 1f) steps else (t * steps).toInt() + 1)
+        }
+        // The pane without the controller leads with how to take it; the one with it, with how to reach the Views menu.
+        val lead = if (!controllerFocused) Hint(keymap.label(Control.FOCUS), "Control this display") else if (heldModifiers.isEmpty()) viewsHint else null
+        CartChrome.footer(px, currentHints(), lead, msg, if (px.full) motion.progress(messageStart, 450) else 1f, battery)
         if (controllerFocused) CartChrome.focus(px, if (px.full) motion.fade(focusStart, 320) else 0f)
         // The cursor steps out and back every 400 ms; only the pane with the controller shows one worth waking for.
         if (px.full && controllerFocused && blinking) wake?.invoke(400L - motion.frameTime.mod(400L))
@@ -407,7 +476,8 @@ class PaneView(
         ink.rect(c, area.left, y - ink.dp(2f), area.left + area.width() * grow, y, Palette.alpha(ink.palette.FOCUS_ACCENT, alpha))
     }
 
-    private fun drawHintBar(c: Surface, r: Rect) {
+    /** The original looks' hint bar; returns whether every hint found room. */
+    private fun drawHintBar(c: Surface, r: Rect): Boolean {
         ink.rect(c, r, ink.palette.LANE)
         ink.line(c, r.left, r.top, r.right, r.top, ink.palette.RULE, ink.dp(1f))
         val size = ink.unit * 0.82f
@@ -415,8 +485,10 @@ class PaneView(
         val msg = session.message
         val right = drawBattery(c, r, r.right - ink.unit * 0.6f, size) - ink.unit * 0.6f
         if (!controllerFocused) x = ink.hint(c, keymap.label(Control.FOCUS), "Control this display", x, r.top, r.height(), size)
+        else if (heldModifiers.isEmpty()) x = ink.hint(c, viewsHint.keys, viewsHint.text, x, r.top, r.height(), size)
+        var all = true
         for (h in currentHints()) {
-            if (x + ink.hintWidth(h.keys, h.text, size) > right - (if (msg != null) ink.unit * 10 else 0f)) break
+            if (x + ink.hintWidth(h.keys, h.text, size) > right - (if (msg != null) ink.unit * 10 else 0f)) { all = false; break }
             x = ink.hint(c, h.keys, h.text, x, r.top, r.height(), size)
         }
         if (msg !== seenMessage) {
@@ -437,6 +509,7 @@ class PaneView(
                 ink.label(c, text, right, r.top, r.height(), ink.palette.PLAYHEAD, true, size, Align.RIGHT)
             }
         }
+        return all
     }
 
     /**
@@ -472,6 +545,9 @@ class PaneView(
     private companion object {
         /** How long after the last input a woken cursor keeps blinking. */
         const val BLINK_IDLE_MS = 10_000L
+
+        /** A frame this close before the chord overlay is due is taken for its wake arriving early, and asks again. */
+        const val EARLY_WAKE_MS = 32L
     }
 
     /** Touch start at pane coordinates; true when the pane takes the gesture. */

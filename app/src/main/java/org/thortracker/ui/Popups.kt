@@ -381,27 +381,27 @@ class PopupLayer(context: Context) : FrameLayout(context), PopupView {
                     text = item.label; typeface = BOLD; setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                     setTextColor(palette.FOCUS_ACCENT); setPadding(dp(20), dp(12), dp(18), dp(4))
                 }
-                item.value != null -> LinearLayout(context).apply {
+                item.valueAndOther != null -> LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     minimumHeight = dp(46)
                     setPadding(dp(20), 0, dp(18), 0)
                     background = RowBackground(density)
                     isClickable = true
-                    contentDescription = "${item.label}, ${item.value}"
+                    contentDescription = "${item.labelWithNote}, ${item.valueAndOther}"
                     setOnClickListener { owner?.choose(entry) }
                     addView(TextView(context).apply {
-                        text = item.label; typeface = REGULAR; setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f); maxLines = 2
+                        text = item.labelWithNote; typeface = REGULAR; setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f); maxLines = 2
                     }, LinearLayout.LayoutParams(0, -2, 1f))
                     addView(TextView(context).apply {
-                        text = item.value; typeface = BOLD; setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                        text = item.valueAndOther; typeface = BOLD; setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
                         gravity = Gravity.CENTER; minWidth = dp(92)
                         setPadding(dp(10), dp(4), dp(10), dp(4))
                         background = GradientDrawable().apply { setColor(palette.LANE); cornerRadius = dp(4).toFloat(); setStroke(dp(1), palette.RULE) }
                     }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) })
                 }
                 else -> Button(context).apply {
-                    text = item.label ?: if (hasParent) "Back" else "Cancel"
+                    text = item.labelWithNote ?: if (hasParent) "Back" else "Cancel"
                     isAllCaps = false; isFocusable = false; stateListAnimator = null
                     gravity = Gravity.START or Gravity.CENTER_VERTICAL
                     typeface = if (item.tone == PopupItem.Tone.PLAIN) REGULAR else BOLD
@@ -468,7 +468,8 @@ class PopupLayer(context: Context) : FrameLayout(context), PopupView {
             "Back" to "Cancel",
         ) else buildList {
             add(keys.pair(org.thortracker.editor.Action.UP, org.thortracker.editor.Action.DOWN) to "Move")
-            add(keys.label(org.thortracker.editor.Action.EDIT) to if (onField) (if (fieldFocused) "Keyboard" else "Type") else "Choose")
+            add(keys.label(org.thortracker.editor.Action.EDIT) to if (onField) (if (fieldFocused) "Keyboard" else "Type") else spec.shortcuts?.choose ?: "Choose")
+            spec.shortcuts?.alternate?.let { add(keys.label(org.thortracker.editor.Action.AUDITION) to it) }
             if (onField && fieldFocused) add(keys.pair(org.thortracker.editor.Action.LEFT, org.thortracker.editor.Action.RIGHT) to "Cursor")
             add(keys.label(org.thortracker.editor.Action.CLEAR) to leave)
         })
