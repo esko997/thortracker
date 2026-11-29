@@ -297,7 +297,8 @@ class SidCartSoundTest {
     @Test
     fun theStripShowsARunOfTheSixtyThreeSlotsThatFollowsTheSelection() {
         val r = rig()
-        assertEquals(14, r.painter.slotCount)
+        // The caps at the strip's ends keep room for L1 and R1 (they name those while the strip is not focused).
+        assertEquals(13, r.painter.slotCount)
         assertEquals(0, r.painter.slotScroll)
         for (slot in listOf(1, 14, 15, 40, 63, 62, 51, 50, 2, 1)) {
             r.state.instrument = slot

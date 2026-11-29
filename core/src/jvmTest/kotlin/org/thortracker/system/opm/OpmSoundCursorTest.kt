@@ -237,10 +237,11 @@ class OpmSoundCursorTest {
         assertEquals(6, o.state.instrument)
         o.tap(L); o.tap(L); o.tap(L)
         assertEquals(1, o.state.instField)
+        // SID follows the screen now too (SidSoundCursorTest): Down from a control has nothing under it.
         val sid = EditorSession(SidSystem.blank())
         val s = ViewController(sid, ViewState(kind = ViewKind.INSTRUMENT, instrument = 5, instField = 2))
         s.tap(D)
-        assertEquals(6, s.state.instrument)
+        assertEquals(5, s.state.instrument)
         s.tap(R)
         assertEquals(3, s.state.instField)
     }

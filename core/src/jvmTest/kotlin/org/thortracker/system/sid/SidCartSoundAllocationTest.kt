@@ -61,9 +61,11 @@ class SidCartSoundAllocationTest {
         SidCartSoundShotsTest.broken(session, 12)
         SidCartSoundShotsTest.long(session, 13)
         val faces = listOf<Page?>(null) + Page.entries
-        for ((w, h, zoom) in listOf(Triple(1024, 768, PaneZoom.NORMAL), Triple(1280, 800, PaneZoom.SMALL))) for (slot in listOf(3, 13, 1, 11, 12)) for (page in faces) {
+        for ((w, h, zoom) in listOf(Triple(1024, 768, PaneZoom.NORMAL), Triple(1280, 800, PaneZoom.SMALL))) for (slot in listOf(3, 13, 1, 11, 12)) for (page in faces)
+            // On the Sound face with the cursor on a control, on the strip (whose caps then say Left and Right) and on the voice.
+            for (field in if (page == null) listOf(3, SidSoundFace.STRIP_FIELD, SidSoundFace.VOICE_FIELD) else listOf(0)) {
             val r = Rig(w, h, zoom, slot)
-            if (page == null) r.state.instField = 3 else {
+            if (page == null) r.state.instField = field else {
                 r.state.sidPanel.advanced = true
                 r.state.envelope = page.ordinal
                 r.state.instField = SidInstrumentView.rows(r.state).size - 1
@@ -82,7 +84,7 @@ class SidCartSoundAllocationTest {
                 repeat(60) { r.painter.draw(r.pane.px, r.pane.px.h - Cart.FOOTER) }
                 perFrame = minOf(perFrame, (bean.getThreadAllocatedBytes(thread) - before) / 60)
             }
-            val where = "${r.pane.px.w}x${r.pane.px.h} slot $slot ${page ?: "Sound"}"
+            val where = "${r.pane.px.w}x${r.pane.px.h} slot $slot ${page ?: "Sound field $field"}"
             println("sid-cart-alloc $where: $perFrame bytes a frame, ${r.surface.rects / 180} rectangles")
             assertTrue("$where allocates $perFrame bytes a frame", perFrame <= AllocationBudget.bytes)
         }

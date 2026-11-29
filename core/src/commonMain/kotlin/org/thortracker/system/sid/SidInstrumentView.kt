@@ -12,6 +12,8 @@ import org.thortracker.input.Keymap
 import org.thortracker.model.NumberText
 import org.thortracker.model.Song
 import org.thortracker.system.SystemView
+import org.thortracker.system.panel.FocusMap
+import org.thortracker.system.panel.SoundFocus
 import org.thortracker.ui.PaneView
 import org.thortracker.ui.Painter
 
@@ -23,6 +25,12 @@ import org.thortracker.ui.Painter
  * [ViewState.envStep] (program row 0..size, size = append; on the Tables page the table row 0..254),
  * [ViewState.programField] (the program row's column), [ViewState.rawTable] and [ViewState.listenChannel].
  * Holding Edit on a sound setting sounds the instrument and every change restarts it, so edits are heard as made.
+ *
+ * The D-pad follows the screen ([ADVANCED_MAPS]): the mode tab, the slot strip, then the list down the left, the
+ * page's program or table listing being the list's last row opened out on the screen beside it. Up and Down walk
+ * the list and, inside a listing, its rows; Left and Right pick the slot on the strip, the voice on Listen on, the
+ * page on the page tabs and the table on the Tables page, and move along a program row's columns. L1/R1 pick the
+ * previous or next sound from anywhere; Edit+direction changes the focused value.
  */
 object SidInstrumentView : SystemView() {
     enum class Page(val label: String, val table: Int) {
@@ -47,6 +55,26 @@ object SidInstrumentView : SystemView() {
         Page.START to HEAD + listOf(Row.RESTART, Row.GATE_TIMER, Row.FIRST_WAVE, Row.VIB_DELAY, Row.VIB_SPEED, Row.VIB_DEPTH, Row.VIB_MODE),
         Page.TABLES to listOf(Row.SLOT, Row.NAME, Row.PAGE, Row.TABLE, Row.RAW),
     )
+
+    /**
+     * The Advanced face as the Cartridge draws it, one map per page: the mode tab at the header's right, the strip,
+     * then the settings list top to bottom in the left column (the classic look stacks it the same way). A program
+     * page's listing and the Tables page's table are their list rows (Steps, Row), which move inside themselves.
+     */
+    private val ADVANCED_MAPS = Array(Page.entries.size) { pageIndex ->
+        val rows = ROWS.getValue(Page.entries[pageIndex])
+        val map = FocusMap.Builder()
+            .at(SoundFocus.key(-1), 0, 70, FocusMap.WIDTH)
+            .at(SoundFocus.key(0), 1, 0, FocusMap.WIDTH, selector = true)
+        for (f in 1 until rows.size) {
+            val r = rows[f]
+            map.at(SoundFocus.key(f), 1 + f, 0, 34, selector = r == Row.LISTEN || r == Row.PAGE || r == Row.TABLE || r == Row.RAW)
+        }
+        map.build()
+    }
+
+    /** The Advanced face's focus map for the showing page. */
+    internal fun advancedMap(state: ViewState): FocusMap = ADVANCED_MAPS[page(state).ordinal]
 
     /** Rows whose edits change how the sound plays: holding Edit on them sounds it. */
     private val SOUND_ROWS = setOf(Row.PRESET, Row.ATTACK, Row.DECAY, Row.SUSTAIN, Row.RELEASE, Row.LENGTH, Row.STEPS,
@@ -100,6 +128,7 @@ object SidInstrumentView : SystemView() {
         st.instrument = st.instrument.coerceIn(1, SidSystem.SLOTS)
         st.envelope = st.envelope.coerceIn(0, Page.entries.size - 1)
         st.instField = if (st.sidPanel.advanced) st.instField.coerceIn(-1, rows(st).size - 1) else SidSoundFace.soundField(st.instField)
+        st.textPos = st.textPos.coerceIn(0, SidInstrument.NAME_MAX - 1)
         if (!v.editHeld) st.sidPanel.editBlocked = false
         st.listenChannel = st.listenChannel.coerceIn(0, v.session.song.system.channels.size - 1)
         st.rawTable = st.rawTable.coerceIn(0, SidTables.NAMES.size - 1)
@@ -168,38 +197,49 @@ object SidInstrumentView : SystemView() {
         return if (counts[best] > 0) best else null
     }
 
+    /**
+     * Advanced: bare directions move the cursor as the screen is laid out ([ADVANCED_MAPS]). On the strip, Listen
+     * on, the page tabs and the tables Left and Right pick the slot, the voice, the page and the table; inside a
+     * program listing Up and Down walk its rows and Left and Right its columns, and inside the Tables page's table
+     * Up and Down its rows; past their ends the cursor moves on as the map says. Edit+direction switches the mode on
+     * the mode tab and otherwise changes the focused value; Clear+direction jumps through a listing by eight rows.
+     */
     override fun direction(v: ViewController, dx: Int, dy: Int) {
         if (SidSoundFace.direction(v, dx, dy)) return
         val st = v.state
-        val rows = rows(st)
-        val row = row(st)
         val song = v.session.song
-        when {
-            v.editHeld -> { v.useEdit(); adjust(v, dx, dy) }
-            row == Row.STEPS && v.clearHeld -> { v.useClear(); program(song, st)?.let { st.envStep = (st.envStep - COARSE * dy + COARSE * dx).coerceIn(0, lastStep(it)) } }
-            row == Row.RAW && v.clearHeld -> { v.useClear(); st.envStep = (st.envStep - COARSE * dy + COARSE * dx).coerceIn(0, SidTables.ROWS - 1) }
-            row == Row.STEPS && dy != 0 -> {
-                val p = program(song, st) ?: return
-                if (dy > 0 && st.envStep == 0) { st.instField = rows.indexOf(Row.STEPS) - 1; return }
-                st.envStep = (st.envStep - dy).coerceIn(0, lastStep(p))
-                st.programField = st.programField.coerceIn(0, maxOf(0, fields(song, st).size - 1))
-            }
-            row == Row.RAW && dy != 0 -> {
-                if (dy > 0 && st.envStep == 0) { st.instField = rows.indexOf(Row.RAW) - 1; return }
-                st.envStep = (st.envStep - dy).coerceIn(0, SidTables.ROWS - 1)
-            }
-            dy != 0 -> {
-                st.instField = (st.instField - dy).coerceIn(0, rows.size - 1)
-                st.textPos = 0
-                if (row(st) == Row.STEPS || row(st) == Row.RAW) st.envStep = 0
-            }
-            row == Row.NAME -> st.textPos = (st.textPos + dx).coerceIn(0, EditorSession.MAX_NAME - 1)
-            row == Row.LISTEN -> st.listenChannel = (st.listenChannel + dx).mod(song.system.channels.size)
-            row == Row.PAGE -> showPage(v, st.envelope + dx)
-            row == Row.TABLE || row == Row.RAW -> st.rawTable = (st.rawTable + dx).mod(SidTables.NAMES.size)
-            row == Row.STEPS -> st.programField = (st.programField + dx).coerceIn(0, maxOf(0, fields(song, st).size - 1))
-            else -> moveSlot(v, dx)
+        if (v.editHeld) {
+            v.useEdit()
+            if (st.instField == -1) { if (dx != 0) SidSoundFace.selectMode(v, dx > 0, true) } else adjust(v, dx, dy)
+            return
         }
+        if (st.instField >= 0) {
+            val row = row(st)
+            when {
+                row == Row.STEPS && v.clearHeld -> { v.useClear(); program(song, st)?.let { st.envStep = (st.envStep - COARSE * dy + COARSE * dx).coerceIn(0, lastStep(it)) }; return }
+                row == Row.RAW && v.clearHeld -> { v.useClear(); st.envStep = (st.envStep - COARSE * dy + COARSE * dx).coerceIn(0, SidTables.ROWS - 1); return }
+                row == Row.SLOT && dx != 0 -> { moveSlot(v, dx); return }
+                row == Row.LISTEN && dx != 0 && SidSoundFace.listenOn(v, st.listenChannel + dx, wrap = false) -> return
+                row == Row.PAGE && dx != 0 && st.envelope + dx in Page.entries.indices -> { showPage(v, st.envelope + dx); return }
+                (row == Row.TABLE || row == Row.RAW) && dx != 0 && st.rawTable + dx in SidTables.NAMES.indices -> { st.rawTable += dx; return }
+                row == Row.STEPS -> {
+                    val p = program(song, st) ?: return
+                    if (dy != 0 && st.envStep - dy in 0..lastStep(p)) {
+                        st.envStep -= dy
+                        st.programField = st.programField.coerceIn(0, maxOf(0, fields(song, st).size - 1))
+                        return
+                    }
+                    if (dx != 0 && st.programField + dx in fields(song, st).indices) { st.programField += dx; return }
+                }
+                row == Row.RAW && dy != 0 && st.envStep - dy in 0 until SidTables.ROWS -> { st.envStep -= dy; return }
+            }
+        }
+        val next = SoundFocus.move(advancedMap(st), st.sidPanel, SoundFocus.key(st.instField), dx, dy)
+        if (next == SoundFocus.NONE) return
+        st.instField = SoundFocus.field(next)
+        st.textPos = 0
+        // A listing is entered at its top.
+        if (st.instField >= 0 && (row(st) == Row.STEPS || row(st) == Row.RAW)) { st.envStep = 0; st.programField = 0 }
     }
 
     private fun adjust(v: ViewController, dx: Int, dy: Int) {
@@ -208,8 +248,8 @@ object SidInstrumentView : SystemView() {
         val slot = st.instrument
         val changed = when (row(st)) {
             Row.SLOT -> { moveSlot(v, dx - COARSE * dy); false }
-            Row.NAME -> session.editSidInstrument(slot, "Rename sound") {
-                it.copy(name = NameEdit.edit(it.name, st.textPos, dx + 26 * dy, SidInstrument.NAME_MAX))
+            Row.NAME -> if (dx != 0) { st.textPos = (st.textPos + dx).coerceIn(0, SidInstrument.NAME_MAX - 1); false } else {
+                session.editSidInstrument(slot, "Rename sound") { it.copy(name = NameEdit.edit(it.name, st.textPos, dy, SidInstrument.NAME_MAX)) }
             }
             Row.LISTEN -> { st.listenChannel = (st.listenChannel + dx + dy).mod(session.song.system.channels.size); false }
             Row.PAGE -> { showPage(v, st.envelope + dx + dy); false }
@@ -413,9 +453,10 @@ object SidInstrumentView : SystemView() {
     override fun command(v: ViewController, a: Action): Boolean {
         val st = v.state
         st.sidPanel.invalidate()
-        if (!st.sidPanel.advanced && (a == Action.PREV_CHANNEL || a == Action.NEXT_CHANNEL)) {
-            st.listenChannel = (st.listenChannel + if (a == Action.NEXT_CHANNEL) 1 else -1).mod(v.session.song.system.channels.size)
-            if (v.auditionHeld) audition(v)
+        // L1/R1 pick the previous or next sound from anywhere, on both faces, as they pick the channel in the Pattern view.
+        if (a == Action.PREV_CHANNEL || a == Action.NEXT_CHANNEL) {
+            if (v.editHeld) { v.useEdit(); st.sidPanel.editBlocked = true }
+            moveSlot(v, if (a == Action.NEXT_CHANNEL) 1 else -1)
             return true
         }
         val session = v.session
@@ -423,7 +464,6 @@ object SidInstrumentView : SystemView() {
         val table = page(st).table
         val onProgram = programRow(st)
         when (a) {
-            Action.PREV_CHANNEL, Action.NEXT_CHANNEL -> showPage(v, st.envelope + if (a == Action.NEXT_CHANNEL) 1 else -1)
             Action.COPY -> if (onProgram) session.copySidProgram(slot, table) else session.copySidInstrument(slot)
             Action.PASTE -> session.pasteSid(slot, if (onProgram) table else -1)
             Action.CUT -> if (onProgram) {
@@ -446,44 +486,66 @@ object SidInstrumentView : SystemView() {
         return true
     }
 
+    /** Most important first, for a footer with room for three or four: move, change, the sound, Listen. */
     override fun hints(v: ViewController, h: MutableList<Hint>) {
         if (SidSoundFace.hints(v, h)) return
         val st = v.state
         val row = row(st)
         val song = v.session.song
-        when (row) {
-            Row.SLOT -> { h += Hint(v.lr(), "Sound slot"); h += Hint(v.editUd(), "$COARSE slots"); h += Hint(v.k(Action.CLEAR), "Reset sound") }
-            Row.NAME -> { h += Hint(v.lr(), "Letter position"); h += Hint(v.editLr(), "Change letter"); h += Hint(v.k(Action.CLEAR), "Delete letter") }
-            Row.LISTEN -> h += Hint(v.lr(), "Voice Listen plays on")
-            Row.PAGE -> h += Hint(v.lr(), "Page")
-            Row.PRESET -> { h += Hint(v.editLr(), "Start from a preset"); h += Hint(v.k(Action.CLEAR), "Blank sound") }
-            Row.ATTACK, Row.DECAY, Row.SUSTAIN, Row.RELEASE, Row.GATE_TIMER, Row.VIB_DELAY, Row.VIB_SPEED, Row.VIB_DEPTH -> {
-                h += Hint(v.editLr(), "±1 (${v.ud()} coarse)"); h += Hint(v.k(Action.CLEAR), "Default")
+        when {
+            st.instField == -1 -> { h += Hint(v.keys.dpad(), "Move"); h += Hint(v.editLr(), "Sound / Advanced"); h += Hint(v.channels(), "Sound") }
+            row == Row.SLOT -> {
+                h += Hint(v.lr(), "Sound"); h += Hint(v.ud(), "Move"); h += Hint(v.k(Action.EDIT), "Use for entry")
+                h += Hint(v.editUd(), "$COARSE slots"); h += Hint(v.k(Action.CLEAR), "Reset sound")
             }
-            Row.RESTART -> { h += Hint(v.k(Action.EDIT), "Hard restart / gate off / legato"); h += Hint(v.k(Action.CLEAR), "Hard restart") }
-            Row.FIRST_WAVE -> { h += Hint(v.editLr(), "Usual first waves"); h += Hint(v.editUd(), "Any byte"); h += Hint(v.k(Action.CLEAR), "09") }
-            Row.VIB_MODE -> h += Hint(v.k(Action.EDIT), "Note-independent / frequency depth")
-            Row.LENGTH -> { h += Hint(v.editLr(), "Rows ±1"); h += Hint(v.k(Action.CLEAR), "No program") }
-            Row.STEPS -> {
+            row == Row.NAME -> {
+                h += Hint(v.keys.dpad(), "Move"); h += Hint(v.editUd(), "Change letter"); h += Hint(v.editLr(), "Letter cursor")
+                h += Hint(v.k(Action.CLEAR), "Delete letter")
+            }
+            row == Row.LISTEN -> { h += Hint(v.lr(), "Voice Listen plays on"); h += Hint(v.ud(), "Move"); h += Hint(v.channels(), "Sound") }
+            row == Row.PAGE -> { h += Hint(v.lr(), "Page"); h += Hint(v.ud(), "Move"); h += Hint(v.channels(), "Sound") }
+            row == Row.TABLE -> { h += Hint(v.lr(), "Table"); h += Hint(v.ud(), "Move"); h += Hint(v.channels(), "Sound") }
+            row == Row.RAW -> {
+                h += Hint(v.ud(), "Table row"); h += Hint(v.k(Action.EDIT), "Edit this row's program"); h += Hint(v.channels(), "Sound")
+                h += Hint(v.lr(), "Table")
+            }
+            row == Row.STEPS -> {
                 val p = program(song, st)
+                h += Hint(v.keys.dpad(), "Move")
                 if (p != null && st.envStep >= p.rows.size) {
                     h += Hint(v.k(Action.EDIT), "Add a step")
+                    h += Hint(v.channels(), "Sound")
                 } else {
                     val f = fields(song, st).getOrNull(st.programField)
-                    h += Hint(v.lr(), "Column")
                     if (f != null) h += Hint(if (f.toggle) v.k(Action.EDIT) else v.editLr(), if (f.toggle) "Switch ${f.label}" else "Change ${f.label.lowercase()}")
+                    h += Hint(v.channels(), "Sound")
                     h += Hint(v.k(Action.CLEAR), "Delete step")
                     h += Hint(v.k(Action.DUPLICATE), "Duplicate step")
                 }
             }
-            Row.TABLE -> h += Hint(v.lr(), "Table")
-            Row.RAW -> { h += Hint(v.lr(), "Table"); h += Hint(v.k(Action.EDIT), "Edit this row's program") }
+            else -> {
+                h += Hint(v.keys.dpad(), "Move")
+                when (row) {
+                    Row.PRESET -> h += Hint(v.editLr(), "Start from a preset")
+                    Row.RESTART -> h += Hint(v.k(Action.EDIT), "Hard restart / gate off / legato")
+                    Row.FIRST_WAVE -> h += Hint(v.editLr(), "Usual first waves (${v.ud()} any byte)")
+                    Row.VIB_MODE -> h += Hint(v.k(Action.EDIT), "Note-independent / frequency depth")
+                    Row.LENGTH -> h += Hint(v.editLr(), "Rows ±1")
+                    else -> h += Hint(v.editLr(), "±1 (${v.ud()} coarse)")
+                }
+                h += Hint(v.channels(), "Sound")
+            }
         }
-        if (row == Row.ATTACK || row == Row.DECAY || row == Row.SUSTAIN || row == Row.RELEASE || row == Row.RESTART || row == Row.GATE_TIMER ||
-            row == Row.FIRST_WAVE || row == Row.VIB_DELAY || row == Row.VIB_SPEED || row == Row.VIB_DEPTH || row == Row.VIB_MODE ||
-            row == Row.LENGTH || row == Row.PRESET) h += Hint(v.lr(), "Sound slot")
-        h += Hint(v.channels(), "Page")
         h += Hint(v.k(Action.AUDITION), "Listen on ${song.system.channels.getOrNull(st.listenChannel)?.name ?: ""}")
+        if (st.instField >= 0) when (row) {
+            Row.PRESET -> h += Hint(v.k(Action.CLEAR), "Blank sound")
+            Row.RESTART -> h += Hint(v.k(Action.CLEAR), "Hard restart")
+            Row.FIRST_WAVE -> h += Hint(v.k(Action.CLEAR), "09")
+            Row.LENGTH -> h += Hint(v.k(Action.CLEAR), "No program")
+            Row.ATTACK, Row.DECAY, Row.SUSTAIN, Row.RELEASE, Row.GATE_TIMER, Row.VIB_DELAY, Row.VIB_SPEED, Row.VIB_DEPTH, Row.VIB_MODE ->
+                h += Hint(v.k(Action.CLEAR), "Default")
+            else -> Unit
+        }
         h += Hint(v.octaves(), "Listen at ${SidSystem.noteName(v.defaultNote())}")
         h += Hint(v.copyPaste(), if (programRow(st)) "Copy/paste program" else "Copy/paste sound")
     }
@@ -496,20 +558,27 @@ object SidInstrumentView : SystemView() {
         val lr = keys.pair(Action.LEFT, Action.RIGHT)
         val ud = keys.pair(Action.UP, Action.DOWN)
         val channels = keys.pair(Action.PREV_CHANNEL, Action.NEXT_CHANNEL)
+        val dpad = keys.dpad()
         return listOf(
             "Instruments" to listOf(
-                "Sound / Advanced" to "Up past the slot selects the face; Left/Right switches without changing the patch. Sound: Voice, Pulse, Contour, Tail, Color; hold Edit with a direction to shape it",
+                dpad to "Move the cursor the way you press, as the page is laid out: $ud between the header (name and Sound / Advanced), " +
+                    "the sound strip, the voice Listen plays on and the controls, $lr along a row",
+                lr to "On the sound strip: choose the sound; on the voice numbers: the voice Listen plays on",
+                channels to "Previous / next sound, from anywhere on the page, on both faces",
+                keys.held(Action.EDIT, dpad) to "Shape the focused control (Voice, Pulse, Contour, Tail, Color); on the name $lr moves the letter cursor " +
+                    "and $ud changes the letter; $edit on the mode tab switches Sound / Advanced without changing the patch",
                 "Sound programs" to "Custom stays exact until its control is changed. Voice replaces only the wave program; selecting Pulse also gives an empty pulse program a square width. Pulse works on the Pulse voice. Contour owns attack/decay/sustain; Tail owns release",
                 "Color" to "One shared filter for all three voices, last program start wins. Leave starts no filter program; it does not bypass a filter another voice started. Refine routing in Advanced",
-                ud to "Sound slot, name, Listen voice, page, then the page's settings or program rows",
-                lr to "On settings: the sound slot; on a program row: its columns",
-                channels to "Pages: envelope, wave, pulse and filter programs, vibrato and hard restart, tables",
+                "Advanced" to "Moves the same way: the strip, then the list top to bottom (name, Listen on, page, then the page's settings); " +
+                    "a program's rows and the song's tables are the list's last row, $ud through their rows and $lr through a program row's columns",
+                lr to "On Listen on: the voice; on Page: envelope, wave, pulse and filter programs, vibrato and hard restart, tables; on the Tables page: the table",
                 "Listen on" to "The voice $listen plays the sound on. Holding $edit on a setting sounds the sound and every change restarts it",
                 "Presets" to "Envelope page: ${keys.held(Action.EDIT, lr)} picks a starting sound (saw lead, PWM pad, filter bass, snare, kick, hi-hat…); " +
                     "filter presets route the Listen voice",
-                keys.held(Action.EDIT, lr) to "Change the value (${keys.held(Action.EDIT, ud)} in bigger steps); on a program row's first column: what the step is",
-                "$edit tap" to "Past the last program row: add one; on a bit (G S R T, Lo Bd Hi, V1-3): switch it; on a Tables row: edit its program",
-                "$clear tap" to "Delete the program row; on settings: their default",
+                keys.held(Action.EDIT, lr) to "Change the value (${keys.held(Action.EDIT, ud)} in bigger steps, 8 slots on the strip); on a program row's first column: what the step is",
+                "$clear hold+direction" to "In a program or table: move by 8 rows",
+                "$edit tap" to "On the strip: use the sound for entry; past the last program row: add one; on a bit (G S R T, Lo Bd Hi, V1-3): switch it; on a Tables row: edit its program",
+                "$clear tap" to "Delete the program row; on settings: their default; on the strip: reset the sound",
                 keys.label(Action.DUPLICATE) to "On a program row: a copy below it. Rows added or deleted keep every jump on the row it pointed at",
             ),
             "Envelope" to listOf(

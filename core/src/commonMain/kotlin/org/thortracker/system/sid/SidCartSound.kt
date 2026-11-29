@@ -37,9 +37,12 @@ import org.thortracker.ui.cart.Px
  *
  * Sound face: the screen runs the full width and shows the voice as a signal path, left to right: the oscillator
  * (the waveform at its real pulse width, or a custom wave program as a strip of notes), the envelope, and the one
- * filter all three voices share, with the wires of the voices it takes. The five controls stand in one row under
- * it in the order Left and Right walk them. Advanced face: the settings list on the left in the order Up and Down
- * walk it, the screen on the right with the page tabs in its top border and the page under them. A program page is
+ * filter all three voices share, with the wires of the voices it takes; the voice Listen plays on is chosen at its
+ * top left. The five controls stand in one row under it. Advanced face: the settings list on the left, the screen
+ * on the right with the page tabs in its top border and the page under them. The D-pad moves the cursor as these
+ * stand ([SidSoundFace]'s and [SidInstrumentView]'s focus maps follow this layout): the header, the strip (whose caps
+ * show Left and Right while it is focused, L1 and R1 otherwise), then the voice and the controls, or the list, whose
+ * last row is the program or table listing on the screen. A program page is
  * a listing ([SidCartListing]): a tracker within the tracker, with every jump drawn as a bracket in the margin, the
  * program played forward under it as a strip (its notes, its pulse width or its cutoff, with the loop marked under
  * it in the brackets' colour), and a line saying what the cursor's row does. The tables page lists the song's four
@@ -168,8 +171,6 @@ internal class SidCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
     private var chipWord = ""
 
     private var listenKeys = "X"
-    private var upKeys = "↑"
-    private var downKeys = "↓"
     private var leftKeys = "←"
     private var rightKeys = "→"
     private var editKeys = "A"
@@ -288,13 +289,10 @@ internal class SidCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         chrome.header(p, title, if (focus == CartSound.FOCUS_NAME) ins.name else nameShown, detail, st.lockedSubject >= 0, TABS, SHORT_TABS, if (advanced) 1 else 0, focus, st.textPos, held)
 
         // The strip shows a run of the 63 slots that follows the selection; the bar under it says where the run stands.
-        val previous = if (advanced) leftKeys else upKeys
-        val next = if (advanced) rightKeys else downKeys
-        // Sound steps through the slots with Up and Down from any field; Advanced with Left and Right from the slot
-        // and from the settings, while the mode row, the name, Listen on, the tabs and the listings use those two.
-        val stepsSlots = if (!advanced) true else st.instField == 0 ||
-            (st.instField > 0 && row != Row.NAME && row != Row.LISTEN && row != Row.PAGE && row != Row.STEPS && row != Row.TABLE && row != Row.RAW)
-        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, previous, next, stepsSlots, advanced && st.instField == 0, held)
+        // Left and Right step through the slots while the strip has the cursor; from anywhere else L1 and R1 do,
+        // and the caps at the strip's ends say which.
+        val strip = SidSoundFace.onStrip(ctl)
+        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, leftKeys, rightKeys, strip, strip, held)
 
         val sounding = if (advanced) st.instField >= 1 && soundRow(row) && page != Page.TABLES else st.instField >= 2
         val listening = ctl.auditionHeld || (ctl.editHeld && sounding && !st.sidPanel.editBlocked)
@@ -328,10 +326,10 @@ internal class SidCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         if (ctl.keys !== mKeys) {
             mKeys = ctl.keys
             listenKeys = ctl.k(Action.AUDITION).uppercase()
-            upKeys = ctl.k(Action.UP).uppercase()
-            downKeys = ctl.k(Action.DOWN).uppercase()
             leftKeys = ctl.k(Action.LEFT).uppercase()
             rightKeys = ctl.k(Action.RIGHT).uppercase()
+            chrome.idlePreviousKeys = ctl.k(Action.PREV_CHANNEL).uppercase()
+            chrome.idleNextKeys = ctl.k(Action.NEXT_CHANNEL).uppercase()
             editKeys = ctl.k(Action.EDIT)
             clearKeys = ctl.k(Action.CLEAR)
             editLr = ctl.editLr()
@@ -572,6 +570,8 @@ internal class SidCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         if (st.instField == -1) return SidCartWords.MODE
         if (!advanced) {
             if (st.instField == 1) return CartWords.NAME
+            if (st.instField == SidSoundFace.STRIP_FIELD) return SidCartWords.slot(editKeys, clearKeys)
+            if (st.instField == SidSoundFace.VOICE_FIELD) return SidCartWords.LISTEN
             val n = (st.instField - 2).coerceIn(0, CONTROLS - 1)
             return SidCartWords.control(SOUND_CONTROLS[n], ins, macroIndex[n])
         }
@@ -638,12 +638,17 @@ internal class SidCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         p.rect(s.x + filterX - 3, s.top(0), 1, readB * cell + 7, quiet)
         val playing = tick >= 0
 
-        // Oscillator. Its heading is the voice Listen plays on, and the waveform's name where it fits.
-        s.text(p, "VOICE", 1, 0, quiet)
+        // Oscillator. Its heading is the voice Listen plays on, and the waveform's name where it fits. With the cursor
+        // on the voice, the chosen number is the machine's cursor (white while Edit is held) and the word reads.
+        val voiceFocus = st.instField == SidSoundFace.VOICE_FIELD
+        val voiceHeld = voiceFocus && ctl.editHeld
+        s.text(p, "VOICE", 1, 0, if (voiceFocus) text else quiet)
         for (k in 0 until minOf(3, channelWords.size)) {
             val vx = 36 + k * 12
-            if (k == st.listenChannel) s.bar(p, vx, 0, 11, text)
-            s.text(p, SidCartListing.NUMBERS[k + 1], vx + 3, 0, if (k == st.listenChannel) SidCartVic.SCREEN else text)
+            val chosen = k == st.listenChannel
+            val out = if (chosen && voiceFocus) p.blink else 0
+            if (chosen) s.bar(p, vx - out, 0, 11 + 2 * out, if (voiceFocus) (if (voiceHeld) SidCartVic.HELD else SidCartVic.CURSOR) else text)
+            s.text(p, SidCartListing.NUMBERS[k + 1], vx + 3, 0, if (chosen) (if (voiceFocus) SidCartVic.BLACK else SidCartVic.SCREEN) else text)
             targets.add(VOICE + k, s.x + vx - (if (k == 0) 36 else 0), s.y - 2, if (k == 0) 48 else 12, 12)
         }
         val nameRoom = oscW - 4 - 78

@@ -65,7 +65,8 @@ internal class CbmSoundPainter(v: PaneView) : Painter(v) {
         if (emptySlot != st.instrument) { emptySlot = st.instrument; empty = defaultCbmInstrument(st.instrument) }
         val ins = actual ?: empty!!
         val list = CbmSoundMacros.controls(song.cbm.chip, ins)
-        val bank = advanced.drawSidebar(c, body, p.channel(CbmInstrumentView.listenChannel(song, st, actual)), false)
+        // The bank is the strip of the Cartridge look: outlined while it holds the cursor (Left/Right pick the sound).
+        val bank = advanced.drawSidebar(c, body, p.channel(CbmInstrumentView.listenChannel(song, st, actual)), st.instField == CbmSoundFace.STRIP_FIELD)
         val pad = ink.dp(8f)
         val left = bank.right + pad
         val right = area.right - pad
