@@ -59,10 +59,10 @@ class OpnCartShotsTest {
             println("ui-shot ${file.path}")
             assertTrue("${file.name} is blank", distinctColours(surface) > 8)
         }
-        for (shot in SHOTS) {
+        for (shot in SHOTS) for (display in if (shot.id.startsWith("cursor-")) DISPLAYS else listOf(DISPLAYS[0])) {
             if (only != null && only.none { shot.id.contains(it) }) continue
-            val surface = render(shot, DISPLAYS[0], Palette.SLATE)
-            println("ui-shot ${surface.writePng(File(dir, "opncart-classic-${shot.id}-${DISPLAYS[0].id}.png")).path}")
+            val surface = render(shot, display, Palette.SLATE)
+            println("ui-shot ${surface.writePng(File(dir, "opncart-classic-${shot.id}-${display.id}.png")).path}")
         }
     }
 
@@ -262,6 +262,13 @@ class OpnCartShotsTest {
             Shot("adv-empty", true, slot = EMPTY, row = Row.ALGORITHM, listen = 0, everywhere = true),
             Shot("adv-empty-type", true, slot = EMPTY, row = Row.TYPE, listen = 0),
             Shot("adv-not-here", true, opna = false, slot = EMPTY, row = Row.TYPE) { _, s, slot -> OpnEdits.set(s, slot, OpnPresets.RHYTHM[0], "t") },
+            // ---- Where the D-pad's cursor stands on the bands it can now reach: the strip, the tabs, the grids, the steps
+            Shot("cursor-sound-strip", false, sound = "E-piano", field = -3, everywhere = true),
+            Shot("cursor-adv-strip", true, sound = "E-piano", row = Row.SLOT, everywhere = true),
+            Shot("cursor-adv-page-tabs", true, sound = "E-piano", page = Page.EXPERT, row = Row.PAGE, everywhere = true),
+            Shot("cursor-adv-grid-op3", true, sound = "E-piano", page = Page.EXPERT, row = Row.OP_TL, step = 2, everywhere = true),
+            Shot("cursor-adv-ch3-op2", true, sound = "E-piano", page = Page.CH3, row = Row.CH3_SEMI, step = 1, everywhere = true),
+            Shot("cursor-adv-ssg-steps", true, sound = "SSG pluck", page = Page.VOLUME, row = Row.STEPS, step = 3, everywhere = true),
         )
     }
 }

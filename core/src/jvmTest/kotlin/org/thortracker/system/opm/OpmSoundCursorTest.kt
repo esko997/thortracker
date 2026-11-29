@@ -20,8 +20,7 @@ import org.thortracker.system.sid.SidSystem
 /**
  * The YM2151 editor's D-pad follows the screen on both faces and every page: the Sound face's header, strip and six
  * controls; Advanced's two columns, the page tabs and the Expert grid as a grid; L1/R1 picking the sound from
- * anywhere; the name; values still changing only with Edit held. The OPN family, which shares the Sound face's
- * binding, and an untouched chip (SID) keep their older keys.
+ * anywhere; the name; values still changing only with Edit held. An untouched chip (SID) keeps its older keys.
  */
 class OpmSoundCursorTest {
     private val session = EditorSession(OpmSystem.blank())
@@ -222,22 +221,8 @@ class OpmSoundCursorTest {
         assertEquals("Sound", strip[0].text)
     }
 
-    @Test fun theOpnFamilyAndSidKeepTheirOlderKeys() {
-        // OPN shares the Sound face's binding but not the screen-following map: Up/Down still choose the slot and
-        // Left/Right and L1/R1 walk the ring of mode, name and controls.
-        val opn = EditorSession(org.thortracker.system.opn.OpnSystem.blank())
-        val o = ViewController(opn, ViewState(kind = ViewKind.INSTRUMENT, instrument = 5, instField = 2))
-        o.tap(D)
-        assertEquals(6, o.state.instrument)
-        assertEquals(2, o.state.instField)
-        o.tap(R)
-        assertEquals(3, o.state.instField)
-        o.tap(Action.NEXT_CHANNEL)
-        assertEquals(4, o.state.instField)
-        assertEquals(6, o.state.instrument)
-        o.tap(L); o.tap(L); o.tap(L)
-        assertEquals(1, o.state.instField)
-        // SID follows the screen now too (SidSoundCursorTest): Down from a control has nothing under it.
+    @Test fun sidFollowsTheScreenToo() {
+        // OPN, OPL3 and YM2612 have their own cursor tests; SID (SidSoundCursorTest): Down from a control has nothing under it.
         val sid = EditorSession(SidSystem.blank())
         val s = ViewController(sid, ViewState(kind = ViewKind.INSTRUMENT, instrument = 5, instField = 2))
         s.tap(D)

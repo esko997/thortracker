@@ -140,7 +140,7 @@ class OpnSoundFaceTest {
         val source = OpnEdits.defaultSsg(OpnChip.YM2608, 50)
         OpnEdits.set(session, 50, source, "Fixture")
         val v = ViewController(session, ViewState(kind = ViewKind.INSTRUMENT, instrument = 50, instField = 4))
-        v.tap(Action.COPY); v.tap(Action.DOWN); v.tap(Action.PASTE)
+        v.tap(Action.COPY); v.tap(Action.NEXT_CHANNEL); v.tap(Action.PASTE)
         assertEquals(source, session.song.opn.instrument(51))
     }
 
@@ -153,10 +153,11 @@ class OpnSoundFaceTest {
             .withInstrument(52, OpnAdpcmSound("Recording", level = 180))
         val session = EditorSession(blank.copy(sound = bank))
         val v = ViewController(session, ViewState(kind = ViewKind.INSTRUMENT, instrument = 50, instField = 6))
-        v.tap(Action.DOWN)
+        // R1 picks the next sound from any control; a part with fewer controls keeps the cursor on its last.
+        v.tap(Action.NEXT_CHANNEL)
         assertEquals(51, v.state.instrument)
         assertEquals(3, v.state.instField)
-        v.tap(Action.DOWN)
+        v.tap(Action.NEXT_CHANNEL)
         assertEquals(52, v.state.instrument)
         val before = session.song
         v.state.instField = 2

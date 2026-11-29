@@ -114,7 +114,7 @@ class YmAuxSoundTest {
         assertEquals(original.copy(level = 11), v.session.song.ymInstrument(1))
         v.session.undo()
         assertSame(before, v.session.song)
-        v.tap(Action.DOWN)
+        v.tap(Action.NEXT_CHANNEL)
         assertEquals(2, v.state.instrument)
         assertEquals(5, v.state.instField)
         v.tap(Action.LEFT)

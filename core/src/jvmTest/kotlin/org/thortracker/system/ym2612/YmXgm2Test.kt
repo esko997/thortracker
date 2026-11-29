@@ -693,7 +693,7 @@ class YmXgm2Test {
         assertEquals(YmFm3Mode.SPECIAL, session.song.ym.fm3Mode)
         assertEquals(YmRules.FM3, auditions.last().first)
         v.goTo(Row.CH3_SEMI)
-        v.tap(Action.NEXT_CHANNEL)
+        v.tap(Action.RIGHT)
         assertEquals(1, v.state.envStep)
         v.hold(Action.EDIT, Action.RIGHT, Action.UP)
         assertEquals(13 * 64, (session.song.ymInstrument(slot) as YmFmInstrument).ch3[1])

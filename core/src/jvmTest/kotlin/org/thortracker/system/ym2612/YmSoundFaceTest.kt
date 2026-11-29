@@ -164,45 +164,64 @@ class YmSoundFaceTest {
         v.tap(Action.RIGHT); v.tap(Action.CLEAR)
         v.release(Action.EDIT)
         assertSame(before, session.song)
+        // Advanced: Up from the strip reaches the mode tab, where only Edit+direction switches the face.
         v.state.instField = 0
         v.tap(Action.UP)
         assertEquals(-1, v.state.instField)
         v.tap(Action.LEFT)
+        assertTrue(v.state.ymPanel.advanced)
+        v.press(Action.EDIT); v.tap(Action.LEFT); v.release(Action.EDIT)
         assertFalse(v.state.ymPanel.advanced)
-        // Sound's mode row: bare Down chooses the next slot and keeps the mode focused; Right enters the ring at Name.
+        // Sound's mode tab: Down is the strip, Left the name beside it; R1 picks the next sound and keeps the cursor.
         v.tap(Action.DOWN)
+        assertEquals(YmSoundFace.STRIP, v.state.instField)
+        v.tap(Action.UP)
         assertEquals(-1, v.state.instField)
-        assertEquals(2, v.state.instrument)
-        v.tap(Action.RIGHT)
+        v.tap(Action.LEFT)
         assertEquals(1, v.state.instField)
         v.tap(Action.NEXT_CHANNEL)
-        assertEquals(3, v.state.instField)
+        assertEquals(1, v.state.instField)
+        assertEquals(2, v.state.instrument)
         assertSame(before, session.song)
     }
 
-    @Test fun soundBareAxesChooseSlotsAndCycleParametersWithoutEditing() {
+    @Test fun soundBareAxesMoveAsTheScreenStandsAndPickSlotsWithoutEditing() {
         val session = session()
         session.setYmInstrument(2, patch(2), "Fixture")
         val v = view(session, 3)
         val before = session.song
+        // Structure is the second of five controls in one row: Up is the strip, then the name over it.
+        v.tap(Action.UP)
+        assertEquals(YmSoundFace.STRIP, v.state.instField)
+        v.tap(Action.RIGHT)
+        assertEquals(2, v.state.instrument); assertEquals(YmSoundFace.STRIP, v.state.instField)
+        v.tap(Action.LEFT)
+        assertEquals(1, v.state.instrument)
+        v.tap(Action.LEFT)
+        assertEquals("the first slot is the strip's left end", 1, v.state.instrument)
         v.tap(Action.DOWN)
-        assertEquals(2, v.state.instrument); assertEquals(3, v.state.instField)
+        assertEquals("back to the control it came from", 3, v.state.instField)
+        for (field in listOf(4, 5, 6, 6)) { v.tap(Action.RIGHT); assertEquals(field, v.state.instField) }
+        for (field in listOf(5, 4, 3, 2, 2)) { v.tap(Action.LEFT); assertEquals(field, v.state.instField) }
+        v.tap(Action.DOWN)
+        assertEquals("the controls are the bottom row", 2, v.state.instField)
+        v.tap(Action.UP); v.tap(Action.UP)
+        assertEquals(1, v.state.instField)
         v.tap(Action.UP)
-        assertEquals(1, v.state.instrument); assertEquals(3, v.state.instField)
-        v.tap(Action.UP)
-        assertEquals(1, v.state.instrument); assertEquals(3, v.state.instField)
-        for (field in listOf(4, 5, 6, -1, 1, 2, 3)) { v.tap(Action.RIGHT); assertEquals(field, v.state.instField) }
-        for (field in listOf(2, 1, -1, 6, 5, 4, 3)) { v.tap(Action.LEFT); assertEquals(field, v.state.instField) }
-        assertFalse(v.state.ymPanel.advanced)
-        repeat(3) { v.tap(Action.LEFT) }
+        assertEquals("the header is the top row", 1, v.state.instField)
+        v.tap(Action.RIGHT)
         assertEquals(-1, v.state.instField)
-        v.tap(Action.DOWN)
-        assertEquals(2, v.state.instrument); assertEquals(-1, v.state.instField)
-        v.tap(Action.UP)
-        assertEquals(1, v.state.instrument); assertEquals(-1, v.state.instField)
+        v.tap(Action.DOWN); v.tap(Action.DOWN)
+        assertEquals("under the mode tab: the last control", 6, v.state.instField)
+        // L1/R1 pick the sound from anywhere and keep the cursor where it is.
+        v.tap(Action.NEXT_CHANNEL)
+        assertEquals(2, v.state.instrument); assertEquals(6, v.state.instField)
+        v.tap(Action.PREV_CHANNEL)
+        assertEquals(1, v.state.instrument); assertEquals(6, v.state.instField)
         assertFalse(v.state.ymPanel.advanced)
         assertSame(before, session.song)
-        // On the mode row only Edit chooses the face, and the mode stays focused.
+        // On the mode tab only Edit chooses the face, and the mode stays focused.
+        v.state.instField = -1
         v.press(Action.EDIT); v.tap(Action.RIGHT); v.release(Action.EDIT)
         assertTrue(v.state.ymPanel.advanced); assertEquals(-1, v.state.instField)
         v.tap(Action.EDIT)
@@ -212,28 +231,49 @@ class YmSoundFaceTest {
         assertSame(before, session.song)
     }
 
-    @Test fun nameEditsLettersWithHeldHorizontalAndMovesCaretWithHeldVerticalWithinTheLimit() {
+    @Test fun theStripPicksSlotsCoarseWithEditUpDownAndTakesEditAndClear() {
+        val session = session()
+        session.setYmInstrument(20, null, "Empty fixture")
+        val v = view(session, YmSoundFace.STRIP)
+        v.state.instrument = 12
+        v.press(Action.EDIT); v.tap(Action.UP); v.release(Action.EDIT)
+        assertEquals(12 + org.thortracker.system.fm.FmControls.COARSE, v.state.instrument)
+        v.press(Action.EDIT); v.tap(Action.DOWN); v.tap(Action.RIGHT); v.release(Action.EDIT)
+        assertEquals(13, v.state.instrument)
+        assertEquals(YmSoundFace.STRIP, v.state.instField)
+        v.state.instrument = 20
+        v.tap(Action.EDIT)
+        assertEquals(defaultYmInstrument(20, v.state.listenChannel), session.song.ymInstrument(20))
+        v.tap(Action.CLEAR)
+        assertNull(session.song.ymInstrument(20))
+        val h = ArrayList<org.thortracker.editor.Hint>()
+        YmInstrumentView.hints(v, h)
+        assertEquals("Sound", h[0].text)
+        assertEquals("Move", h[1].text)
+    }
+
+    @Test fun nameMovesTheCaretWithHeldHorizontalAndEditsLettersWithHeldVerticalWithinTheLimit() {
         val session = session()
         session.setYmInstrument(2, null, "Empty fixture")
         val v = view(session, 1)
         val before = session.song
         val max = YmInstrumentView.NAME_MAX
         v.press(Action.EDIT)
-        repeat(max + 3) { v.tap(Action.DOWN) }
+        repeat(max + 3) { v.tap(Action.RIGHT) }
         assertEquals(max - 1, v.state.textPos)
-        v.tap(Action.UP)
+        v.tap(Action.LEFT)
         assertEquals(max - 2, v.state.textPos)
-        repeat(max + 3) { v.tap(Action.UP) }
+        repeat(max + 3) { v.tap(Action.LEFT) }
         assertEquals(0, v.state.textPos)
         v.release(Action.EDIT)
         assertSame(before, session.song)
         assertEquals(1, v.state.instrument); assertEquals(1, v.state.instField)
-        v.press(Action.EDIT); v.tap(Action.RIGHT); v.release(Action.EDIT)
+        v.press(Action.EDIT); v.tap(Action.UP); v.release(Action.EDIT)
         val first = NameEdit.edit("Keep me", 0, 1, max)
         assertEquals(before.ymInstrument(1)!!.named(first), session.song.ymInstrument(1))
         v.press(Action.EDIT)
-        repeat(max) { v.tap(Action.DOWN) }
-        v.tap(Action.LEFT)
+        repeat(max) { v.tap(Action.RIGHT) }
+        v.tap(Action.DOWN)
         v.release(Action.EDIT)
         assertEquals(max - 1, v.state.textPos)
         val last = session.song.ymInstrument(1)!!.name
@@ -241,15 +281,15 @@ class YmSoundFaceTest {
         assertTrue(last.length <= max)
         session.undo(); session.undo()
         assertSame(before, session.song)
-        // Bare Left leaves the name through the ring; bare Down chooses a slot and keeps the name focused.
-        v.tap(Action.LEFT)
-        assertEquals(-1, v.state.instField); assertEquals(0, v.state.textPos)
+        // Bare Right leaves the name for the mode tab beside it; R1 chooses a slot and keeps the name focused.
         v.tap(Action.RIGHT)
-        assertEquals(1, v.state.instField)
-        v.tap(Action.DOWN)
+        assertEquals(-1, v.state.instField)
+        v.tap(Action.LEFT)
+        assertEquals(1, v.state.instField); assertEquals(0, v.state.textPos)
+        v.tap(Action.NEXT_CHANNEL)
         assertEquals(2, v.state.instrument); assertEquals(1, v.state.instField)
         // An empty slot has no name to edit; letters never create a sound.
-        v.press(Action.EDIT); v.tap(Action.RIGHT); v.release(Action.EDIT)
+        v.press(Action.EDIT); v.tap(Action.UP); v.release(Action.EDIT)
         assertSame(before, session.song)
     }
 
@@ -275,10 +315,10 @@ class YmSoundFaceTest {
         session.setYmInstrument(2, defaultYmPsg(2), "PSG")
         val withPsg = session.song
         v.state.instField = 3
-        v.tap(Action.DOWN)
+        v.tap(Action.NEXT_CHANNEL)
         assertEquals(2, v.state.instrument); assertTrue(YmSoundFace.friendly(session.song, v.state))
         assertEquals(3, v.state.instField)
-        v.tap(Action.DOWN)
+        v.tap(Action.NEXT_CHANNEL)
         assertEquals(3, v.state.instrument); assertTrue(YmSoundFace.friendly(session.song, v.state))
         assertEquals(3, v.state.instField)
         v.tap(Action.LEFT)
@@ -289,7 +329,7 @@ class YmSoundFaceTest {
         assertEquals(YmSoundMacros.step(YmSoundControl.BRIGHTNESS, defaultYmFm(3), 1), session.song.ymInstrument(3))
     }
 
-    @Test fun advancedKeepsItsPreciseRowNavigation() {
+    @Test fun advancedFollowsTheScreenToo() {
         val session = session()
         session.setYmInstrument(2, patch(1), "Fixture")
         val v = view(session, 0)
@@ -298,14 +338,18 @@ class YmSoundFaceTest {
         val before = session.song
         v.tap(Action.RIGHT)
         assertEquals(2, v.state.instrument); assertEquals(0, v.state.instField)
+        // Down from the strip's middle: the top of the right column (Preset); Left beside it, the name.
         v.tap(Action.DOWN)
+        assertEquals(5, v.state.instField)
+        v.tap(Action.LEFT)
         assertEquals(1, v.state.instField)
-        v.tap(Action.RIGHT)
+        v.press(Action.EDIT); v.tap(Action.RIGHT); v.release(Action.EDIT)
         assertEquals(1, v.state.textPos)
         repeat(3) { v.tap(Action.DOWN) }
         assertEquals(4, v.state.instField)
         v.tap(Action.RIGHT)
         assertEquals(YmInstrumentView.Page.EXPERT, YmInstrumentView.page(session.song, v.state))
+        assertEquals(4, v.state.instField)
         repeat(5) { v.tap(Action.UP) }
         assertEquals(-1, v.state.instField)
         assertTrue(v.state.ymPanel.advanced)
@@ -313,7 +357,6 @@ class YmSoundFaceTest {
         assertEquals(0, v.state.instField); assertEquals(2, v.state.instrument)
         assertSame(before, session.song)
     }
-
 
     /** Records draw calls that start inside the left column ([columnRight], below [columnTop]) while [ops] is set. */
     private class Canvas : Surface {
