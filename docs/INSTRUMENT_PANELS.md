@@ -73,21 +73,23 @@ an instrument. A patch outside a musical control's recognized choices stays **Cu
 no invented slider position. Deliberate edits own only the fields listed below.
 
 - Touch: tap Sound/Advanced; move a control horizontally. Hold X or A to hear accepted edits.
-- Game Boy and OPM controller, both faces: **the D-pad moves the cursor the way you press, as
-  the page is laid out.** Up/Down move between the header (Name, Sound/Advanced), the sound
-  strip, the Game Boy's bank tabs and the controls or the Advanced list; Left/Right move along a
-  row and off its end to whatever stands beside it (Advanced's list has the screen beside it,
-  the YM2151 Expert grid moves as a grid of registers by operators). Vertical moves remember the
-  column they started from. On the strip Left/Right pick the sound, on bank or page tabs the
-  bank or page; **L1/R1 pick the previous or next sound from anywhere**, as they pick the
-  channel in Pattern. **Hold A + a direction to change the focused value** (A+Up/Down in bigger
-  steps where a control has them); on Name, A+Left/Right moves the letter cursor and A+Up/Down
-  changes the letter. New Sound views focus the first musical control. X listens. The shared
-  model is `system/panel/SoundFocus.kt`: one small map per face, built once.
-- Other chips' Sound controller: **Up/Down selects the instrument slot; Left/Right cycles
-  controls; hold A + Left/Right to adjust.** The horizontal cycle also includes Name and
-  Sound/Advanced: A switches faces on the mode selector; on Name, A+Left/Right edits a letter
-  and A+Up/Down moves the letter cursor. Advanced retains its existing precise-editor navigation.
+- Controller, every chip and Studio, both faces: **the D-pad moves the cursor the way you press,
+  as the page is laid out.** Up/Down move between the header (Name, Sound/Advanced), the sound
+  strip, any tabs or Listen choice on the chip's display (the Game Boy's bank tabs, the SID's
+  voice tabs, the Master System's Listen plate, the AY's channel pads, the SAA1099's rack) and the
+  controls or the Advanced list; Left/Right move along a row and off its end to whatever stands
+  beside it (Advanced's list has the display beside it, whose page tabs, steps or sample list are
+  reached there on PC Engine, SCC, WonderSwan and Virtual Boy). Operator grids (Expert, Ch3), the
+  OPL3 Chords table, SID programs and envelope steps move as grids. Vertical moves remember the
+  column they started from. On the strip Left/Right pick the sound, on bank, page or voice tabs
+  and on Page/Steps rows the bank, page, voice or step; **L1/R1 pick the previous or next sound
+  from anywhere**, as they pick the channel in Pattern. **Hold A + a direction to change the
+  focused value** (A+Up/Down in bigger steps where a control has them), including Listen plates,
+  pads and lanes; on Name, A+Left/Right moves the letter cursor and A+Up/Down changes the letter.
+  New Sound views focus the first musical control. X listens. The shared model is
+  `system/panel/SoundFocus.kt` (one small map per face, built once), with `SoundFaceBinding`,
+  `SoundScreen` and `system/fm/FmFocus.kt` as builders. The maps follow the Cartridge layouts;
+  the classic looks draw the slots as a side list and some controls in other arrangements.
 - A continuous edit is one Undo. Mode/slot changes and Undo end stale pointer edits. A held
   across a mode change must be released before it can change a different control.
 - The instrument list uses the same typography, geometry and hit targets in both faces;
@@ -127,8 +129,9 @@ review square wave measures a 5:1 full/quarter RMS ratio, not a falsely promised
 ## C64 SID — programmable synth deck
 
 A blue/periwinkle signal display, beige waveform keys and amber faders on one continuous face.
-The waveform, pulse movement and envelope drawing follow the stored patch. L1/R1 chooses the
-voice used for audition; it does not create independent per-voice filters.
+The waveform, pulse movement and envelope drawing follow the stored patch. The voice used for
+audition is chosen on the display (VOICE 1 2 3; Left/Right with the cursor on it); it does not
+create independent per-voice filters.
 
 | Control | Choices | Owned fields |
 | --- | --- | --- |
@@ -149,7 +152,7 @@ Advanced retains all tables, placement, restart, vibrato and precise programming
 
 Graphite and silver with an electric-blue Brightness dial, red Edge accent and supporting
 controls. Wider panes show the large tonal dial beside four smaller controls; narrow panes
-page them. L1/R1 steps through Sound controls. Existing Curated/Expert, CH3 and Drum pages
+page them. L1/R1 pick the previous or next sound; the PSG and PCM listening lane is the Listen control. Existing Curated/Expert, CH3 and Drum pages
 remain under Advanced. PSG and PCM now have separate Sound controls rather than an FM face:
 PSG contour/time, pitch, grain, clock and audition lane; PCM key, recording, tuning, level and lane.
 Recording choices reference existing samples and mappings; opening a face does not rewrite them.

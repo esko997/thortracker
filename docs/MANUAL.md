@@ -244,11 +244,11 @@ previous patch. Changing an instrument's type uses that same slot, not a new ban
 
 Open **Instrument / presets** to choose **Mono**, **Sampler**, **FM**, **Drums**,
 **Wavetable**, **Pluck** or **Modular**, load a starting sound, or copy/paste a patch.
-The instrument list stays on the left.
+The Cartridge look shows the 32 slots as a strip across the top; the classic looks keep the list on the left.
 **Sound** and **Advanced** edit the same saved values; changing faces does not
 regenerate the patch. Standard and larger views show the live scope alongside a
 full dial bank, while compact `320×240` views step through one parameter at a time.
-Up/Down selects slots, Left/Right selects a control, and hold A + Left/Right adjusts it.
+The D-pad moves the cursor the way you press, as the page is laid out: Up/Down between the header, the sound strip, the display's page tabs and Presets, and the rows of controls (on Advanced, the list); Left/Right along a row. On the strip Left/Right choose the sound, on a sampler's or wavetable's page tabs the page; L1/R1 choose the previous or next sound from anywhere. Hold A + a direction to adjust the focused control (A + Up/Down in larger steps); on the name A + Left/Right moves the letter cursor and A + Up/Down changes the letter.
 Hold X to audition. Touch controls offer the same edits and Undo, and controls bound to
 `Exx`–`Zxx` display their command letter badge.
 
@@ -418,7 +418,10 @@ devices use a conservative playback profile.
 Open **Track strip** (from **Menu**, **View**, or Pattern's **Strip** header button)
 for the selected track's instrument shortcut, four serial insert slots, gain, pan and
 two post-fader sends. Drag output faders and pedal knobs directly on touch screens,
-or adjust them with **A + Left/Right**. Available pedals are **Delay**, **Drive**,
+or adjust them with **A + Left/Right** (**A + Up/Down** in steps of ten). The D-pad moves as
+the strip is laid out: Up/Down from the strip's name to the tiles (the source and the four
+sockets), each fader and the automation row, Left/Right along the tiles; on a pedal, Back and
+its switch, the knobs, then **Pedal options**. **L1/R1** choose the track. Available pedals are **Delay**, **Drive**,
 **Crusher**, **Reverb** and **Chorus**. Select a pedal for its controls and presets;
 **Pedal options** provides bypass, reorder and removal.
 
@@ -556,7 +559,7 @@ The raw-range gain policy and its hardware-verification limits are in [AUDIO_ENG
 **New blank song → NES… → NES + MMC5 (FamiStudio)** (and **Load demo → NES…**, the demo *Tandem Skies*) adds the two extra pulse channels of Nintendo's MMC5 cartridge chip, as FamiStudio does: **MMC5 Pulse 1** and **MMC5 Pulse 2** after DPCM. They play the same 2A03 sounds as the console's pulses (FamiStudio has no separate MMC5 instrument), with the same four duties (`Vxx` 00-03), effects and notes down to A-1. Hardware differences: no sweep unit, and a pitch that crosses a period-high boundary (vibrato, slides, fine pitch on low notes) restarts the pulse's waveform with a small click, because FamiStudio's smooth-vibrato workaround exists only for the 2A03's pulses. A third lane, **MMC5 PCM**, plays samples on the MMC5's 8-bit DAC. FamiStudio 4.5.3's engine does not drive that DAC ("extra DPCM not supported"), so this lane is Thor Tracker's own software sample player writing the DAC on the emulated CPU's timebase — not a hardware feature of the chip, which has no sample clock of its own, and not code a real NES would run for free. A sound's **PCM page** maps keys to PCM samples (sample, pitch −48..+24 semitones, loop, a chromatic *Spread* for pitched instruments), next to its DPCM page; **Add** imports a `.wav` as unsigned 8-bit mono (rates up to 48 kHz kept, higher ones converted and the import says so; the lowest level becomes 1 because the DAC ignores `$00`; up to 64 samples in 256 KiB, a file that does not fit is refused, never cut). On the lane `Cxx` sets the volume, `Gxx` delays, `Sxx` cuts, OFF stops and `Fxx` sets the song speed; other effects are refused. It plays in the app, auditions, seeks, live edits and WAV exports; `.nsf` and FamiStudio text cannot hold it and refuse a song whose PCM lane plays (a silent lane exports the seven channels as before). `.nsf` exports name the MMC5 so NSF players emulate it; the FamiStudio text opens as an MMC5 project in FamiStudio. The NES + MMC5 and NES + N163 builds now budget their whole mixer range, so they play quieter than plain NES songs; the calculated worst-case output remains below full scale (0.979). Plain NES and VRC6 songs are unchanged.
 ### C64 SID instruments: envelope and programs
 
-A C64 song (**Menu → Files → New blank song → C64 SID**) has three voices, all tonal, one filter for the whole chip and one bank of 63 GoatTracker instruments shared by the voices. The instrument view has six pages (**L1/R1**): **Envelope** (attack, decay, sustain, release with the envelope drawn, and **Preset**: **hold A + ←/→** starts the sound from a saw lead, PWM pad, filter bass, noise snare, wave-arpeggio kick, hi-hat, triangle bass or arpeggio chord); **Wave**, **Pulse** and **Filter**, the sound's programs, edited row by row (↑/↓ a row, ←/→ a column, **hold A + ←/→** changes it; the first column is what the step is: a waveform with gate/sync/ring/test bits, a silent row, a wait, a command or a jump; a pitch is relative to the note, an absolute note for drums, or kept; **A** on a bit switches it and past the last row adds one; **B** deletes a row and **Select + Y** duplicates it, jumps keeping their targets; pulse and filter programs show their width or cutoff over two seconds); **Vibrato·HR** (hard restart, gate timer, first-frame waveform and the instrument vibrato, drawn); and **Tables**, the song-wide wave, pulse, filter and speed tables the player reads, built from the programs (read-only: **A** on a row opens its program). Holding **A** on any sound setting plays the sound on the **Listen** voice and every change restarts it. The Filter page and the Pattern view (a **FILTER** tag on the voice and a line in the inspector) show which voice owns the filter where the song is heard: the last one to start a filter program (or `Axx`; `B00` turns it off). The Song view adds the chip model (8580 or 6581), multispeed (1-16 player calls per frame) and the hard-restart envelope. Effects are GoatTracker's 1-F (Help → Effects); in the Pattern view **B** on an OFF enters **ON** (key on). **Load demo → C64 SID** opens "Raster Run".
+A C64 song (**Menu → Files → New blank song → C64 SID**) has three voices, all tonal, one filter for the whole chip and one bank of 63 GoatTracker instruments shared by the voices. The instrument view has six pages (the **Page** row: ←/→): **Envelope** (attack, decay, sustain, release with the envelope drawn, and **Preset**: **hold A + ←/→** starts the sound from a saw lead, PWM pad, filter bass, noise snare, wave-arpeggio kick, hi-hat, triangle bass or arpeggio chord); **Wave**, **Pulse** and **Filter**, the sound's programs, edited row by row as the list's last row (↑/↓ a row, up from the first back to the list, ←/→ a column, **hold A + ←/→** changes it; the first column is what the step is: a waveform with gate/sync/ring/test bits, a silent row, a wait, a command or a jump; a pitch is relative to the note, an absolute note for drums, or kept; **A** on a bit switches it and past the last row adds one; **B** deletes a row and **Select + Y** duplicates it, jumps keeping their targets; pulse and filter programs show their width or cutoff over two seconds); **Vibrato·HR** (hard restart, gate timer, first-frame waveform and the instrument vibrato, drawn); and **Tables**, the song-wide wave, pulse, filter and speed tables the player reads, built from the programs (read-only: **A** on a row opens its program). Holding **A** on any sound setting plays the sound on the **Listen** voice and every change restarts it. The Filter page and the Pattern view (a **FILTER** tag on the voice and a line in the inspector) show which voice owns the filter where the song is heard: the last one to start a filter program (or `Axx`; `B00` turns it off). The Song view adds the chip model (8580 or 6581), multispeed (1-16 player calls per frame) and the hard-restart envelope. Effects are GoatTracker's 1-F (Help → Effects); in the Pattern view **B** on an OFF enters **ON** (key on). **Load demo → C64 SID** opens "Raster Run".
 
 ### Mega Drive instruments: FM, PSG and PCM
 
@@ -566,7 +569,7 @@ driver. Each lane has up to four effect columns. The 64 instrument slots hold
 **FM voices**, **PSG sounds** or **PCM kits**; the **Type** row changes the slot's kind.
 New notes select a sound of the lane's kind.
 
-FM pages (**L1/R1**) offer **Sound** (curated algorithms, ratios, envelopes, brightness,
+FM pages (the page tabs, ←/→) offer **Sound** (curated algorithms, ratios, envelopes, brightness,
 feedback, LFO depths and SSG-EG), **Expert** (every operator register), **Drum** (pitch
 sweep), and **Ch3** (four independent operator pitch offsets). **Song → FM 3 mode**
 enables the latter: each operator follows the note plus its offset, in semitones and
@@ -611,7 +614,7 @@ An AY song (**Menu → Files → New blank song → AY-3-8910 / YM2149…**) is 
 
 ### PC Engine: wavetables, noise and D/A samples
 
-A PC Engine song (**Menu → Files → New blank song → PC Engine (HuC6280)**; **Load demo** plays *Turbo Lanterns*) has the HuC6280's six channels, **PSG 1-6**, each with up to four effect columns, notes A-0..B-7 (A-4 ≈ 440.4 Hz: the chip's 12-bit periods are within 4 cents up to C-6 and drift to 19 cents at B-7). One bank of 64 sounds holds three kinds (the instrument view's **Kind** row): **Tone** plays one of the song's 32-step, 5-bit **waves**; **Noise** plays the noise generator, which only PSG 5 and PSG 6 have (the note picks one of its 32 rates, note mod 32); **Sample** streams 5-bit frames through the channel's direct D/A output from the CPU timer, as PC Engine drivers do, pitched from its **root note**, one-shot or looping. Every kind has **Volume** and **Arpeggio** envelopes, tone and sample sounds a **Pitch** envelope too (L1/R1 pages, with loop and release points); a tone sound also has a **Wave seq** page that switches waves per tick. The **Wave** view edits the song's waves (up to 64): draw the 32 steps, pick a built-in shape, invert, shift, smooth, add, duplicate or delete (sounds, wave sequences and `Wxx` effects follow the renumbering). A sample sound's **Sample** page adds the built-in drum kit (kick, snare, hat, tom; synthesised, no third-party audio) or imports a `.wav` file, both made on the device as 5-bit frames at the song's D/A rate. Copying a sample sound takes its sample along: pasting it into another song adds the sample there (or uses the same frames if that song already has them). The Song view lists the chip's shared settings: **Multispeed**, **Master left/right**, **LFO frequency**, **LFO control** (PSG 2's wave bends PSG 1's pitch, as on the chip; PSG 2 still sounds unless its volume is `C00`) and the **DDA rate** (6991 Hz ÷ (R + 1)); effects `X`, `L`, `M` and `T` change them mid-song, `8xy` pans a channel. Songs export as VGM and WAV.
+A PC Engine song (**Menu → Files → New blank song → PC Engine (HuC6280)**; **Load demo** plays *Turbo Lanterns*) has the HuC6280's six channels, **PSG 1-6**, each with up to four effect columns, notes A-0..B-7 (A-4 ≈ 440.4 Hz: the chip's 12-bit periods are within 4 cents up to C-6 and drift to 19 cents at B-7). One bank of 64 sounds holds three kinds (the instrument view's **Kind** row): **Tone** plays one of the song's 32-step, 5-bit **waves**; **Noise** plays the noise generator, which only PSG 5 and PSG 6 have (the note picks one of its 32 rates, note mod 32); **Sample** streams 5-bit frames through the channel's direct D/A output from the CPU timer, as PC Engine drivers do, pitched from its **root note**, one-shot or looping. Every kind has **Volume** and **Arpeggio** envelopes, tone and sample sounds a **Pitch** envelope too (pages on Advanced's page tabs, with loop and release points); a tone sound also has a **Wave seq** page that switches waves per tick. The **Wave** view edits the song's waves (up to 64): draw the 32 steps, pick a built-in shape, invert, shift, smooth, add, duplicate or delete (sounds, wave sequences and `Wxx` effects follow the renumbering). A sample sound's **Sample** page adds the built-in drum kit (kick, snare, hat, tom; synthesised, no third-party audio) or imports a `.wav` file, both made on the device as 5-bit frames at the song's D/A rate. Copying a sample sound takes its sample along: pasting it into another song adds the sample there (or uses the same frames if that song already has them). The Song view lists the chip's shared settings: **Multispeed**, **Master left/right**, **LFO frequency**, **LFO control** (PSG 2's wave bends PSG 1's pitch, as on the chip; PSG 2 still sounds unless its volume is `C00`) and the **DDA rate** (6991 Hz ÷ (R + 1)); effects `X`, `L`, `M` and `T` change them mid-song, `8xy` pans a channel. Songs export as VGM and WAV.
 
 ### MSX SCC and SCC+: wavetables and envelopes
 
@@ -692,28 +695,26 @@ synthesis engines. They share the instrument list and document Undo history. Swi
 does not convert or normalize a native patch. A Sound control labelled **Custom** means its
 native values do not match one of that control's choices; opening the face preserves them.
 
-1. On **Game Boy** and **OPM (YM2151)**, the D-pad moves the cursor the way you press, as the
-   page is laid out, on both faces: **Up/Down** between the header (**Name** and
-   **Sound/Advanced**), the sound strip, the Game Boy's bank tabs and the controls (on
-   Advanced, the settings list), **Left/Right** along a row. On the sound strip **Left/Right**
-   picks the sound, on the bank or page tabs the bank or page; **L1/R1** picks the previous or
-   next sound from anywhere. Hold **A** + a direction to change the focused control (**A+Up/Down**
-   in bigger steps where a control has them); on **Name**, **A+Left/Right** moves the letter
-   cursor and **A+Up/Down** changes the letter. **X** auditions; press **A** on the
-   Sound/Advanced tab to switch. The YM2151's Expert grid moves as a grid: Up/Down through the
-   registers, Left/Right through the operators.
-
-   On the other chips, **Up/Down** chooses the slot and **Left/Right** cycles controls in
-   **Sound**. Hold **A+Left/Right** to adjust. The horizontal cycle also reaches **Name** and
-   **Sound/Advanced**; press **A** on the face selector to switch.
+1. In every instrument editor the D-pad moves the cursor the way you press, as the page is
+   laid out, on both faces: **Up/Down** between the header (**Name** and **Sound/Advanced**),
+   the sound strip, any tabs or Listen choice drawn on the chip's display, and the controls (on
+   Advanced, the settings list and whatever the display beside it shows), **Left/Right** along a
+   row and off its end to whatever stands beside it. Vertical moves remember the column they
+   started from. On the sound strip **Left/Right** picks the sound; on bank, page or voice tabs,
+   and on **Page**, **Steps** and similar rows, the bank, page, voice or step. **L1/R1** picks
+   the previous or next sound from anywhere, as it picks the channel in Pattern. Hold **A** + a
+   direction to change the focused control (**A+Up/Down** in bigger steps where a control has
+   them); a Listen plate, pads or lane changes the same way. On **Name**, **A+Left/Right** moves
+   the letter cursor and **A+Up/Down** changes the letter. **X** auditions; press **A** on the
+   Sound/Advanced tab to switch. Operator grids (FM Expert and Ch3), the OPL3 Chords table, SID
+   programs and envelope steps move as grids. In the classic looks the sound slots are drawn as
+   a list down the side, but Left/Right still pick the sound there.
 2. Use the musical controls for focused changes: Game Boy **Shape/Length** gives a short
    pluck or held sound; SID **Pulse/Color** shapes PWM and filter programs; Mega Drive FM
    **Brightness/Edge** changes modulation and feedback without replacing the whole voice.
    Controls differ by chip and voice type; unavailable controls reflect native limits.
 3. Use **Advanced** for exact envelopes, table steps, operator registers, wave/sample data or
-   mappings. Apart from Game Boy and OPM, its navigation is editor-specific: follow the
-   on-screen hints and **L1/R1** bank/page controls. On those chips' Sound Name control,
-   **A+Left/Right** edits the letter and **A+Up/Down** moves the letter cursor.
+   mappings, with the same D-pad rules; the footer names what each key does where you are.
 4. Touch **Sound/Advanced** to switch faces; drag musical controls horizontally.
    Hold **X** or **A** while changing a control to hear accepted edits.
    **Select+L1/R1**, or **L2+Left/Right** in sound views, changes the listening octave.

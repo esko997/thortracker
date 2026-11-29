@@ -153,7 +153,7 @@ internal class HelpPainter(v: PaneView) : Painter(v) {
             Line.Row("$clear tap", "Clear the value under the cursor"),
             Line.Row("$clear hold+$dpad", "Jump in larger steps"),
             Line.Row("$listen hold", "Listen without writing anything"),
-            Line.Row(channels, "Previous/next channel, bank, wave or page"),
+            Line.Row(channels, "Previous/next channel, sound or wave"),
             Line.Row(k.pair(Action.UNDO, Action.REDO), "Undo / redo (whole document, both displays)"),
             Line.Row(Keymap.MODIFIERS.joinToString(" ") { Keymap.buttonName(it) }, "Alone: only start chords, so a brushed trigger never edits"),
             Line.Row("L2+R2", "Hold both triggers, in either order, for a third layer of chords. While both are held, an L2 or R2 " +
