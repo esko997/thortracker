@@ -121,17 +121,20 @@ class SaaSoundFaceTest {
             val v = view(s, 0)
             v.normalise()
             val before = s.song
-            v.tap(Action.DOWN); assertEquals(2, v.state.instrument); assertEquals(2, v.state.instField)
-            v.tap(Action.UP); assertEquals(1, v.state.instrument)
-            for (field in listOf(3, 4, 5, 6, 7, -1, 1, 2)) { v.tap(Action.RIGHT); assertEquals(field, v.state.instField) }
+            // L1/R1 choose the sound from anywhere; the D-pad follows the screen: along the controls, up to the
+            // rack on the stage, the strip and the header.
+            v.tap(Action.NEXT_CHANNEL); assertEquals(2, v.state.instrument); assertEquals(2, v.state.instField)
+            v.tap(Action.PREV_CHANNEL); assertEquals(1, v.state.instrument)
+            for (field in listOf(3, 4, 5, 6, 6)) { v.tap(Action.RIGHT); assertEquals(field, v.state.instField) }
+            for (field in listOf(SaaSoundFace.RACK, SaaSoundFace.STRIP, -1, -1)) { v.tap(Action.UP); assertEquals(field, v.state.instField) }
             v.tap(Action.LEFT); assertEquals(1, v.state.instField)
-            v.edit(*Array(40) { Action.DOWN }); assertEquals(EditorSession.MAX_NAME - 1, v.state.textPos)
-            v.edit(*Array(40) { Action.UP }); assertEquals(0, v.state.textPos)
+            v.edit(*Array(40) { Action.RIGHT }); assertEquals(EditorSession.MAX_NAME - 1, v.state.textPos)
+            v.edit(*Array(40) { Action.LEFT }); assertEquals(0, v.state.textPos)
             assertSame(before, s.song)
-            v.edit(Action.RIGHT)
+            v.edit(Action.UP)
             assertEquals(NameEdit.edit("Keep me", 0, 1, EditorSession.MAX_NAME), s.song.saa.instrument(1)!!.name)
             s.undo(); assertSame(before, s.song)
-            v.tap(Action.LEFT); assertEquals(-1, v.state.instField)
+            v.tap(Action.RIGHT); assertEquals(-1, v.state.instField)
             v.edit(Action.RIGHT); assertTrue(SaaSoundFace.panel(v).advanced)
             v.tap(Action.EDIT); assertFalse(SaaSoundFace.panel(v).advanced)
             assertSame(before, s.song)
@@ -167,8 +170,11 @@ class SaaSoundFaceTest {
             assertSame(before, s.song)
             SaaSoundFace.set(v, SaaSoundControl.LANE, 999)
             assertEquals(variant.channels - 1, v.state.listenChannel)
-            v.tap(Action.NEXT_CHANNEL); assertEquals(0, v.state.listenChannel)
-            v.tap(Action.PREV_CHANNEL); assertEquals(variant.channels - 1, v.state.listenChannel)
+            // On the rack Edit+Left/Right step the lane; L1/R1 choose the sound, not the lane.
+            v.state.instField = SaaSoundFace.RACK
+            v.edit(Action.LEFT); assertEquals(variant.channels - 2, v.state.listenChannel)
+            v.edit(Action.RIGHT, Action.RIGHT); assertEquals(variant.channels - 1, v.state.listenChannel)
+            v.tap(Action.NEXT_CHANNEL); assertEquals(2, v.state.instrument)
         }
     }
 
@@ -185,7 +191,8 @@ class SaaSoundFaceTest {
         assertSame(before, s.song)
         SaaSoundFace.moveSlot(v, -1)
         v.state.instField = 6
-        v.press(Action.EDIT); v.tap(Action.PREV_CHANNEL)
+        // The rack touched while Edit is held on Motion: the held Edit is used up.
+        v.press(Action.EDIT); SaaSoundFace.set(v, SaaSoundControl.LANE, 1)
         v.tap(Action.RIGHT); v.release(Action.EDIT)
         assertSame(before, s.song)
         assertEquals(1, v.state.listenChannel)
@@ -349,9 +356,10 @@ class SaaSoundFaceTest {
             val last = variant.channels - 1
             v.press(Action.AUDITION)
             SaaSoundFace.set(v, SaaSoundControl.LANE, last)
-            v.tap(Action.NEXT_CHANNEL)
-            v.tap(Action.PREV_CHANNEL)
-            assertEquals(listOf(2, last, 0, last), heard)
+            // Edit+Left on the rack (Edit's press sounds the sound once more on the lane it is on).
+            v.state.instField = SaaSoundFace.RACK
+            v.edit(Action.LEFT)
+            assertEquals(listOf(2, last, last, last - 1), heard)
             assertSame(before, s.song)
             v.release(Action.AUDITION)
         }

@@ -19,6 +19,7 @@ import org.thortracker.system.fm.OpnTiming
 import org.thortracker.system.opm.OpmInstrumentView.Page
 import org.thortracker.system.opm.OpmInstrumentView.Row
 import org.thortracker.system.panel.PanelDrag
+import org.thortracker.system.panel.SoundFaceBinding
 import org.thortracker.ui.Motion
 import org.thortracker.ui.PaneView
 import org.thortracker.ui.cart.Cart
@@ -37,16 +38,16 @@ import org.thortracker.ui.cart.Px
  *
  * Sound face: the chip's display runs the full width. It shows the algorithm as the kit's diagram, the pitch a note
  * takes under it, and one tile for each operator with its role, its ratio and its envelope at its own level: every
- * one of the six musical controls moves something on it. The controls stand in one row underneath, left to right in
- * the order Left and Right walk them. On a tall canvas the diagram and the pitch graph share the top of the display
- * and the tiles run across the bottom.
+ * one of the six musical controls moves something on it. The controls stand in one row underneath. On a tall canvas
+ * the diagram and the pitch graph share the top of the display and the tiles run across the bottom.
  *
- * Advanced face: two columns. The left one has the name, the Listen channel and the page tabs, top to bottom in the
- * order Up and Down walk them, over the display, which shows the page's subject: the algorithm and the carriers'
- * envelope (Sound), the algorithm with the grid's operator and that operator's envelope (Expert), or the noise and
- * the pitch sweep (Drum). The right one has the page's settings, top to bottom in the same order: a list, and on
- * Expert the kit's register grid. Down from the page tabs goes on at the top of the right column. A line across the
- * bottom gives the focused setting's value in full. Extra room goes to the display (larger operator boxes, a taller
+ * Advanced face: two columns. The left one has the name, the Listen channel and the page tabs over the display,
+ * which shows the page's subject: the algorithm and the carriers' envelope (Sound), the algorithm with the grid's
+ * operator and that operator's envelope (Expert), or the noise and the pitch sweep (Drum). The right one has the
+ * page's settings: a list, and on Expert the kit's register grid. A line across the bottom gives the focused
+ * setting's value in full. The D-pad moves the cursor as these stand (the focus maps of [OpmSoundFace] and
+ * [OpmInstrumentView] follow this layout); the strip's caps show Left and Right while it is focused, L1 and R1
+ * otherwise. Extra room goes to the display (larger operator boxes, a taller
  * envelope, each operator's ratio in full under the algorithm), to taller rows, and to grid cells wide enough to
  * write what each register's value means beside it.
  *
@@ -167,8 +168,6 @@ internal class OpmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
     private var laneQuiet = LANE_QUIET[0]
 
     private var listenKeys = "X"
-    private var upKeys = "↑"
-    private var downKeys = "↓"
     private var leftKeys = "←"
     private var rightKeys = "→"
     private var editKeys = "A"
@@ -269,14 +268,10 @@ internal class OpmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         val name = if (focus == CartSound.FOCUS_NAME) (if (actual == null) "" else patch.name) else if (actual == null) "(EMPTY)" else nameShown
         chrome.header(p, title, name, usage.detail(song, st.instrument, kindLead), st.lockedSubject >= 0, TABS, SHORT_TABS, if (friendly) 0 else 1, focus, st.textPos, held)
 
-        // Sound steps through the slots with Up and Down from any field; Advanced with Left and Right from the slot
-        // and the settings, while the name, the Listen channel, the page tabs and the grid use those two themselves.
-        val slotKeys = friendly || st.instField == 0 || (st.instField >= 4 && !grid(row))
-        chrome.windowedSlots(
-            p, SLOTS, st.instrument - 1, 1, this,
-            if (friendly) upKeys else leftKeys, if (friendly) downKeys else rightKeys,
-            slotKeys, !friendly && st.instField == 0, held, slotWidth = SLOT_WIDTH,
-        )
+        // Left and Right step through the slots while the strip has the cursor; from anywhere else L1 and R1 do,
+        // and the caps at the strip's ends say which.
+        val strip = st.instField == if (friendly) SoundFaceBinding.STRIP else 0
+        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, leftKeys, rightKeys, strip, strip, held, slotWidth = SLOT_WIDTH)
 
         val listening = ctl.auditionHeld ||
             (ctl.editHeld && !panel.editBlocked && actual != null && st.instField >= if (friendly) 2 else 4)
@@ -315,10 +310,10 @@ internal class OpmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         if (ctl.keys !== mKeys) {
             mKeys = ctl.keys
             listenKeys = ctl.k(Action.AUDITION).uppercase()
-            upKeys = ctl.k(Action.UP).uppercase()
-            downKeys = ctl.k(Action.DOWN).uppercase()
             leftKeys = ctl.k(Action.LEFT).uppercase()
             rightKeys = ctl.k(Action.RIGHT).uppercase()
+            chrome.idlePreviousKeys = ctl.k(Action.PREV_CHANNEL).uppercase()
+            chrome.idleNextKeys = ctl.k(Action.NEXT_CHANNEL).uppercase()
             editKeys = ctl.keys.held(Action.EDIT, ctl.lr()).uppercase()
             mPatch = null
         }
@@ -592,6 +587,7 @@ internal class OpmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         if (friendly) {
             description = when (field) {
                 -1 -> OpmCartWords.MODE
+                SoundFaceBinding.STRIP -> if (empty) OpmCartWords.SLOT_EMPTY else OpmCartWords.SLOT
                 1 -> CartWords.NAME
                 else -> OpmCartWords.sound(patch, (field - 2).coerceIn(0, CONTROLS - 1))
             }

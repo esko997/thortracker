@@ -79,7 +79,7 @@ internal class StudioSoundPainter(v: PaneView) : FmInstrumentPainter(v) {
         }
         val panel = StudioSoundView.panel(st)
         val top = header(c, area, "Sound", "Studio mono synth")
-        val bank = drawBank(c, area, top, StudioSound.SLOTS, p.channel(st.listenChannel), false) { slot ->
+        val bank = drawBank(c, area, top, StudioSound.SLOTS, p.channel(st.listenChannel), StudioSoundView.onStrip(st)) { slot ->
             song.studio.patch(slot)?.name?.ifEmpty { "(unnamed)" }
         }
         val pad = ink.unit * 0.55f
@@ -365,7 +365,7 @@ internal class StudioSoundPainter(v: PaneView) : FmInstrumentPainter(v) {
         val text = when (st.instField) {
             StudioSoundView.MODE -> "Two views, one patch."
             StudioSoundView.NAME -> "Name this patch."
-            else -> StudioSoundView.param(st)?.help ?: ""
+            else -> StudioSoundView.param(st)?.help ?: "The 32 sound slots. Notes you enter play the chosen slot."
         }
         val size = minOf(ink.unit * 0.88f, h * 0.68f)
         val y = body.bottom - h

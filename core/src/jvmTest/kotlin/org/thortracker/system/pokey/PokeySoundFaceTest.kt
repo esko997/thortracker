@@ -99,13 +99,16 @@ class PokeySoundFaceTest {
         }
     }
 
-    @Test fun navigationCreationAuditionAndGroupedUndoUseSoundAxes() {
+    @Test fun navigationCreationAuditionAndGroupedUndoFollowTheScreen() {
         val s = session(); val v = view(s, PokeySystem.SLOTS)
         val old = s.song
         v.normalise(); assertEquals(2, v.state.instField)
-        v.tap(Action.LEFT); assertEquals(1, v.state.instField)
-        v.tap(Action.LEFT); assertEquals(-1, v.state.instField)
-        v.tap(Action.RIGHT); v.tap(Action.RIGHT); v.tap(Action.RIGHT)
+        // Up: the strip, then the name; the mode tab beside it; Down returns under the column it came from.
+        v.tap(Action.UP); assertEquals(PokeySoundFace.STRIP, v.state.instField)
+        v.tap(Action.UP); assertEquals(1, v.state.instField)
+        v.tap(Action.RIGHT); assertEquals(-1, v.state.instField)
+        v.tap(Action.DOWN); v.tap(Action.DOWN); assertEquals(7, v.state.instField)
+        repeat(4) { v.tap(Action.LEFT) }
         assertEquals(3, v.state.instField)
         assertNull(s.song.pokeyInstrument(PokeySystem.SLOTS))
         val heard = ArrayList<Int>()
@@ -114,10 +117,10 @@ class PokeySoundFaceTest {
         assertEquals(1, s.song.pokeyInstrument(PokeySystem.SLOTS)!!.distortion.values.single())
         assertTrue(heard.isNotEmpty())
         s.undo(); assertSame(old, s.song)
-        v.tap(Action.UP); assertEquals(PokeySystem.SLOTS - 1, v.state.instrument)
+        v.tap(Action.PREV_CHANNEL); assertEquals(PokeySystem.SLOTS - 1, v.state.instrument)
         assertEquals(3, v.state.instField)
         v.state.instField = 1
-        v.press(Action.EDIT); repeat(80) { v.tap(Action.DOWN) }; v.release(Action.EDIT)
+        v.press(Action.EDIT); repeat(80) { v.tap(Action.RIGHT) }; v.release(Action.EDIT)
         assertEquals(PokeyInstrumentView.NAME_MAX - 1, v.state.textPos)
     }
 

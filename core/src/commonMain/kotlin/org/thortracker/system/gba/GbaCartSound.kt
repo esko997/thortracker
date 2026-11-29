@@ -25,15 +25,15 @@ import org.thortracker.ui.cart.Px
  *
  * The 64 slots do not fit a strip, so the strip shows a run of them that follows the selection, with a thin bar
  * under it for where that run stands. A slot's picture is the first sample its keys play; a kit of several samples
- * stands on a dotted line. Up and Down step through the slots on both faces, as on the original screen.
+ * stands on a dotted line. Left and Right step through the slots while the strip has the cursor, L1 and R1 from
+ * anywhere, and the caps at the strip's ends say which.
  *
  * Sound face: the handheld runs the full width, its screen showing the sample being browsed (the whole recording
  * with its loop, and the lens on how Maxmod's mixer plays it at the listening key). Its wings carry the sample's
- * facts and the share of its volume each output gets. The seven controls stand in a row under it, left to right in
- * the order Left and Right walk them. Advanced face: the settings list on the left, top to bottom in the order Left
- * and Right walk it (the one place the D-pad and the screen disagree, as on the original), and the handheld on the
- * right with the page tabs between its shoulders and the page on its screen: the sample, the key map, or the volume
- * or pan envelope. Extra room goes to the screen, kept 3 by 2; on the Sound face the wings keep enough of it for
+ * facts and the share of its volume each output gets. The seven controls stand in a row under it. Advanced face:
+ * the settings list on the left, and the handheld on the right with the page tabs between its shoulders (the list
+ * leaves the page row to them) and the page on its screen: the sample, the key map, or the volume or pan envelope.
+ * The D-pad moves the cursor as these stand ([GbaSoundView.focusMap]). Extra room goes to the screen, kept 3 by 2; on the Sound face the wings keep enough of it for
  * their facts and meters.
  *
  * Everything the screen says is read once, when what it says about changes, and kept as numbers and strings; a frame
@@ -123,8 +123,9 @@ internal class GbaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
     private var names = Array(96) { "" }
     private var channelWords = arrayOf("")
     private var listenKeys = "X"
-    private var upKeys = "↑"
-    private var downKeys = "↓"
+    private var leftKeys = "←"
+    private var rightKeys = "→"
+    private var editKeys = "A"
 
     private var title = ""
     private var nameShown = ""
@@ -188,7 +189,7 @@ internal class GbaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         refresh(p, advanced, row)
         val held = ctl.editHeld || drag.target != null
         val focus = when {
-            row == Row.MODE -> CartSound.FOCUS_TAB
+            st.instField == 0 -> CartSound.FOCUS_TAB
             !advanced && row == Row.NAME -> CartSound.FOCUS_NAME
             else -> CartSound.FOCUS_NONE
         }
@@ -199,7 +200,8 @@ internal class GbaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         )
 
         // The strip shows a run of the 64 slots that follows the selection; the bar under it says where the run stands.
-        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, upKeys, downKeys, !ctl.editHeld, false, held)
+        val strip = GbaSoundView.onStrip(st)
+        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, leftKeys, rightKeys, strip, strip, held)
 
         val listening = ctl.auditionHeld || (ctl.editHeld && !panel().editBlocked && row != Row.MODE && row != Row.PAGE && row != Row.NAME && row != Row.TOOLS)
         if (listening && !wasListening) listenStart = if (p.full) motion.start() else Motion.OFF
@@ -226,8 +228,11 @@ internal class GbaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         if (ctl.keys !== mKeys) {
             mKeys = ctl.keys
             listenKeys = ctl.k(Action.AUDITION).uppercase()
-            upKeys = ctl.k(Action.UP).uppercase()
-            downKeys = ctl.k(Action.DOWN).uppercase()
+            leftKeys = ctl.k(Action.LEFT).uppercase()
+            rightKeys = ctl.k(Action.RIGHT).uppercase()
+            editKeys = ctl.k(Action.EDIT)
+            chrome.idlePreviousKeys = ctl.k(Action.PREV_CHANNEL).uppercase()
+            chrome.idleNextKeys = ctl.k(Action.NEXT_CHANNEL).uppercase()
             words = true
         }
         if (s.system !== mSystem) {
@@ -345,6 +350,7 @@ internal class GbaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
     }
 
     private fun describe(p: Px, row: Row): String {
+        if (GbaSoundView.onStrip(st)) return GbaCartWords.slot(editKeys)
         val s = sample()
         val keyName = names.getOrElse(st.dpcmKey) { "?" }
         val pan = st.envelope == 3
@@ -514,10 +520,11 @@ internal class GbaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         val page = st.envelope.coerceIn(0, 3)
         val list = GbaSoundView.rows(st)
 
-        // The list keeps one line height on every page, fitted to the longest (thirteen rows after the mode).
+        // The list keeps one line height on every page, fitted to the longest (thirteen rows after the mode). The page
+        // tabs stand between the handheld's shoulders, where the D-pad finds them, so the list leaves the page row out.
         val line = ((bottom - top - CartRows.PART) / LIST_ROWS).coerceIn(11, 16)
         rows.begin(st.instrument)
-        for (i in list.indices) addRow(list[i])
+        for (i in list.indices) if (list[i] != Row.PAGE) addRow(list[i])
         rows.draw(p, targets, ROW, 8, top, lw, bottom - top, if (row != Row.MODE) row.ordinal else -1, held, lane, line)
 
         var words = pageWords[0]

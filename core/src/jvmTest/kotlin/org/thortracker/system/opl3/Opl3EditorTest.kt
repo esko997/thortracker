@@ -190,10 +190,10 @@ class Opl3EditorTest {
         val level = Opl3Curated.controls(session.song.opl3Instrument(5)!!).level
         v.hold(Action.EDIT, Action.LEFT, Action.LEFT)
         assertEquals((level - 2).coerceAtLeast(0), Opl3Curated.controls(session.song.opl3Instrument(5)!!).level)
-        // Expert: operator 2's multiplier via R1 then Edit+→
+        // Expert: operator 2's multiplier via → (the grid's next cell) then Edit+→
         v.state.envelope = Page.EXPERT.ordinal
         goTo(Row.OP_MULT)
-        v.tap(Action.NEXT_CHANNEL)
+        v.tap(Action.RIGHT)
         assertEquals(1, v.state.envStep)
         val mult = session.song.opl3Instrument(5)!!.operators[1].mult
         v.hold(Action.EDIT, Action.RIGHT)

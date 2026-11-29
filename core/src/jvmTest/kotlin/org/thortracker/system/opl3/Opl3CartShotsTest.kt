@@ -44,7 +44,7 @@ class Opl3CartShotsTest {
             assertTrue("${file.name} is blank", distinctColours(surface) > 8)
         }
         // The classic look of the same states, to compare what each one shows.
-        for (shot in SHOTS.filter { it.everywhere }) for (display in listOf(DISPLAYS[0], DISPLAYS[3])) {
+        for (shot in SHOTS.filter { it.everywhere }) for (display in if (shot.id.startsWith("cursor-")) DISPLAYS else listOf(DISPLAYS[0], DISPLAYS[3])) {
             if (only != null && only.none { shot.id.contains(it) }) continue
             val surface = render(shot, display, Palette.SLATE)
             println("ui-shot ${surface.writePng(File(dir, "opl3classic-${shot.id}-${display.id}.png")).path}")
@@ -133,6 +133,13 @@ class Opl3CartShotsTest {
             Shot("adv-chords-add", true, 3, 2, step = 16),
             Shot("adv-chords-page", true, 3, 1, step = 12),
             Shot("adv-empty", true, 0, 6, slot = EMPTY),
+            // Where the D-pad's cursor stands on the bands it can now reach: the strip, the page tabs, the grid, the table.
+            Shot("cursor-sound-strip", false, 0, -3, slot = EPIANO, everywhere = true),
+            Shot("cursor-sound-reed", false, 0, 4, slot = EPIANO, everywhere = true),
+            Shot("cursor-adv-strip", true, 0, 0, slot = EPIANO, everywhere = true),
+            Shot("cursor-adv-page-tabs", true, 1, 3, slot = EPIANO, everywhere = true),
+            Shot("cursor-adv-grid-op3", true, 1, 8, slot = EPIANO, step = 2, everywhere = true),
+            Shot("cursor-adv-chords", true, 3, 2, step = 4, column = 2, everywhere = true),
         )
     }
 }

@@ -13,6 +13,8 @@ import org.thortracker.input.Keymap
 import org.thortracker.model.Song
 import org.thortracker.system.SystemView
 import org.thortracker.system.fm.FmControls
+import org.thortracker.system.panel.FocusMap
+import org.thortracker.system.panel.SoundFocus
 import org.thortracker.ui.PaneView
 import org.thortracker.ui.Painter
 
@@ -26,6 +28,11 @@ import org.thortracker.ui.Painter
  * State: [ViewState.instrument], [ViewState.instField] (a [Row] of [rows]), [ViewState.envelope] (the page index among
  * [pages]), [ViewState.envStep], [ViewState.listenChannel], [ViewState.dpcmSample] (the sample list cursor),
  * [ViewState.textPos] (names). Holding Edit on a sound row sounds the instrument and every change restarts it.
+ *
+ * The D-pad follows the screen ([advancedMap]): the mode tab, the slot strip, then the list down the left. Up and
+ * Down walk the list; Left and Right pick the slot on the strip, the lane on Listen on, the page on the page tabs and
+ * the sample on the song's samples, and move along an envelope's steps. L1/R1 pick the previous or next sound from
+ * anywhere; Edit+direction changes the focused value.
  */
 object CbmInstrumentView : SystemView() {
     enum class Page(val label: String, val envelope: CbmEnvelopeKind?) {
@@ -58,8 +65,8 @@ object CbmInstrumentView : SystemView() {
     private val SOUND_ROWS = setOf(Row.KIND, Row.WAVE, Row.PRESET, Row.LENGTH, Row.LOOP, Row.RELEASE, Row.MODE,
         Row.SAMPLE, Row.ROOT, Row.SAMPLE_LOOP, Row.LOOP_START)
 
-    /** Rows where ←→ moves within the row rather than to another slot. */
-    private val LR_ROWS = setOf(Row.SLOT, Row.NAME, Row.LISTEN, Row.PAGE, Row.STEPS, Row.SAMPLES, Row.SAMPLE_NAME)
+    /** Rows whose Left and Right step what they select (the slot, the lane, the page, the sample) before moving on. */
+    private val SELECTORS = setOf(Row.SLOT, Row.LISTEN, Row.PAGE, Row.SAMPLES)
 
     private const val COARSE = FmControls.COARSE
     const val NAME_MAX = FmControls.NAME_MAX
@@ -92,6 +99,30 @@ object CbmInstrumentView : SystemView() {
         val head = if (chip(song) == CbmChip.VIC) 0 else if (kind(song, state) == CbmKind.TONE) 1 else 2
         val kind = page(song, state).envelope ?: return SAMPLE_PAGE_ROWS[head]
         return if (kind == CbmEnvelopeKind.PITCH) PITCH_ROWS[head] else ENVELOPE_ROWS[head]
+    }
+
+    /**
+     * The Advanced face as the Cartridge draws it, a map for each of [rows]' lists: the mode tab at the header's
+     * right, the strip, then the settings list top to bottom in the left column (the classic look stacks it the same
+     * way). An envelope's steps are its list row (Steps), which moves along them.
+     */
+    private fun focusMapOf(rows: List<Row>): FocusMap {
+        val map = FocusMap.Builder()
+            .at(SoundFocus.key(-1), 0, 70, FocusMap.WIDTH)
+            .at(SoundFocus.key(0), 1, 0, FocusMap.WIDTH, selector = true)
+        for (f in 1 until rows.size) map.at(SoundFocus.key(f), 1 + f, 0, 36, selector = rows[f] in SELECTORS)
+        return map.build()
+    }
+
+    private val SAMPLE_PAGE_MAPS = SAMPLE_PAGE_ROWS.map { focusMapOf(it) }
+    private val PITCH_MAPS = PITCH_ROWS.map { focusMapOf(it) }
+    private val ENVELOPE_MAPS = ENVELOPE_ROWS.map { focusMapOf(it) }
+
+    /** The Advanced face's focus map for the rows [rows] shows. */
+    internal fun advancedMap(song: Song, state: ViewState): FocusMap {
+        val head = if (chip(song) == CbmChip.VIC) 0 else if (kind(song, state) == CbmKind.TONE) 1 else 2
+        val kind = page(song, state).envelope ?: return SAMPLE_PAGE_MAPS[head]
+        return if (kind == CbmEnvelopeKind.PITCH) PITCH_MAPS[head] else ENVELOPE_MAPS[head]
     }
 
     fun row(song: Song, state: ViewState): Row = rows(song, state).let { it[state.instField.coerceIn(0, it.size - 1)] }
@@ -153,7 +184,8 @@ object CbmInstrumentView : SystemView() {
         st.instrument = st.instrument.coerceIn(1, CbmSystem.SLOTS)
         st.listenChannel = st.listenChannel.coerceIn(0, song.system.channels.size - 1)
         st.envelope = st.envelope.coerceIn(0, pages(song, st).size - 1)
-        st.instField = st.instField.coerceIn(-1, if (CbmSoundFace.friendly(v)) CbmSoundFace.controls(v).size + 1 else rows(song, st).size - 1)
+        st.instField = if (CbmSoundFace.friendly(v)) st.instField.coerceIn(CbmSoundFace.STRIP_FIELD, CbmSoundFace.controls(v).size + 1)
+            else st.instField.coerceIn(-1, rows(song, st).size - 1)
         CbmSoundFace.settle(v)
         st.dpcmSample = st.dpcmSample.coerceIn(0, maxOf(0, song.cbm.samples.size - 1))
         envelope(song, st)?.let { st.envStep = st.envStep.coerceIn(0, CbmEnvelopes.lastStep(it)) }
@@ -216,28 +248,39 @@ object CbmInstrumentView : SystemView() {
         publish(v)
     }
 
+    /**
+     * Advanced: bare directions move the cursor as the screen is laid out ([advancedMap]). On the strip, Listen on,
+     * the page tabs and the song's samples Left and Right pick the slot, the lane, the page and the sample, and along
+     * an envelope's steps they move from step to step; past their ends the cursor moves on as the map says.
+     * Edit+direction switches the mode on the mode tab and otherwise changes the focused value; Clear+Left/Right
+     * jumps along the steps by eight.
+     */
     override fun direction(v: ViewController, dx: Int, dy: Int) {
         if (CbmSoundFace.direction(v, dx, dy)) return
         val st = v.state
         val song = v.session.song
-        val rows = rows(song, st)
-        val row = row(song, st)
-        val e = envelope(song, st)
-        when {
-            v.editHeld -> { v.useEdit(); adjust(v, dx, dy) }
-            row == Row.STEPS && v.clearHeld -> { v.useClear(); if (e != null) st.envStep = (st.envStep + COARSE * dx).coerceIn(0, CbmEnvelopes.lastStep(e)) }
-            dy != 0 -> {
-                st.instField = (st.instField - dy).coerceIn(0, rows.size - 1)
-                st.textPos = 0
-            }
-            row == Row.NAME -> st.textPos = (st.textPos + dx).coerceIn(0, NAME_MAX - 1)
-            row == Row.SAMPLE_NAME -> st.textPos = (st.textPos + dx).coerceIn(0, CbmSample.MAX_NAME - 1)
-            row == Row.LISTEN -> st.listenChannel = (st.listenChannel + dx).mod(song.system.channels.size)
-            row == Row.PAGE -> showPage(v, st.envelope + dx)
-            row == Row.STEPS -> if (e != null) st.envStep = (st.envStep + dx).coerceIn(0, CbmEnvelopes.lastStep(e))
-            row == Row.SAMPLES -> st.dpcmSample = (st.dpcmSample + dx).coerceIn(0, maxOf(0, song.cbm.samples.size - 1))
-            else -> moveSlot(v, dx)
+        if (v.editHeld) {
+            v.useEdit()
+            if (st.instField == -1) { if (dx != 0) CbmSoundFace.selectMode(v, dx > 0, true) } else adjust(v, dx, dy)
+            return
         }
+        if (st.instField >= 0 && dx != 0) {
+            val row = row(song, st)
+            val e = envelope(song, st)
+            val channels = song.system.channels.size
+            when {
+                row == Row.STEPS && v.clearHeld -> { v.useClear(); if (e != null) st.envStep = (st.envStep + COARSE * dx).coerceIn(0, CbmEnvelopes.lastStep(e)); return }
+                row == Row.SLOT -> { moveSlot(v, dx); return }
+                row == Row.LISTEN && st.listenChannel + dx in 0 until channels -> { st.listenChannel += dx; return }
+                row == Row.PAGE && st.envelope + dx in pages(song, st).indices -> { showPage(v, st.envelope + dx); return }
+                row == Row.STEPS && e != null && st.envStep + dx in 0..CbmEnvelopes.lastStep(e) -> { st.envStep += dx; return }
+                row == Row.SAMPLES && st.dpcmSample + dx in song.cbm.samples.indices -> { st.dpcmSample += dx; return }
+            }
+        }
+        val next = SoundFocus.move(advancedMap(song, st), CbmSoundFace.panel(v), SoundFocus.key(st.instField), dx, dy)
+        if (next == SoundFocus.NONE) return
+        st.instField = SoundFocus.field(next)
+        st.textPos = 0
     }
 
     private fun adjust(v: ViewController, dx: Int, dy: Int) {
@@ -248,8 +291,8 @@ object CbmInstrumentView : SystemView() {
         val row = row(session.song, st)
         val changed = when (row) {
             Row.SLOT -> { moveSlot(v, dx - COARSE * dy); false }
-            Row.NAME -> session.editCbmInstrument(slot, "Rename sound") {
-                it.copy(name = NameEdit.edit(it.name, st.textPos, dx + 26 * dy, NAME_MAX))
+            Row.NAME -> if (dx != 0) { st.textPos = (st.textPos + dx).coerceIn(0, NAME_MAX - 1); false } else {
+                session.editCbmInstrument(slot, "Rename sound") { it.copy(name = NameEdit.edit(it.name, st.textPos, dy, NAME_MAX)) }
             }
             Row.LISTEN -> { st.listenChannel = (st.listenChannel + d).mod(session.song.system.channels.size); false }
             Row.PAGE -> { showPage(v, st.envelope + d); false }
@@ -282,8 +325,8 @@ object CbmInstrumentView : SystemView() {
                 }
             }
             Row.SAMPLES -> { st.dpcmSample = (st.dpcmSample + d).coerceIn(0, maxOf(0, session.song.cbm.samples.size - 1)); false }
-            Row.SAMPLE_NAME -> session.editCbmSample(st.dpcmSample, "Rename sample") {
-                it.copy(name = NameEdit.edit(it.name, st.textPos, dx + 26 * dy, CbmSample.MAX_NAME))
+            Row.SAMPLE_NAME -> if (dx != 0) { st.textPos = (st.textPos + dx).coerceIn(0, CbmSample.MAX_NAME - 1); false } else {
+                session.editCbmSample(st.dpcmSample, "Rename sample") { it.copy(name = NameEdit.edit(it.name, st.textPos, dy, CbmSample.MAX_NAME)) }
             }
             Row.ADD -> false
         }
@@ -427,8 +470,12 @@ object CbmInstrumentView : SystemView() {
     override fun editRelease(v: ViewController, tap: Boolean) {
         val panel = CbmSoundFace.panel(v)
         if (panel.editBlocked) { panel.editBlocked = false; if (!v.auditionHeld) v.session.releaseAudition(); return }
-        if (v.state.instField < 0) { if (tap) CbmSoundFace.selectMode(v, !panel.advanced, true); return }
-        if (CbmSoundFace.friendly(v)) { if (!v.auditionHeld) v.session.releaseAudition(); return }
+        if (v.state.instField == -1) { if (tap) CbmSoundFace.selectMode(v, !panel.advanced, true); return }
+        if (CbmSoundFace.friendly(v)) {
+            if (!v.auditionHeld) v.session.releaseAudition()
+            if (tap && v.state.instField == CbmSoundFace.STRIP_FIELD && slotTap(v) && v.auditionHeld) audition(v)
+            return
+        }
         val st = v.state
         val session = v.session
         val row = row(session.song, st)
@@ -437,12 +484,7 @@ object CbmInstrumentView : SystemView() {
         val slot = st.instrument
         val ins = sound(session.song, st)
         val changed = when (row) {
-            Row.SLOT -> {
-                if (ins == null) session.setCbmInstrument(slot, defaultCbmInstrument(slot), "New sound").also {
-                    session.note("Sound ${EditorSession.hex2(slot)}: a new square sound to start from")
-                }
-                else { publish(v); session.note("Sound ${EditorSession.hex2(slot)} selected for entry"); false }
-            }
+            Row.SLOT -> slotTap(v)
             Row.KIND -> if (ins == null) session.setCbmInstrument(slot, defaultCbmInstrument(slot), "New sound") else toggleKind(v)
             Row.WAVE -> if (ins == null) session.setCbmInstrument(slot, defaultCbmInstrument(slot), "New sound") else toggleWave(v)
             Row.PRESET -> { openPresets(v); false }
@@ -465,6 +507,25 @@ object CbmInstrumentView : SystemView() {
         if (changed && v.auditionHeld) audition(v)
     }
 
+    /** Edit tapped on the slot strip: an empty slot gets a new sound to start from, a sound is selected for entry. */
+    private fun slotTap(v: ViewController): Boolean {
+        val session = v.session
+        val slot = v.state.instrument
+        if (sound(session.song, v.state) == null) return session.setCbmInstrument(slot, defaultCbmInstrument(slot), "New sound").also {
+            session.note("Sound ${EditorSession.hex2(slot)}: a new square sound to start from")
+        }
+        publish(v)
+        session.note("Sound ${EditorSession.hex2(slot)} selected for entry")
+        return false
+    }
+
+    /** Clear tapped on the slot strip: the slot is emptied, and notes naming it are refused. */
+    private fun emptySlot(v: ViewController) {
+        val slot = v.state.instrument
+        v.session.setCbmInstrument(slot, null, "Empty sound")
+        v.session.note("Sound ${EditorSession.hex2(slot)} is empty: notes naming it are refused")
+    }
+
     /** The sound plays the sample selected in the list. */
     private fun useListedSample(v: ViewController): Boolean {
         val st = v.state
@@ -477,7 +538,9 @@ object CbmInstrumentView : SystemView() {
     }
 
     override fun clear(v: ViewController) {
-        if (v.state.instField < 0 || CbmSoundFace.panel(v).editBlocked && v.editHeld) return
+        if (CbmSoundFace.panel(v).editBlocked && v.editHeld) return
+        if (CbmSoundFace.friendly(v) && v.state.instField == CbmSoundFace.STRIP_FIELD) { CbmSoundFace.panel(v).invalidate(); emptySlot(v); return }
+        if (v.state.instField < 0) return
         if (CbmSoundFace.friendly(v) && v.state.instField != 1) return
         val st = v.state
         val session = v.session
@@ -486,7 +549,7 @@ object CbmInstrumentView : SystemView() {
         val ins = sound(song, st)
         val blank = defaultCbmInstrument(slot, ins?.kind ?: CbmKind.TONE)
         when (row(song, st)) {
-            Row.SLOT -> session.setCbmInstrument(slot, null, "Empty sound").also { session.note("Sound ${EditorSession.hex2(slot)} is empty: notes naming it are refused") }
+            Row.SLOT -> emptySlot(v)
             Row.NAME -> if (ins != null) session.setCbmInstrument(slot, ins.copy(name = ViewController.deleteChar(ins.name, st.textPos)), "Rename sound")
             Row.KIND -> if (ins != null && ins.kind != CbmKind.TONE) { session.setCbmKind(slot, CbmKind.TONE); keepPage(v, Row.KIND) }
             Row.WAVE -> session.editCbmInstrument(slot, "Set wave") { it.copy(wave = CbmImage.WAVE_SQUARE) }
@@ -541,7 +604,6 @@ object CbmInstrumentView : SystemView() {
         val kind = envelopeKind(song, st)
         val onEnvelope = kind != null && row !in head(song, st) && row != Row.PAGE
         when (a) {
-            Action.PREV_CHANNEL, Action.NEXT_CHANNEL -> showPage(v, st.envelope + if (a == Action.NEXT_CHANNEL) 1 else -1)
             Action.COPY -> if (onEnvelope) session.copyCbmEnvelope(slot, kind!!) else session.copyCbmInstrument(slot)
             Action.PASTE -> { session.pasteCbm(slot, kind); keepPage(v, row) }
             Action.CUT -> if (onEnvelope) {
@@ -564,6 +626,7 @@ object CbmInstrumentView : SystemView() {
         return true
     }
 
+    /** Most important first, for a footer with room for three or four: move, change, the sound, Listen. */
     override fun hints(v: ViewController, h: MutableList<Hint>) {
         if (CbmSoundFace.friendly(v) || v.state.instField == -1) { CbmSoundFace.hints(v, h); return }
         val st = v.state
@@ -572,34 +635,59 @@ object CbmInstrumentView : SystemView() {
         val ins = sound(song, st)
         when (row) {
             Row.SLOT -> {
-                h += Hint(v.lr(), "Sound slot"); h += Hint(v.editUd(), "$COARSE slots")
+                h += Hint(v.lr(), "Sound"); h += Hint(v.ud(), "Move")
                 h += Hint(v.k(Action.EDIT), if (ins == null) "Make a sound here" else "Use for entry")
+                h += Hint(v.editUd(), "$COARSE slots")
                 h += Hint(v.k(Action.CLEAR), "Empty the slot")
             }
-            Row.NAME, Row.SAMPLE_NAME -> { h += Hint(v.lr(), "Letter position"); h += Hint(v.editLr(), "Change letter"); h += Hint(v.k(Action.CLEAR), "Delete letter") }
-            Row.LISTEN -> h += Hint(v.lr(), "Lane Listen plays on")
-            Row.PAGE -> h += Hint(v.lr(), "Page")
-            Row.KIND -> { h += Hint(v.k(Action.EDIT), "Tone / sample"); h += Hint(v.k(Action.CLEAR), "Tone") }
-            Row.WAVE -> { h += Hint(v.k(Action.EDIT), "Square / noise"); h += Hint(v.k(Action.CLEAR), "Square") }
-            Row.PRESET -> { h += Hint(v.editLr(), "Start from a preset"); h += Hint(v.k(Action.EDIT), "Presets list"); h += Hint(v.k(Action.CLEAR), "Default sound") }
-            Row.LENGTH -> { h += Hint(v.editLr(), "Steps ±1 (${v.ud()} ±$COARSE)"); h += Hint(v.k(Action.CLEAR), "Empty envelope") }
-            Row.LOOP -> { h += Hint(v.editLr(), "Loop start"); h += Hint(v.k(Action.CLEAR), "No loop") }
-            Row.RELEASE -> { h += Hint(v.editLr(), "Release step"); h += Hint(v.k(Action.CLEAR), "No release") }
-            Row.MODE -> h += Hint(v.k(Action.EDIT), "Relative / absolute")
-            Row.STEPS -> {
-                h += Hint(v.lr(), "Step"); h += Hint(v.editUd(), "Value"); h += Hint(v.editLr(), "Draw value along")
-                h += Hint(v.k(Action.CLEAR), "Delete step")
+            Row.NAME, Row.SAMPLE_NAME -> {
+                h += Hint(v.keys.dpad(), "Move"); h += Hint(v.editUd(), "Change letter"); h += Hint(v.editLr(), "Letter cursor")
+                h += Hint(v.k(Action.CLEAR), "Delete letter")
             }
-            Row.SAMPLE -> { h += Hint(v.editLr(), "Sample (${v.ud()} ±4)"); h += Hint(v.k(Action.CLEAR), "First sample") }
-            Row.ROOT -> { h += Hint(v.editLr(), "Root note (${v.ud()} octave)"); h += Hint(v.k(Action.CLEAR), "C-4") }
-            Row.SAMPLE_LOOP -> { h += Hint(v.k(Action.EDIT), "Loop on / off"); h += Hint(v.k(Action.CLEAR), "Off") }
-            Row.LOOP_START -> { h += Hint(v.editLr(), "Frame ±1 (${v.ud()} coarse)"); h += Hint(v.k(Action.CLEAR), "Frame 0") }
-            Row.SAMPLES -> { h += Hint(v.lr(), "Sample"); h += Hint(v.k(Action.EDIT), "Play it in this sound"); h += Hint(v.k(Action.CLEAR), "Delete sample") }
-            Row.ADD -> h += Hint(v.k(Action.EDIT), "Starter kit or .wav file")
+            Row.LISTEN -> { h += Hint(v.lr(), "Lane Listen plays on"); h += Hint(v.ud(), "Move"); h += Hint(v.channels(), "Sound") }
+            Row.PAGE -> { h += Hint(v.lr(), "Page"); h += Hint(v.ud(), "Move"); h += Hint(v.channels(), "Sound") }
+            Row.SAMPLES -> {
+                h += Hint(v.lr(), "Sample"); h += Hint(v.ud(), "Move"); h += Hint(v.k(Action.EDIT), "Play it in this sound")
+                h += Hint(v.channels(), "Sound"); h += Hint(v.k(Action.CLEAR), "Delete sample")
+            }
+            Row.STEPS -> {
+                h += Hint(v.lr(), "Step"); h += Hint(v.editUd(), "Value"); h += Hint(v.channels(), "Sound")
+                h += Hint(v.editLr(), "Draw value along"); h += Hint(v.k(Action.CLEAR), "Delete step")
+            }
+            else -> {
+                h += Hint(v.keys.dpad(), "Move")
+                when (row) {
+                    Row.KIND -> h += Hint(v.k(Action.EDIT), "Tone / sample")
+                    Row.WAVE -> h += Hint(v.k(Action.EDIT), "Square / noise")
+                    Row.PRESET -> h += Hint(v.editLr(), "Start from a preset")
+                    Row.LENGTH -> h += Hint(v.editLr(), "Steps ±1 (${v.ud()} ±$COARSE)")
+                    Row.LOOP -> h += Hint(v.editLr(), "Loop start")
+                    Row.RELEASE -> h += Hint(v.editLr(), "Release step")
+                    Row.MODE -> h += Hint(v.k(Action.EDIT), "Relative / absolute")
+                    Row.SAMPLE -> h += Hint(v.editLr(), "Sample (${v.ud()} ±4)")
+                    Row.ROOT -> h += Hint(v.editLr(), "Root note (${v.ud()} octave)")
+                    Row.SAMPLE_LOOP -> h += Hint(v.k(Action.EDIT), "Loop on / off")
+                    Row.LOOP_START -> h += Hint(v.editLr(), "Frame ±1 (${v.ud()} coarse)")
+                    Row.ADD -> h += Hint(v.k(Action.EDIT), "Starter kit or .wav file")
+                    else -> Unit
+                }
+                h += Hint(v.channels(), "Sound")
+            }
         }
-        if (row !in LR_ROWS) h += Hint(v.lr(), "Sound slot")
-        h += Hint(v.channels(), "Page")
         h += Hint(v.k(Action.AUDITION), "Listen on ${song.system.channels.getOrNull(listenChannel(song, st, ins))?.name ?: ""}")
+        when (row) {
+            Row.KIND -> h += Hint(v.k(Action.CLEAR), "Tone")
+            Row.WAVE -> h += Hint(v.k(Action.CLEAR), "Square")
+            Row.PRESET -> { h += Hint(v.k(Action.EDIT), "Presets list"); h += Hint(v.k(Action.CLEAR), "Default sound") }
+            Row.LENGTH -> h += Hint(v.k(Action.CLEAR), "Empty envelope")
+            Row.LOOP -> h += Hint(v.k(Action.CLEAR), "No loop")
+            Row.RELEASE -> h += Hint(v.k(Action.CLEAR), "No release")
+            Row.SAMPLE -> h += Hint(v.k(Action.CLEAR), "First sample")
+            Row.ROOT -> h += Hint(v.k(Action.CLEAR), "C-4")
+            Row.SAMPLE_LOOP -> h += Hint(v.k(Action.CLEAR), "Off")
+            Row.LOOP_START -> h += Hint(v.k(Action.CLEAR), "Frame 0")
+            else -> Unit
+        }
         h += Hint(v.octaves(), "Listen at ${song.system.noteName(v.defaultNote())}")
         h += Hint(v.copyPaste(), if (envelopeKind(song, st) != null && row !in head(song, st) && row != Row.PAGE) "Copy/paste envelope" else "Copy/paste sound")
     }
@@ -615,14 +703,20 @@ object CbmInstrumentView : SystemView() {
         val editLr = keys.held(Action.EDIT, lr)
         val editUd = keys.held(Action.EDIT, ud)
         val vic = chip == CbmChip.VIC
+        val dpad = keys.dpad()
         val sounds = buildList {
-            add("Sound face" to "$ud selects slots; $lr selects mode, name or musical controls; $editLr adjusts. $editUd moves the name caret. $channels chooses the Listen lane.")
+            add(dpad to "Move the cursor the way you press, as the page is laid out: $ud between the header (name and Sound / Advanced), " +
+                "the sound strip and the controls, $lr along a row")
+            add(lr to "On the sound strip: choose the sound")
+            add(channels to "Previous / next sound, from anywhere on the page, on both faces")
+            add(keys.held(Action.EDIT, dpad) to "Shape the focused control (the Listen lane among them); on a name $lr moves the letter cursor " +
+                "and $ud changes the letter; $edit on the mode tab switches Sound / Advanced without changing the patch")
             add("Sound / Advanced" to "Both faces edit the same patch. Custom programs stay unchanged until a recipe is chosen. All voices shapes the ONE shared master volume; Gate shapes only this lane. Advanced retains presets, every envelope and sample import.")
-            add(ud to (if (vic) "Sound slot, name, Listen lane, preset, page, then the page's settings"
-                else "Sound slot, name, Listen lane, kind, preset, wave (tone sounds), page, then the page's settings"))
-            add(lr to "On settings: the sound slot; on envelope steps: the step; on the sample list: the sample")
-            add(channels to (if (vic) "Pages: Master vol, Arpeggio, Pitch, Wave"
-                else "Pages. Tone: Master vol, Arpeggio, Pitch, Wave. Sample: Sample, Arpeggio, Pitch"))
+            add("Advanced" to (if (vic) "Moves the same way: the strip, then the list top to bottom (name, Listen lane, preset, page, then the page's settings)"
+                else "Moves the same way: the strip, then the list top to bottom (name, Listen lane, kind, preset, wave for tone sounds, page, then the page's settings)"))
+            add(lr to "On Listen on: the lane; on Page: the page; on envelope steps: the step; on the sample list: the sample")
+            add("Pages" to (if (vic) "Master vol, Arpeggio, Pitch, Wave"
+                else "Tone: Master vol, Arpeggio, Pitch, Wave. Sample: Sample, Arpeggio, Pitch"))
             add("Listen on" to (if (vic) "The lane $listen plays the sound on: Bass, Alto and Soprano play it as a square in their own " +
                 "octaves, Noise as noise (the note picks the rate)"
                 else "The lane $listen plays the sound on: sample sounds play on the DAC lane, sounds that can play noise on Voice 2") +
@@ -634,7 +728,8 @@ object CbmInstrumentView : SystemView() {
             }
             add("Preset" to "$editLr steps through the starting sounds; $edit opens the list")
             add(editLr to "Change the value ($editUd in bigger steps)")
-            add("$clear tap" to "The setting's default; on Slot: empty the slot (notes naming it are refused)")
+            add("$edit on the strip" to "Use the sound for entry; an empty slot gets a new sound to start from")
+            add("$clear tap" to "The setting's default; on the strip: empty the slot (notes naming it are refused)")
         }
         val envelopes = listOf(
             editUd to "On a step: raise / lower its value; past the last step it adds one",

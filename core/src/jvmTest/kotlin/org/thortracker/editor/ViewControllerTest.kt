@@ -440,13 +440,10 @@ class ViewControllerTest {
 
     @Test
     fun soundNameEditsWithTheController() {
-        val v = view(ViewKind.INSTRUMENT) { gbPanel.advanced = true; instField = 1 } // Advanced: Left/Right move the letter cursor.
+        val v = view(ViewKind.INSTRUMENT) { gbPanel.advanced = true; instField = 1 } // Edit+Left/Right move the letter cursor.
         session.setInstrument(GbBank.PULSE, 1, session.song.gb.pulse[0].copy(name = "Lead"))
-        v.tap(Action.RIGHT)
-        v.tap(Action.RIGHT)
-        v.tap(Action.RIGHT)
-        v.tap(Action.RIGHT) // past the end: appends
-        v.hold(Action.EDIT, Action.RIGHT, Action.RIGHT)
+        // Four to the right: past the end, which appends; Edit+Up/Down change the letter.
+        v.hold(Action.EDIT, Action.RIGHT, Action.RIGHT, Action.RIGHT, Action.RIGHT, Action.UP, Action.UP)
         assertEquals("LeadB", session.song.gb.pulse[0].name)
         v.tap(Action.CLEAR)
         assertEquals("Lead", session.song.gb.pulse[0].name)
@@ -581,7 +578,7 @@ class ViewControllerTest {
     @Test
     fun explicitNavigationMovesTheLock() {
         val v = view(ViewKind.INSTRUMENT) { lockedSubject = 16 + 2; bank = 1; instrument = 2 }
-        v.tap(Action.DOWN)
+        v.tap(Action.NEXT_CHANNEL) // R1: the next sound
         assertEquals(16 + 3, v.state.lockedSubject)
     }
 
@@ -670,9 +667,9 @@ class ViewControllerTest {
         assertEquals(ViewKind.PATTERN, session.selection.context)
         view(ViewKind.KEYBOARD) { kbRow = 0; kbField = 1 }.hold(Action.EDIT, Action.RIGHT)
         assertEquals(ViewKind.PATTERN, session.selection.context)
-        view(ViewKind.INSTRUMENT) { bank = GbBank.PULSE.ordinal }.tap(Action.DOWN) // Sound: Down chooses the next slot.
+        view(ViewKind.INSTRUMENT) { bank = GbBank.PULSE.ordinal }.tap(Action.NEXT_CHANNEL) // R1 chooses the next sound.
         assertEquals(ViewKind.KEYBOARD, session.selection.context)
-        view(ViewKind.INSTRUMENT) { bank = GbBank.WAVE.ordinal }.tap(Action.DOWN)
+        view(ViewKind.INSTRUMENT) { bank = GbBank.WAVE.ordinal }.tap(Action.NEXT_CHANNEL)
         assertEquals(ViewKind.WAVE, session.selection.context)
         view(ViewKind.WAVE).tap(Action.NEXT_CHANNEL)
         assertEquals(ViewKind.INSTRUMENT, session.selection.context)

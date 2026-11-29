@@ -153,7 +153,7 @@ class GbSoundPanelTest {
 
         // Names and slots are not sound settings: holding Edit there stays silent.
         auditions.clear()
-        view { instField = 1 }.apply { press(Action.EDIT); press(Action.RIGHT); release(Action.RIGHT); release(Action.EDIT) }
+        view { instField = 1 }.apply { press(Action.EDIT); press(Action.UP); release(Action.UP); release(Action.EDIT) } // a letter
         view { instField = 0 }.apply { press(Action.EDIT); release(Action.EDIT) }
         assertTrue(auditions.isEmpty())
     }

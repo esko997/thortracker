@@ -13,6 +13,7 @@ import org.thortracker.system.fm.FmCartUsage
 import org.thortracker.system.ym2612.YmInstrumentView.Kind
 import org.thortracker.system.ym2612.YmInstrumentView.Page
 import org.thortracker.system.ym2612.YmInstrumentView.Row
+import org.thortracker.system.panel.SoundFaceBinding
 import org.thortracker.ui.Motion
 import org.thortracker.ui.PaneView
 import org.thortracker.ui.cart.Cart
@@ -36,13 +37,13 @@ import org.thortracker.ui.cart.Px
  * - the header and the strip of slots. The 64 slots do not fit a strip, so it shows a run of them that follows the
  *   selection, with a thin bar under it for where the run stands. A slot's picture says its kind at a glance: four
  *   operator levels for an FM voice, a square wave for a PSG sound, a recording's outline for a PCM kit;
- * - on the Sound face, the console across the full width over one row of musical controls, left to right in the
- *   order Left and Right walk them;
+ * - on the Sound face, the console across the full width over one row of musical controls;
  * - on the Advanced face, one skeleton for every kind and every page. Top left, the head rows (name, Listen channel,
- *   type) top to bottom in the order Up and Down walk them; under them the console, with the page tabs on its band
- *   and the page's picture on its glass; at the right the page's settings, top to bottom in the same order; and
- *   across the bottom the focused setting's value in full. Down from the page tabs goes on at the top of the right
- *   column.
+ *   type); under them the console, with the page tabs on its band and the page's picture on its glass; at the right
+ *   the page's settings; and across the bottom the focused setting's value in full.
+ *
+ * The D-pad moves the cursor as these stand (the focus maps of [YmSoundFace] and [YmInstrumentView] follow this
+ * layout); the strip's caps show Left and Right while it is focused, L1 and R1 otherwise.
  *
  * Everything the screen says is read from the sound once, when it changes, and kept as plain numbers and strings; a
  * frame that changes nothing draws from those and allocates nothing. Motion runs through the pane's [Motion] in the
@@ -80,10 +81,6 @@ internal class YmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         /** A selected slot's modulators in its thumbnail (the lane colour, held back) and an unselected slot's. */
         private val LANE_QUIET = IntArray(16) { Cart.mix(Cart.SLATE, Cart.lane(it), 0.45f) }
         private val UNLIT = Cart.mix(Cart.SLATE, Cart.FOG, 0.35f)
-
-        /** Rows on which Left and Right do something of their own, so they do not step through the slots. */
-        private fun ownsSideways(row: Row): Boolean = row == Row.NAME || row == Row.LISTEN || row == Row.PAGE || row == Row.STEPS ||
-            row == Row.PCM_KEY || row == Row.PCM_SAMPLES || row == Row.PCM_NAME || row in YmInstrumentView.GRID || row in YmInstrumentView.CH3_GRID
 
         /** Rows whose edits change how the sound plays: holding Edit on them sounds it, as [YmInstrumentView] does. */
         fun soundRow(row: Row): Boolean = row == Row.TYPE || (row.ordinal >= Row.PRESET.ordinal && row != Row.STEPS &&
@@ -132,8 +129,6 @@ internal class YmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
     internal var listenKeys = "X"
         private set
     internal var upKeys = "↑"
-        private set
-    internal var downKeys = "↓"
         private set
     internal var leftKeys = "←"
         private set
@@ -228,12 +223,10 @@ internal class YmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         )
 
         // The strip shows a run of the 64 slots that follows the selection; the bar under it says where the run stands.
-        val previous = if (friendly) upKeys else leftKeys
-        val next = if (friendly) downKeys else rightKeys
-        // Sound steps through the slots with Up and Down from any field; Advanced with Left and Right from the slot
-        // and from every setting that has no use of its own for those two.
-        val stepsSlots = friendly || st.instField == 0 || (st.instField > 0 && !ownsSideways(row))
-        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
+        // Left and Right step through the slots while the strip has the cursor; from anywhere else L1 and R1 do,
+        // and the caps at the strip's ends say which.
+        val strip = st.instField == if (friendly) SoundFaceBinding.STRIP else 0
+        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, leftKeys, rightKeys, strip, strip, held)
 
         val sounding = if (friendly) st.instField >= 2 else st.instField >= 0 && soundRow(row)
         val listening = ctl.auditionHeld || (ctl.editHeld && !panel.editBlocked && actual != null && sounding)
@@ -259,9 +252,10 @@ internal class YmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
             keysVersion++
             listenKeys = ctl.k(Action.AUDITION).uppercase()
             upKeys = ctl.k(Action.UP).uppercase()
-            downKeys = ctl.k(Action.DOWN).uppercase()
             leftKeys = ctl.k(Action.LEFT).uppercase()
             rightKeys = ctl.k(Action.RIGHT).uppercase()
+            chrome.idlePreviousKeys = ctl.k(Action.PREV_CHANNEL).uppercase()
+            chrome.idleNextKeys = ctl.k(Action.NEXT_CHANNEL).uppercase()
             editKeys = ctl.k(Action.EDIT)
             clearKeys = ctl.k(Action.CLEAR)
             editLr = ctl.editLr()

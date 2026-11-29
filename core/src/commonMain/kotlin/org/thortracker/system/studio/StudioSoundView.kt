@@ -11,13 +11,24 @@ import org.thortracker.editor.ViewState
 import org.thortracker.model.Song
 import org.thortracker.system.SystemView
 import org.thortracker.system.panel.MusicalPanelMode
+import org.thortracker.system.panel.SoundFocus
 import org.thortracker.ui.PaneView
 import org.thortracker.ui.Painter
 
-/** Sound and Advanced edit the very same integers in the stored patch. */
+/**
+ * Sound and Advanced edit the very same integers in the stored patch. Fields: -1 the mode tabs, [STRIP] the sound
+ * strip, 1 the name, 2+ the face's controls.
+ *
+ * The D-pad follows the screen ([SoundFocus], maps in [StudioSoundFocus]): Up and Down move between the header, the
+ * strip, the display's band (page tabs and Presets) and the rows of controls; Left and Right move along a row, and
+ * on the strip pick the sound and on the page tabs the page. L1/R1 pick the previous or next sound from anywhere.
+ * Edit+direction changes the focused value (Up/Down in the coarser steps where a control has them); on the name,
+ * Edit+Left/Right moves the letter cursor and Edit+Up/Down changes the letter.
+ */
 internal object StudioSoundView : SystemView() {
     const val MODE = -1
     const val NAME = 1
+    const val STRIP = StudioSoundFocus.STRIP
     private const val FIRST_PARAM = 2
     private const val NAME_LIMIT = 22
     private val init = MonoPatch()
@@ -97,6 +108,7 @@ internal object StudioSoundView : SystemView() {
         if (sampler != null && !hasSlice(sampler.slices, st.samplerSlice))
             st.samplerSlice = sampler.defaultSlice ?: sampler.slices.firstOrNull()?.id ?: 0
         st.instField = when {
+            st.instField == STRIP -> STRIP
             st.instField < 0 -> MODE
             st.instField == 0 -> Param.WAVE.field
             else -> st.instField.coerceAtMost(lastField(v))
@@ -130,11 +142,15 @@ internal object StudioSoundView : SystemView() {
         normalise(v)
     }
 
-    fun selectSlot(v: ViewController, slot: Int) {
+    /** Whether the cursor is on the sound strip. */
+    fun onStrip(st: ViewState): Boolean = st.instField == STRIP
+
+    /** [keepEdit]: the strip's own step with Edit held, which is navigation and goes on stepping while Edit stays down. */
+    fun selectSlot(v: ViewController, slot: Int, keepEdit: Boolean = false) {
         if (slot !in 1..StudioSound.SLOTS) return
         val st = v.state
         panel(st).invalidate()
-        blockHeldEdit(v)
+        if (!keepEdit) blockHeldEdit(v)
         val before = st.instrument
         st.instrument = slot
         v.syncLock()
@@ -154,12 +170,6 @@ internal object StudioSoundView : SystemView() {
         st.textPos = 0
     }
 
-    private fun cycleField(v: ViewController, delta: Int) {
-        val current = v.state.instField.coerceAtLeast(0)
-        val next = (current + delta).mod(lastField(v) + 1)
-        selectField(v, if (next == 0) MODE else next)
-    }
-
     fun blockHeldEdit(v: ViewController) {
         if (v.clearHeld) v.useClear()
         if (v.editHeld) {
@@ -168,21 +178,39 @@ internal object StudioSoundView : SystemView() {
         }
     }
 
+    /**
+     * Bare directions move the cursor as the screen is laid out; on the strip Left and Right pick the sound, and on
+     * the page tabs the page (past the last page they go on to Presets beside the tabs). Edit+direction changes what
+     * is focused: the face, a letter or the letter cursor, the sound on the strip, or the control's value.
+     */
     override fun direction(v: ViewController, dx: Int, dy: Int) {
         val st = v.state
         val p = panel(st)
         if (!v.editHeld) {
-            if (dy != 0) selectSlot(v, st.instrument - dy)
-            else if (dx != 0) cycleField(v, dx)
+            if (dx != 0 && onStrip(st)) { selectSlot(v, st.instrument + dx); return }
+            val patch = patch(v.song, st)
+            if (dx != 0 && StudioModuleControls.field(patch, st) == StudioModuleControls.PAGE) {
+                val page = (if (patch is WavetablePatch) st.wavetablePage else st.samplerPage) + dx
+                if (page in 0 until (if (patch is WavetablePatch) StudioModuleControls.wavePages.size else StudioModuleControls.pageNames.size)) {
+                    StudioModuleControls.selectPage(v, page)
+                    return
+                }
+            }
+            val next = SoundFocus.move(StudioSoundFocus.map(patch, st), p, SoundFocus.key(st.instField), dx, dy)
+            if (next != SoundFocus.NONE) selectField(v, SoundFocus.field(next))
             return
         }
         v.useEdit()
+        if (onStrip(st)) {
+            if (dx != 0) selectSlot(v, st.instrument + dx, keepEdit = true)
+            return
+        }
         if (p.editBlocked) return
         if (!holdValid(v)) { p.editBlocked = true; return }
         when (st.instField) {
             MODE -> if (dx != 0) selectMode(v, dx > 0, keepModeFocus = true)
-            NAME -> if (dx == 0) st.textPos = (st.textPos - dy).coerceIn(0, NAME_LIMIT - 1)
-                else rename(v, NameEdit.edit(patch(v.song, st).name, st.textPos, dx, NAME_LIMIT))
+            NAME -> if (dy == 0) st.textPos = (st.textPos + dx).coerceIn(0, NAME_LIMIT - 1)
+                else rename(v, NameEdit.edit(patch(v.song, st).name, st.textPos, dy, NAME_LIMIT))
             else -> {
                 val patch = patch(v.song, st)
                 if (patch is MonoPatch) param(st)?.let { adjust(v, it, dx + dy * it.coarse, preview = true) }
@@ -240,6 +268,7 @@ internal object StudioSoundView : SystemView() {
         p.editBlocked = false
         if (blocked || !tap) return
         when {
+            st.instField == STRIP -> v.session.note("Sound ${fxHex(st.instrument)} selected for entry")
             st.instField == MODE -> selectMode(v, !p.advanced, keepModeFocus = true)
             st.instField == NAME -> requestEntry(v)
             patch(v.song, st) !is MonoPatch -> StudioModuleControls.field(patch(v.song, st), st)?.let { StudioModuleControls.activate(v, it) }
@@ -325,11 +354,9 @@ internal object StudioSoundView : SystemView() {
             return PatchClip(p, (p as? SamplerPatch)?.assetId?.let { v.song.studio.assets[it] })
         }
         when (a) {
-            Action.PREV_CHANNEL, Action.NEXT_CHANNEL -> {
-                // A shoulder navigation is also a target change while Edit is held.
-                blockHeldEdit(v)
-                cycleField(v, if (a == Action.NEXT_CHANNEL) 1 else -1)
-            }
+            // L1/R1 pick the previous or next sound from anywhere, as they pick the channel in the Pattern view. With
+            // Edit held this is a change of target, so the held Edit is used up.
+            Action.PREV_CHANNEL, Action.NEXT_CHANNEL -> selectSlot(v, st.instrument + if (a == Action.NEXT_CHANNEL) 1 else -1)
             Action.COPY -> v.session.hold(clip())
             Action.CUT, Action.PASTE, Action.DUPLICATE -> {
                 panel(st).invalidate()
@@ -370,15 +397,39 @@ internal object StudioSoundView : SystemView() {
         return true
     }
 
+    /** Most important first, for a footer with room for three or four: move, change, the sound, Listen. */
     override fun hints(v: ViewController, h: MutableList<Hint>) {
         val st = v.state
-        h += Hint(v.ud(), "Sound slot")
-        val modular = patch(v.song, st) is ModularPatch
-        h += Hint(v.lr(), if (modular) "Control" else "Parameter")
-        if (modular) h += Hint(v.k(Action.EDIT), "Open")
-        h += Hint(v.editLr(), when (st.instField) { MODE -> "Switch face"; NAME -> "Change letter"; else -> "Adjust" })
+        val patch = patch(v.song, st)
+        when {
+            onStrip(st) -> {
+                h += Hint(v.lr(), "Sound")
+                h += Hint(v.ud(), "Move")
+            }
+            st.instField == MODE -> {
+                h += Hint(v.keys.dpad(), "Move")
+                h += Hint(v.editLr(), if (patch is ModularPatch) "Performance / Build" else "Sound / Advanced")
+                h += Hint(v.channels(), "Sound")
+            }
+            st.instField == NAME -> {
+                h += Hint(v.keys.dpad(), "Move")
+                h += Hint(v.editUd(), "Change letter")
+                h += Hint(v.editLr(), "Letter cursor")
+                h += Hint(v.k(Action.CLEAR), "Delete letter")
+            }
+            StudioModuleControls.field(patch, st) == StudioModuleControls.PAGE -> {
+                h += Hint(v.lr(), "Page")
+                h += Hint(v.ud(), "Move")
+                h += Hint(v.channels(), "Sound")
+            }
+            else -> {
+                h += Hint(v.keys.dpad(), "Move")
+                if (patch is ModularPatch) h += Hint(v.k(Action.EDIT), "Open")
+                h += Hint(v.keys.held(Action.EDIT, v.keys.dpad()), "Adjust")
+                h += Hint(v.channels(), "Sound")
+            }
+        }
         h += Hint(v.k(Action.AUDITION), "Listen")
-        if (st.instField == NAME) h += Hint(v.editUd(), "Letter position")
         h += Hint(v.octaves(), "Listen pitch")
         h += Hint(v.copyPaste(), "Copy/paste sound")
     }

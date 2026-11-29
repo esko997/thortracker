@@ -166,26 +166,30 @@ class SoundFaceChromeTest {
         }
     }
 
-    @Test fun controllerAxesNameBoundsAndModeRingAreConsistentForEveryFamily() {
+    @Test fun controllerAxesNameBoundsAndModeTabAreConsistentForEveryFamily() {
         for (fixture in fixtures()) {
             val p = Panel(fixture)
             val before = p.session.song
             p.state.instField = 2
-            p.key(Action.LEFT); assertEquals(1, p.state.instField)
+            // Every family follows the screen: up through the strip to the name, Edit+Left/Right for its caret.
+            p.key(Action.UP); assertEquals(fixture.family, SoundFaceBinding.STRIP, p.state.instField)
+            p.key(Action.UP); assertEquals(1, p.state.instField)
             p.pane.controller.press(Action.EDIT)
-            repeat(40) { p.key(Action.DOWN) }
+            repeat(40) { p.key(Action.RIGHT) }
             assertEquals(15, p.state.textPos)
-            repeat(40) { p.key(Action.UP) }
+            repeat(40) { p.key(Action.LEFT) }
             assertEquals(0, p.state.textPos)
             p.pane.controller.release(Action.EDIT)
-            p.key(Action.LEFT); assertEquals(-1, p.state.instField)
+            p.key(Action.RIGHT); assertEquals(-1, p.state.instField)
             p.key(Action.EDIT); assertTrue(p.state.soundPanel(fixture.family).advanced)
             p.key(Action.EDIT); assertFalse(p.state.soundPanel(fixture.family).advanced)
-            p.key(Action.RIGHT); assertEquals(1, p.state.instField)
-            p.key(Action.RIGHT); assertEquals(2, p.state.instField)
-            p.key(Action.DOWN); assertEquals(61, p.state.instrument)
-            assertEquals(2, p.state.instField)
-            p.key(Action.UP); assertEquals(60, p.state.instrument)
+            p.key(Action.DOWN); assertEquals(SoundFaceBinding.STRIP, p.state.instField)
+            // Under the mode tab: the last control of the top row (the OPL3's classic organ stands in two rows of three).
+            val last = if (fixture.family == "opl3") 4 else fixture.count + 1
+            p.key(Action.DOWN); assertEquals("${fixture.family} under the mode tab", last, p.state.instField)
+            p.key(Action.NEXT_CHANNEL); assertEquals(61, p.state.instrument)
+            assertEquals(last, p.state.instField)
+            p.key(Action.PREV_CHANNEL); assertEquals(60, p.state.instrument)
             assertSame(before, p.session.song)
         }
     }
@@ -364,12 +368,13 @@ class SoundFaceChromeTest {
             p.tap(p.painter.nameTarget())
             val request = host.requests.single()
             when (change) {
-                0 -> { p.key(Action.DOWN); p.key(Action.UP) }
+                0 -> { p.key(Action.NEXT_CHANNEL); p.key(Action.PREV_CHANNEL) }
                 1 -> p.session.replaceSong(fixture.song)
                 2 -> { p.tap(p.painter.modeRect(true)); p.draw(); p.tap(p.painter.modeRect(false)) }
                 else -> {
+                    // A letter changed from the controller: Edit+Up (Edit+Right moves the caret).
                     p.pane.controller.press(Action.EDIT)
-                    p.key(Action.RIGHT)
+                    p.key(Action.UP)
                     p.pane.controller.release(Action.EDIT)
                 }
             }

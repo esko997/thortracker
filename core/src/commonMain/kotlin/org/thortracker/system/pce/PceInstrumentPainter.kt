@@ -75,7 +75,7 @@ internal class PceInstrumentPainter(v: PaneView) : FmInstrumentPainter(v) {
         sampleRect = Rect()
         addRect = Rect()
 
-        val left = drawSidebar(c, area, col, row == Row.SLOT)
+        val left = drawSidebar(c, area, col, st.instField == 0)
         val top = left.top
 
         val pad = ink.unit * 0.9f

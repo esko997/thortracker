@@ -43,9 +43,10 @@ class GbCartShotsTest {
             assertTrue("${file.name} is blank", distinctColours(surface) > 8)
         }
         // The classic look of the same states, to compare what each one shows.
-        for (shot in SHOTS.filter { it.everywhere }) {
-            val surface = render(shot, DISPLAYS[0], Palette.SLATE)
-            println("ui-shot ${surface.writePng(File(dir, "gbclassic-${shot.id}-${DISPLAYS[0].id}.png")).path}")
+        for (shot in SHOTS.filter { it.everywhere }) for (display in if (shot.id.startsWith("cursor-")) DISPLAYS else listOf(DISPLAYS[0])) {
+            if (only != null && only.none { shot.id.contains(it) }) continue
+            val surface = render(shot, display, Palette.SLATE)
+            println("ui-shot ${surface.writePng(File(dir, "gbclassic-${shot.id}-${display.id}.png")).path}")
         }
     }
 
@@ -106,6 +107,11 @@ class GbCartShotsTest {
             Shot("wave-advanced-length", 1, true, 5, slot = 2) { _, session -> session.editInstrument(GbBank.WAVE, 2, "t") { it.copy(lengthEnabled = true, length = 128, waveVolume = 2) } },
             Shot("noise-advanced-noise", 2, true, 2, everywhere = true),
             Shot("noise-advanced-pace", 2, true, 5, slot = 3),
+            // Where the D-pad's cursor stands on the bands it can now reach: the strip and the bank tabs.
+            Shot("cursor-pulse-sound-strip", 0, false, GbSoundView.STRIP_FIELD, slot = 3, everywhere = true),
+            Shot("cursor-wave-sound-bank", 1, false, GbSoundView.BANK_FIELD, slot = 2, everywhere = true),
+            Shot("cursor-noise-advanced-bank", 2, true, GbSoundView.BANK_FIELD, slot = 2, everywhere = true),
+            Shot("cursor-pulse-sound-bank-held", 0, false, GbSoundView.BANK_FIELD, slot = 2) { pane, _ -> pane.controller.press(Action.EDIT) },
         )
     }
 }

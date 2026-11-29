@@ -55,10 +55,10 @@ class AyCartShotsTest {
             assertTrue("${file.name} is blank", distinctColours(surface) > 8)
         }
         // The classic look of the same states, to compare what each one shows.
-        for (shot in SHOTS) {
+        for (shot in SHOTS) for (display in if (shot.id.startsWith("cursor-")) DISPLAYS else listOf(DISPLAYS[0])) {
             if (only != null && only.none { shot.id.contains(it) }) continue
-            val surface = render(shot, DISPLAYS[0], Palette.SLATE)
-            println("ui-shot ${surface.writePng(File(dir, "aycart-classic-${shot.id}-${DISPLAYS[0].id}.png")).path}")
+            val surface = render(shot, display, Palette.SLATE)
+            println("ui-shot ${surface.writePng(File(dir, "aycart-classic-${shot.id}-${display.id}.png")).path}")
         }
     }
 
@@ -198,6 +198,11 @@ class AyCartShotsTest {
             Shot("adv-st-expert", true, slot = slot("Sync buzzer"), page = Page.ENVELOPE, row = Row.RAW_SHAPE, variant = AyVariant.ATARI_ST, everywhere = true),
             Shot("adv-st-pitch", true, slot = 1, page = Page.PITCH, row = Row.STEPS, step = 12, variant = AyVariant.ATARI_ST),
             Shot("adv-st-page-row", true, slot = 3, page = Page.VOLUME, row = Row.PAGE, variant = AyVariant.ATARI_ST),
+            // Where the D-pad's cursor stands on the elements it can now reach: the strip and the channel pads.
+            Shot("cursor-sound-strip", false, slot = slot("Buzzer bass"), field = AySoundFace.STRIP, everywhere = true),
+            Shot("cursor-sound-pads", false, slot = slot("Snare"), field = AySoundFace.LISTEN, listen = 1, everywhere = true),
+            Shot("cursor-sound-pads-held", false, slot = slot("Snare"), field = AySoundFace.LISTEN, listen = 2) { pane, _ -> pane.controller.press(Action.EDIT) },
+            Shot("cursor-adv-strip", true, slot = 3, page = Page.VOLUME, field = 0, everywhere = true),
         )
     }
 }

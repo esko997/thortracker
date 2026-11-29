@@ -180,10 +180,10 @@ class OpnEditorTest {
         v.hold(Action.EDIT, Action.RIGHT)
         assertEquals(1, fm().ams)
 
-        // Expert: operator 2's detune via R1 then Edit+→; AM switches on a tap.
+        // Expert: operator 2's detune via → (the grid's next cell) then Edit+→; AM switches on a tap.
         v.showPage(Page.EXPERT)
         v.goTo(Row.OP_DT)
-        v.tap(Action.NEXT_CHANNEL)
+        v.tap(Action.RIGHT)
         assertEquals(1, v.state.envStep)
         val dt = fm().operators[1].dt
         v.hold(Action.EDIT, Action.RIGHT)
@@ -410,9 +410,9 @@ class OpnEditorTest {
         s.undo()
         assertEquals(size, sample().data.size)
 
-        // The sample's name, letter by letter.
+        // The sample's name, letter by letter: Edit+↑ changes the letter (Edit+→ moves the letter cursor).
         v.goTo(Row.SAMPLE_NAME)
-        v.hold(Action.EDIT, Action.RIGHT)
+        v.hold(Action.EDIT, Action.UP)
         assertNotEquals(kit[0].name, sample().name)
         v.tap(Action.CLEAR)
         assertEquals(kit[0].name.length - 1, sample().name.length)

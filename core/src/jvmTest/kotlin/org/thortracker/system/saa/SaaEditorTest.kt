@@ -66,11 +66,11 @@ class SaaEditorTest {
         v.goTo(Row.PRESET)
         v.tap(Action.CLEAR)
         assertEquals(defaultSaaInstrument(emptySlot), sound(emptySlot))
-        // Slot row: ←→ one slot, Edit+↓ eight; Edit on an empty slot makes a sound, Clear empties it.
+        // Slot row (the strip): ←→ one slot, Edit+↑ eight; Edit on an empty slot makes a sound, Clear empties it.
         v.goTo(Row.SLOT)
         v.tap(Action.RIGHT)
         assertEquals(emptySlot + 1, v.state.instrument)
-        v.hold(Action.EDIT, Action.DOWN)
+        v.hold(Action.EDIT, Action.UP)
         val far = emptySlot + 1 + SaaInstrumentView.COARSE
         assertEquals(far, v.state.instrument)
         assertEquals(far, session.selection.instrument)
@@ -187,12 +187,13 @@ class SaaEditorTest {
         v.goTo(Row.LOOP)
         v.tap(Action.CLEAR)
         assertEquals(NesEnvelope(listOf(13, 13, 13, 13), -1, 1), sound(slot)!!.volume)
-        // Arpeggio has neither release nor mode; pitch has the mode and stops at -64.
-        v.tap(Action.NEXT_CHANNEL)
+        // Arpeggio has neither release nor mode; pitch has the mode and stops at -64. → on Page picks the next page.
+        v.goTo(Row.PAGE)
+        v.tap(Action.RIGHT)
         assertEquals(SaaEnvelopeKind.ARPEGGIO, SaaInstrumentView.kind(v.state))
         assertFalse(Row.RELEASE in SaaInstrumentView.rows(session.song, v.state))
         assertFalse(Row.MODE in SaaInstrumentView.rows(session.song, v.state))
-        v.tap(Action.NEXT_CHANNEL)
+        v.tap(Action.RIGHT)
         v.goTo(Row.MODE)
         v.tap(Action.EDIT)
         assertTrue(sound(slot)!!.pitchRelative)
@@ -200,7 +201,8 @@ class SaaEditorTest {
         v.hold(Action.EDIT, *Array(80) { Action.DOWN })
         assertEquals(listOf(-64), sound(slot)!!.pitch.values)
         // The mixer page: values 0..3, empty by default (tone).
-        v.tap(Action.NEXT_CHANNEL)
+        v.goTo(Row.PAGE)
+        v.tap(Action.RIGHT)
         assertEquals(SaaEnvelopeKind.MIXER, SaaInstrumentView.kind(v.state))
         assertEquals(NesEnvelope(), sound(slot)!!.mixer)
         v.goTo(Row.STEPS)
@@ -216,10 +218,11 @@ class SaaEditorTest {
         v.goTo(Row.LENGTH)
         v.tap(Action.CLEAR)
         assertEquals(NesEnvelope(), sound(slot)!!.mixer)
-        // L1 from volume wraps to the mixer page.
-        v.tap(Action.NEXT_CHANNEL)
-        v.tap(Action.PREV_CHANNEL)
+        // → on the last page's tab goes nowhere: the pages do not wrap.
+        v.goTo(Row.PAGE)
+        v.tap(Action.RIGHT)
         assertEquals(SaaEnvelopeKind.MIXER, SaaInstrumentView.kind(v.state))
+        assertEquals(Row.PAGE, SaaInstrumentView.row(session.song, v.state))
     }
 
     @Test
@@ -239,7 +242,8 @@ class SaaEditorTest {
         v.tap(Action.COPY)
         assertTrue(session.clipboard is SaaClip.Envelope)
         v.state.instrument = emptySlot
-        v.tap(Action.PREV_CHANNEL)
+        v.goTo(Row.PAGE)
+        repeat(3) { v.tap(Action.RIGHT) }
         assertEquals(SaaEnvelopeKind.MIXER, SaaInstrumentView.kind(v.state))
         v.goTo(Row.STEPS)
         v.tap(Action.PASTE)
@@ -276,7 +280,7 @@ class SaaEditorTest {
         // Listen plays the selected sound on the chosen lane.
         val v = view { instrument = slot("Buzz bass") }
         v.goTo(Row.LISTEN)
-        repeat(2) { v.tap(Action.RIGHT) }
+        v.hold(Action.EDIT, Action.RIGHT, Action.RIGHT)
         assertEquals(2, v.state.listenChannel)
         v.tap(Action.AUDITION)
         assertEquals(Triple(2, v.defaultNote(), slot("Buzz bass")), auditions.last())
@@ -284,9 +288,9 @@ class SaaEditorTest {
         val cms = EditorSession(CmsSystem.blank())
         val w = ViewController(cms, ViewState(kind = ViewKind.INSTRUMENT).apply { instrument = 1; soundPanel("saa").advanced = true })
         w.state.instField = SaaInstrumentView.rows(cms.song, w.state).indexOf(Row.LISTEN)
-        repeat(11) { w.tap(Action.RIGHT) }
+        w.hold(Action.EDIT, *Array(11) { Action.RIGHT })
         assertEquals(11, w.state.listenChannel)
-        w.tap(Action.RIGHT)
+        w.hold(Action.EDIT, Action.RIGHT)
         assertEquals(0, w.state.listenChannel)
     }
 

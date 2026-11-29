@@ -95,6 +95,8 @@ internal class PokeySoundPainter(v: PaneView) : Painter(v) {
         val rows = controls.size / columns
         val wide = area.width() >= maxOf(ink.dp(224f), ink.unit * 16) &&
             area.height() >= touch + ink.dp(56f) + rows * maxOf(ink.dp(80f), ink.unit * 5)
+        // The D-pad moves through the controls as they stand: a grid of [columns], or one at a time.
+        PokeySoundFace.panel(st).across = if (wide) columns else 0
         for (r in controls) r.set(0f, 0f, 0f, 0f)
         ink.rect(c, area, CASE)
         previousSlot.set(area.right - touch * 2, area.top, area.right - touch, area.top + touch)

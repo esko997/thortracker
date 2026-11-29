@@ -97,7 +97,7 @@ internal class CartHelpContent(private val song: Song, private val problems: Lis
             row("$clear tap", "Clear the value under the cursor"),
             row("$clear hold+$dpad", "Jump in larger steps"),
             row("$listen hold", "Listen without writing anything"),
-            row(channels, "Previous/next channel, bank, wave or page"),
+            row(channels, "Previous/next channel, sound or wave"),
             row(k.pair(Action.UNDO, Action.REDO), "Undo / redo (whole document, both displays)"),
             row(Keymap.MODIFIERS.joinToString(" ") { Keymap.buttonName(it) }, "Alone: only start chords, so a brushed trigger never edits. " +
                 "Hold one a moment without pressing anything to see every chord it starts here"),

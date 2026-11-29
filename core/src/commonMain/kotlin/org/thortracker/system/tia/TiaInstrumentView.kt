@@ -12,6 +12,8 @@ import org.thortracker.input.Keymap
 import org.thortracker.model.Song
 import org.thortracker.system.SystemView
 import org.thortracker.system.fm.FmControls
+import org.thortracker.system.panel.FocusMap
+import org.thortracker.system.panel.SoundFocus
 import org.thortracker.ui.PaneView
 import org.thortracker.ui.Painter
 import kotlin.math.ln
@@ -27,6 +29,12 @@ import kotlin.math.roundToInt
  * [ViewState.envStep] (the envelope step, size = append; on the guide: the AUDF), [ViewState.listenChannel],
  * [ViewState.textPos] (names).
  * Holding Edit on a sound row sounds the instrument and every change restarts it, so edits are heard as made.
+ *
+ * The D-pad follows the Cartridge layout ([ADVANCED_MAPS]; the Sound face's is [TiaSoundFace]'s): the mode tab, the
+ * slot strip, then the settings list down the left; the television beside it shows the page and has nothing of its
+ * own to focus. Left and Right pick the slot on the strip, the page on the Page row (the tabs on the woodgrain follow
+ * it), the step on the Steps row and the divider on the pitch guide's Dividers row; L1/R1 pick the previous or next
+ * sound from anywhere; Edit+direction changes the focused value.
  */
 object TiaInstrumentView : SystemView() {
     enum class Page(val label: String, val envelope: TiaEnvelopeKind?) {
@@ -49,9 +57,6 @@ object TiaInstrumentView : SystemView() {
     /** Rows whose edits change how the sound plays: holding Edit on them sounds it. */
     private val SOUND_ROWS = setOf(Row.WAVEFORM, Row.MODE, Row.PRESET, Row.LENGTH, Row.LOOP, Row.RELEASE, Row.RELATIVE)
 
-    /** Rows where ←→ moves within the row rather than to another slot. */
-    private val LR_ROWS = setOf(Row.SLOT, Row.NAME, Row.LISTEN, Row.PAGE, Row.STEPS, Row.LADDER)
-
     private const val COARSE = FmControls.COARSE
     const val NAME_MAX = FmControls.NAME_MAX
 
@@ -70,6 +75,24 @@ object TiaInstrumentView : SystemView() {
     }
 
     fun row(state: ViewState): Row = rows(state).let { it[state.instField.coerceIn(0, it.size - 1)] }
+
+    /** Rows whose Left and Right step what they select: the page, the step, the divider. */
+    private val SELECTORS = setOf(Row.PAGE, Row.STEPS, Row.LADDER)
+
+    /**
+     * The Advanced face as the Cartridge draws it, one map per page: the mode tab at the header's right, the strip,
+     * then the list's rows top to bottom in the left column.
+     */
+    private val ADVANCED_MAPS = Array(PAGES.size) { pageIndex ->
+        val rows = rows(ViewState(envelope = pageIndex))
+        val map = FocusMap.Builder()
+            .at(SoundFocus.key(-1), 0, 70, FocusMap.WIDTH)
+            .at(SoundFocus.key(0), 1, 0, FocusMap.WIDTH, selector = true)
+        for (f in 1 until rows.size) map.at(SoundFocus.key(f), f + 1, 0, 36, selector = rows[f] in SELECTORS)
+        map.build()
+    }
+
+    internal fun advancedMap(state: ViewState): FocusMap = ADVANCED_MAPS[state.envelope.coerceIn(0, PAGES.size - 1)]
 
     /** The envelope the shown page edits, or null (the pitch guide). */
     fun envelopeKind(state: ViewState): TiaEnvelopeKind? = page(state).envelope
@@ -129,7 +152,8 @@ object TiaInstrumentView : SystemView() {
         st.instrument = st.instrument.coerceIn(1, TiaSystem.SLOTS)
         st.listenChannel = st.listenChannel.coerceIn(0, song.system.channels.size - 1)
         st.envelope = st.envelope.coerceIn(0, PAGES.size - 1)
-        st.instField = st.instField.coerceIn(-1, if (TiaSoundFace.friendly(st)) TiaSoundFace.COUNT + 1 else rows(st).size - 1)
+        st.instField = if (TiaSoundFace.friendly(st)) st.instField.coerceIn(TiaSoundFace.STRIP, TiaSoundFace.COUNT + 1)
+            else if (st.instField < -1) 0 else st.instField.coerceIn(-1, rows(st).size - 1)
         TiaSoundFace.settle(st)
         val e = envelope(song, st)
         st.envStep = if (e != null) st.envStep.coerceIn(0, TiaEnvelopes.lastStep(e)) else st.envStep.coerceIn(0, TiaRules.AUDF_MAX)
@@ -184,34 +208,40 @@ object TiaInstrumentView : SystemView() {
         val st = v.state
         val slot = (st.instrument + delta).coerceIn(1, TiaSystem.SLOTS)
         if (slot == st.instrument) return
-        TiaSoundFace.invalidate(v)
+        // Stepping the slot is navigation: a held Edit goes on stepping (L1/R1 end its gesture themselves).
+        TiaSoundFace.panel(st).invalidate()
         st.instrument = slot
         FmControls.mostUsedChannel(v.session.song, slot)?.let { st.listenChannel = it }
         normalise(v)
         publish(v)
     }
 
+    /**
+     * Advanced: bare directions move the cursor as the screen is laid out; on the strip Left and Right pick the slot,
+     * on the Page row the page, on the Steps row the step and on the Dividers row the divider. Edit+direction switches
+     * the mode on the mode tab and otherwise changes the focused value.
+     */
     override fun direction(v: ViewController, dx: Int, dy: Int) {
         if (TiaSoundFace.direction(v, dx, dy)) return
         val st = v.state
         val song = v.session.song
-        val rows = rows(st)
+        val on = st.instField >= 0
         val row = row(st)
         val e = envelope(song, st)
-        when {
-            v.editHeld -> { v.useEdit(); adjust(v, dx, dy) }
-            row == Row.STEPS && v.clearHeld -> { v.useClear(); if (e != null) st.envStep = (st.envStep + COARSE * dx).coerceIn(0, TiaEnvelopes.lastStep(e)) }
-            dy != 0 -> {
-                st.instField = (st.instField - dy).coerceIn(-1, rows.size - 1)
-                st.textPos = 0
-            }
-            row == Row.NAME -> st.textPos = (st.textPos + dx).coerceIn(0, NAME_MAX - 1)
-            row == Row.LISTEN -> st.listenChannel = (st.listenChannel + dx).mod(song.system.channels.size)
-            row == Row.PAGE -> showPage(v, st.envelope + dx)
-            row == Row.STEPS -> if (e != null) st.envStep = (st.envStep + dx).coerceIn(0, TiaEnvelopes.lastStep(e))
-            row == Row.LADDER -> st.envStep = (st.envStep + dx).coerceIn(0, TiaRules.AUDF_MAX)
-            else -> moveSlot(v, dx)
+        if (v.editHeld) {
+            v.useEdit()
+            if (st.instField == -1) { if (dx != 0) TiaSoundFace.selectMode(v, dx > 0, true) } else adjust(v, dx, dy)
+            return
         }
+        if (on && row == Row.STEPS && v.clearHeld) { v.useClear(); if (e != null) st.envStep = (st.envStep + COARSE * dx).coerceIn(0, TiaEnvelopes.lastStep(e)); return }
+        if (dx != 0 && st.instField == 0) { moveSlot(v, dx); return }
+        if (dx != 0 && on && row == Row.PAGE && st.envelope + dx in PAGES.indices) { showPage(v, st.envelope + dx); return }
+        if (dx != 0 && on && row == Row.STEPS && e != null && st.envStep + dx in 0..TiaEnvelopes.lastStep(e)) { st.envStep += dx; return }
+        if (dx != 0 && on && row == Row.LADDER && st.envStep + dx in 0..TiaRules.AUDF_MAX) { st.envStep += dx; return }
+        val next = SoundFocus.move(advancedMap(st), TiaSoundFace.panel(st), SoundFocus.key(st.instField), dx, dy)
+        if (next == SoundFocus.NONE) return
+        st.instField = SoundFocus.field(next)
+        st.textPos = 0
     }
 
     private fun adjust(v: ViewController, dx: Int, dy: Int) {
@@ -221,12 +251,12 @@ object TiaInstrumentView : SystemView() {
         val d = dx + dy
         val row = row(st)
         val changed = when (row) {
-            Row.SLOT -> { moveSlot(v, dx - COARSE * dy); false }
-            Row.NAME -> session.editTiaInstrument(slot, "Rename sound") {
-                it.copy(name = NameEdit.edit(it.name, st.textPos, dx + 26 * dy, NAME_MAX))
+            Row.SLOT -> { moveSlot(v, dx + COARSE * dy); false }
+            Row.NAME -> if (dx != 0) { st.textPos = (st.textPos + dx).coerceIn(0, NAME_MAX - 1); false } else session.editTiaInstrument(slot, "Rename sound") {
+                it.copy(name = NameEdit.edit(it.name, st.textPos, dy, NAME_MAX))
             }
             Row.LISTEN -> { st.listenChannel = (st.listenChannel + d).mod(session.song.system.channels.size); false }
-            Row.PAGE -> { showPage(v, st.envelope + d); false }
+            Row.PAGE -> { showPage(v, (st.envelope + d).coerceIn(0, PAGES.size - 1)); false }
             Row.WAVEFORM -> session.setTiaWaveform(slot, (sound(session.song, st)?.waveform ?: TiaInstrument.DEFAULT_WAVEFORM) + dx + 4 * dy)
             Row.MODE -> if (d != 0) session.toggleTiaRaw(slot) else false
             Row.PRESET -> stepPreset(v, d)
@@ -336,6 +366,7 @@ object TiaInstrumentView : SystemView() {
             if (!v.auditionHeld) v.session.releaseAudition()
             return
         }
+        if (v.state.instField == TiaSoundFace.STRIP) { if (tap) TiaSoundFace.stripTap(v); return }
         if (v.state.instField < 0) {
             if (tap) TiaSoundFace.selectMode(v, !panel.advanced, true)
             return
@@ -352,12 +383,7 @@ object TiaInstrumentView : SystemView() {
         val slot = st.instrument
         val ins = sound(session.song, st)
         val changed = when (row) {
-            Row.SLOT -> {
-                if (ins == null) session.setTiaInstrument(slot, defaultTiaInstrument(slot), "New sound").also {
-                    session.note("Sound ${EditorSession.hex2(slot)}: a new div 6 square to start from")
-                }
-                else { publish(v); session.note("Sound ${EditorSession.hex2(slot)} selected for entry"); false }
-            }
+            Row.SLOT -> { TiaSoundFace.stripTap(v); ins == null }
             Row.PRESET -> { openPresets(v); false }
             Row.MODE -> session.toggleTiaRaw(slot)
             Row.RELATIVE -> session.editTiaInstrument(slot, "Set pitch envelope mode") { it.copy(relativePitch = !it.relativePitch) }
@@ -389,7 +415,9 @@ object TiaInstrumentView : SystemView() {
     }
 
     override fun clear(v: ViewController) {
-        if (v.state.instField < 0 || (TiaSoundFace.panel(v.state).editBlocked && v.editHeld)) return
+        if (TiaSoundFace.panel(v.state).editBlocked && v.editHeld) return
+        if (v.state.instField == TiaSoundFace.STRIP) { TiaSoundFace.stripClear(v); return }
+        if (v.state.instField < 0) return
         if (TiaSoundFace.friendly(v.state) && v.state.instField >= 2) return
         val st = v.state
         val session = v.session
@@ -397,7 +425,7 @@ object TiaInstrumentView : SystemView() {
         val ins = sound(session.song, st)
         val blank = defaultTiaInstrument(slot)
         when (row(st)) {
-            Row.SLOT -> session.setTiaInstrument(slot, null, "Empty sound").also { session.note("Sound ${EditorSession.hex2(slot)} is empty: notes naming it are refused") }
+            Row.SLOT -> TiaSoundFace.stripClear(v)
             Row.NAME -> if (ins != null) session.setTiaInstrument(slot, ins.copy(name = ViewController.deleteChar(ins.name, st.textPos)), "Rename sound")
             Row.WAVEFORM -> session.setTiaWaveform(slot, TiaInstrument.DEFAULT_WAVEFORM)
             Row.MODE -> session.editTiaInstrument(slot, "Set pitch mode") { it.copy(raw = false) }
@@ -431,7 +459,6 @@ object TiaInstrumentView : SystemView() {
         val kind = envelopeKind(st)
         val onEnvelope = kind != null && row !in HEAD
         when (a) {
-            Action.PREV_CHANNEL, Action.NEXT_CHANNEL -> showPage(v, st.envelope + if (a == Action.NEXT_CHANNEL) 1 else -1)
             Action.COPY -> if (onEnvelope) session.copyTiaEnvelope(slot, kind!!) else session.copyTiaInstrument(slot)
             Action.PASTE -> session.pasteTia(slot, kind)
             Action.CUT -> if (onEnvelope) {
@@ -453,37 +480,60 @@ object TiaInstrumentView : SystemView() {
         return true
     }
 
+    /** Most important first, for a footer with room for three or four: move, change, the sound, Listen. */
     override fun hints(v: ViewController, h: MutableList<Hint>) {
-        if (TiaSoundFace.friendly(v.state) || v.state.instField == -1) { TiaSoundFace.hints(v, h); return }
+        if (TiaSoundFace.friendly(v.state)) { TiaSoundFace.hints(v, h); return }
         val st = v.state
         val song = v.session.song
         val row = row(st)
         val ins = sound(song, st)
-        when (row) {
-            Row.SLOT -> {
-                h += Hint(v.lr(), "Sound slot"); h += Hint(v.editUd(), "$COARSE slots")
+        val move = Hint(v.keys.dpad(), "Move")
+        when {
+            st.instField == -1 -> { h += move; h += Hint(v.editLr(), "Sound / Advanced"); h += Hint(v.channels(), "Sound") }
+            row == Row.SLOT -> {
+                h += Hint(v.lr(), "Sound"); h += Hint(v.ud(), "Move")
                 h += Hint(v.k(Action.EDIT), if (ins == null) "Make a sound here" else "Use for entry")
+                h += Hint(v.editUd(), "$COARSE slots")
                 h += Hint(v.k(Action.CLEAR), "Empty the slot")
             }
-            Row.NAME -> { h += Hint(v.lr(), "Letter position"); h += Hint(v.editLr(), "Change letter"); h += Hint(v.k(Action.CLEAR), "Delete letter") }
-            Row.LISTEN -> h += Hint(v.lr(), "Channel Listen plays on")
-            Row.PAGE -> h += Hint(v.lr(), "Page")
-            Row.WAVEFORM -> { h += Hint(v.editLr(), "AUDC 0-F (${v.ud()} ±4)"); h += Hint(v.k(Action.CLEAR), "C, div 6 square") }
-            Row.MODE -> { h += Hint(v.k(Action.EDIT), "Tonal / raw"); h += Hint(v.k(Action.CLEAR), "Tonal") }
-            Row.PRESET -> { h += Hint(v.editLr(), "Start from a preset"); h += Hint(v.k(Action.EDIT), "Presets list"); h += Hint(v.k(Action.CLEAR), "Default sound") }
-            Row.LENGTH -> { h += Hint(v.editLr(), "Steps ±1 (${v.ud()} ±$COARSE)"); h += Hint(v.k(Action.CLEAR), "Empty envelope") }
-            Row.LOOP -> { h += Hint(v.editLr(), "Loop start"); h += Hint(v.k(Action.CLEAR), "No loop") }
-            Row.RELEASE -> { h += Hint(v.editLr(), "Release step"); h += Hint(v.k(Action.CLEAR), "No release") }
-            Row.RELATIVE -> h += Hint(v.k(Action.EDIT), "Relative / absolute")
-            Row.STEPS -> {
-                h += Hint(v.lr(), "Step"); h += Hint(v.editUd(), "Value"); h += Hint(v.editLr(), "Draw value along")
-                h += Hint(v.k(Action.CLEAR), "Delete step")
+            row == Row.PAGE -> { h += Hint(v.lr(), "Page"); h += Hint(v.ud(), "Move"); h += Hint(v.channels(), "Sound") }
+            row == Row.STEPS -> {
+                h += Hint(v.lr(), "Step"); h += Hint(v.editUd(), "Value"); h += Hint(v.channels(), "Sound")
+                h += Hint(v.editLr(), "Draw value along"); h += Hint(v.k(Action.CLEAR), "Delete step")
             }
-            Row.LADDER -> { h += Hint(v.lr(), "Divider (AUDF)"); h += Hint(v.k(Action.EDIT), "Play this divider") }
+            row == Row.LADDER -> { h += Hint(v.lr(), "Divider (AUDF)"); h += Hint(v.k(Action.EDIT), "Play this divider"); h += Hint(v.channels(), "Sound") }
+            row == Row.NAME -> {
+                h += move; h += Hint(v.editUd(), "Change letter"); h += Hint(v.editLr(), "Letter cursor")
+                h += Hint(v.k(Action.CLEAR), "Delete letter")
+            }
+            row == Row.LISTEN -> { h += move; h += Hint(v.editLr(), "Channel Listen plays on"); h += Hint(v.channels(), "Sound") }
+            else -> {
+                h += move
+                h += when (row) {
+                    Row.WAVEFORM -> Hint(v.editLr(), "AUDC 0-F (${v.ud()} ±4)")
+                    Row.MODE -> Hint(v.k(Action.EDIT), "Tonal / raw")
+                    Row.PRESET -> Hint(v.editLr(), "Start from a preset")
+                    Row.LENGTH -> Hint(v.editLr(), "Steps ±1 (${v.ud()} ±$COARSE)")
+                    Row.LOOP -> Hint(v.editLr(), "Loop start")
+                    Row.RELEASE -> Hint(v.editLr(), "Release step")
+                    else -> Hint(v.k(Action.EDIT), "Relative / absolute")
+                }
+                h += Hint(v.channels(), "Sound")
+            }
         }
-        if (row !in LR_ROWS) h += Hint(v.lr(), "Sound slot")
-        h += Hint(v.channels(), "Page")
         h += Hint(v.k(Action.AUDITION), "Listen on ${song.system.channels.getOrNull(st.listenChannel)?.name ?: ""}")
+        if (row == Row.PRESET && st.instField >= 0) h += Hint(v.k(Action.EDIT), "Presets list")
+        val reset = when (row) {
+            Row.WAVEFORM -> "C, div 6 square"
+            Row.MODE -> "Tonal"
+            Row.PRESET -> "Default sound"
+            Row.LENGTH -> "Empty envelope"
+            Row.LOOP -> "No loop"
+            Row.RELEASE -> "No release"
+            Row.RELATIVE -> "Absolute"
+            else -> null
+        }
+        if (reset != null && st.instField >= 0) h += Hint(v.k(Action.CLEAR), reset)
         h += Hint(v.octaves(), "Listen at ${TiaSystem.noteText(v.defaultNote())}")
         h += Hint(v.copyPaste(), if (envelopeKind(st) != null && row !in HEAD) "Copy/paste envelope" else "Copy/paste sound")
     }
@@ -500,17 +550,21 @@ object TiaInstrumentView : SystemView() {
         val editUd = keys.held(Action.EDIT, ud)
         return listOf(
             "Sound face" to listOf(
-                ud to "Choose an instrument slot; $lr cycles mode, name and musical controls",
-                editLr to "Shape the selected control; on Name change a letter, $editUd moves the caret",
+                keys.dpad() to "Move the cursor the way you press, as the page is laid out: $ud between the header (name and Sound / Advanced), " +
+                    "the sound strip and the controls, $lr along a row",
+                lr to "On the sound strip: choose the sound",
+                channels to "Previous / next sound, from anywhere on the page, on both faces",
+                keys.held(Action.EDIT, keys.dpad()) to "Shape the focused control; on the name $lr moves the letter cursor and $ud changes the letter; " +
+                    "$edit on the mode tab switches Sound / Advanced without changing the patch",
                 "Sound / Advanced" to "Switch faces without changing the patch. Advanced retains sequences and the pitch guide",
                 "Tracking" to "Nearest note uses only 32 real dividers; Divider steps treats notes as a repeating 32-step cycle",
                 "Custom" to "Waveform sequences own Character. Choosing Contour or Step motion replaces only that sequence",
             ),
             "Instruments" to listOf(
-                ud to "Sound slot, name, Listen channel, waveform, pitch mode, preset, page, then the page's settings",
-                lr to "On settings: the sound slot; on envelope steps: the step; on the pitch guide: the divider",
-                channels to "Pages: Volume, Arpeggio, Pitch, Waveform seq, Pitch guide",
-                "Listen on" to "The channel $listen plays the sound on (TIA 1 or 2). Holding $edit on a setting sounds the sound and " +
+                keys.dpad() to "Advanced moves the same way: the strip, then the list top to bottom (name, Listen channel, waveform, pitch mode, " +
+                    "preset, page, then the page's settings); the television beside it shows the page",
+                lr to "On Page: Volume, Arpeggio, Pitch, Waveform seq, Pitch guide; on envelope steps: the step; on the pitch guide: the divider",
+                "Listen on" to "The channel $listen plays the sound on (TIA 1 or 2, $editLr changes it). Holding $edit on a setting sounds the sound and " +
                     "every change restarts it",
                 "Waveform" to "The TIA's AUDC 0-F: div 2 and div 6 squares, the div 31 and div 93 tones, polynomial buzzes, white " +
                     "noise (8) and a constant level (0, B). Shown with the notes it reaches on the song's TV standard",
@@ -518,9 +572,9 @@ object TiaInstrumentView : SystemView() {
                     "notes outside the waveform's span play its nearest end. Raw: the note is the divider (C-0 = AUDF 31, " +
                     "one step brighter per semitone, every 32 semitones), for noise and drums",
                 "Preset" to "$editLr steps through the starting sounds; $edit opens the list",
-                editLr to "Change the value ($editUd in bigger steps)",
-                "$clear tap" to "The setting's default; on Slot: empty the slot (notes naming it are refused)",
-                "$edit on Slot" to "An empty slot gets a new div 6 square to start from",
+                editLr to "Change the value ($editUd in bigger steps, $COARSE slots on the strip)",
+                "$clear tap" to "The setting's default; on the sound strip: empty the slot (notes naming it are refused)",
+                "$edit on the strip" to "An empty slot gets a new div 6 square to start from; a sound is chosen for note entry",
             ),
             "Envelopes" to listOf(
                 editUd to "On a step: raise / lower its value; past the last step it adds one",

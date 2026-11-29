@@ -71,7 +71,11 @@ class StudioSoundViewTest {
         assertEquals(original.copy(tune = -19), panel.patch())
         panel.draw()
         panel.tap(panel.painter.modeTarget(false))
-        panel.key(Action.RIGHT) // Default Wave -> Cutoff on Sound, independent of Advanced's Tune focus.
+        // Sound keeps its own focus (Wave), not Advanced's Tune. Down from the wave switch's middle lands on Decay;
+        // Cutoff is three dials to its left.
+        panel.key(Action.DOWN)
+        repeat(3) { panel.key(Action.LEFT) }
+        assertEquals(Param.CUTOFF.field, panel.state.instField)
         panel.pane.press(Action.EDIT)
         panel.key(Action.RIGHT)
         panel.key(Action.RIGHT)
@@ -86,7 +90,7 @@ class StudioSoundViewTest {
         panel.draw()
         panel.tap(panel.painter.nameTarget())
         val lateName = menu.input!!
-        panel.key(Action.DOWN)
+        panel.key(Action.NEXT_CHANNEL)
         assertEquals(8, panel.state.instrument)
         assertEquals(8, panel.session.selection.instrument)
         lateName("Wrong slot")
@@ -163,11 +167,11 @@ class StudioSoundViewTest {
         val sibling = Panel(session, 360, 640)
         val auditions = ArrayList<Pair<Int, Int>>()
         session.onAudition = { channel, _, slot, _ -> auditions += channel to slot }
-        primary.key(Action.DOWN)
+        primary.key(Action.NEXT_CHANNEL)
         sibling.pane.refresh()
         assertEquals(8, sibling.state.instrument)
         sibling.state.lockedSubject = 8
-        primary.key(Action.UP)
+        primary.key(Action.PREV_CHANNEL)
         sibling.pane.refresh()
         assertEquals(8, sibling.state.instrument)
         primary.key(Action.AUDITION)
@@ -238,10 +242,12 @@ class StudioSoundViewTest {
             canvas.bankBottom = 480 - pane.ink.unit * 1.9f
             canvas.bank.clear()
             canvas.centers.clear()
+            canvas.above.clear()
             pane.draw(640, 480)
         }
+        // A label's last place above the footer, which names "Sound" too (L1/R1 pick it).
         fun tap(label: String) {
-            val (x,y) = canvas.centers.getValue(label)
+            val (x,y) = canvas.above.getValue(label)
             assertTrue(pane.touchDown(x,y))
             pane.touchUp(x,y)
         }
@@ -366,7 +372,7 @@ class StudioSoundViewTest {
         assertEquals(0,retriggers)
         pane.release(Action.AUDITION)
         pane.key(Action.UNDO); assertSame(before,fixture.song)
-        pane.key(Action.REDO); pane.key(Action.COPY); pane.key(Action.DOWN); pane.key(Action.PASTE)
+        pane.key(Action.REDO); pane.key(Action.COPY); pane.key(Action.NEXT_CHANNEL); pane.key(Action.PASTE)
         assertEquals(after,fixture.song.studio.patch(9))
         pane.draw(320,240); pane.tap(canvas,"Advanced")
         val exact=EntryMenu(); fixture.onMenuRequest={ it(exact) }
@@ -390,7 +396,7 @@ class StudioSoundViewTest {
             when(event) {
                 "resize"->pane.draw(320,240)
                 "undo"->{pane.key(Action.UNDO);assertSame(original,fixture.song.studio.patch(7))}
-                "slot"->{pane.key(Action.DOWN);assertEquals(8,state.instrument)}
+                "slot"->{pane.key(Action.NEXT_CHANNEL);assertEquals(8,state.instrument)}
                 "sibling"->{
                     val other=PaneView(fixture,ViewState(kind=ViewKind.INSTRUMENT,instrument=7,instField=3),1f,Canvas(),{0L},{})
                     other.press(Action.EDIT);other.key(Action.RIGHT);other.release(Action.EDIT)
@@ -412,7 +418,7 @@ class StudioSoundViewTest {
         pane.draw(320,240)
         fun adjust(vararg directions:Action) {pane.press(Action.EDIT);for(d in directions) pane.key(d);pane.release(Action.EDIT)}
         adjust(Action.RIGHT) // Play → Draw
-        pane.key(Action.RIGHT);adjust(Action.RIGHT) // Source B
+        pane.key(Action.DOWN);adjust(Action.RIGHT) // from the page tabs down to the source; Source B
         pane.key(Action.RIGHT);pane.key(Action.EDIT);exact.input!!("64")
         assertEquals(1,state.waveSource);assertEquals(63,state.wavePoint)
         assertFalse(fixture.canUndo)
@@ -421,7 +427,7 @@ class StudioSoundViewTest {
         assertEquals(expected,fixture.song.studio.patch(7))
         pane.key(Action.UNDO);assertEquals(original,fixture.song.studio.patch(7))
         assertFalse(fixture.canUndo)
-        pane.key(Action.DOWN);assertEquals(8,state.instrument)
+        pane.key(Action.NEXT_CHANNEL);assertEquals(8,state.instrument)
     }
 
     @Test fun undoWhileHoldingHeightBlocksRepeatUntilANewPress() {
@@ -455,6 +461,7 @@ class StudioSoundViewTest {
         val bank = ArrayList<String>()
         val text = ArrayList<String>()
         val centers = HashMap<String,Pair<Float,Float>>()
+        val above = HashMap<String,Pair<Float,Float>>()
         val waveBounds = Rect()
         var bankRight = 0f
         var bankTop = 0f
@@ -472,6 +479,7 @@ class StudioSoundViewTest {
         override fun text(s: String, x: Float, top: Float, h: Float, color: Int, face: Face, bold: Boolean, size: Float, align: Align) {
             text += s
             centers[s] = x to top+h/2
+            if (top+h/2 < bankBottom) above[s] = x to top+h/2
             if (x < bankRight && top >= bankTop && top < bankBottom) bank += "$s|$x|$top|$h|$color|$face|$bold|$size|$align"
         }
         override fun textWidth(s: String, face: Face, bold: Boolean, size: Float) = s.length * size / 2f

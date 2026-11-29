@@ -53,10 +53,10 @@ class SaaCartShotsTest {
             assertTrue("${file.name} is blank", distinctColours(surface) > 8)
         }
         // The classic look of the same states, to compare what each one shows.
-        for (shot in SHOTS) {
+        for (shot in SHOTS) for (display in if (shot.id.startsWith("cursor-")) DISPLAYS else listOf(DISPLAYS[0])) {
             if (only != null && only.none { shot.id.contains(it) }) continue
-            val surface = render(shot, DISPLAYS[0], Palette.SLATE)
-            println("ui-shot ${surface.writePng(File(dir, "saaclassic-${shot.id}-${DISPLAYS[0].id}.png")).path}")
+            val surface = render(shot, display, Palette.SLATE)
+            println("ui-shot ${surface.writePng(File(dir, "saaclassic-${shot.id}-${display.id}.png")).path}")
         }
     }
 
@@ -192,6 +192,10 @@ class SaaCartShotsTest {
             Shot("cms-chip2-sound-follows", false, slot = 9, field = 5, lane = 7, variant = CMS),
             Shot("cms-chip2-adv-listen", true, slot = 12, row = Row.LISTEN, lane = 8, variant = CMS, everywhere = true),
             Shot("cms-chip2-adv-shape", true, slot = 12, row = Row.SHAPE, lane = 11, variant = CMS),
+            // Where the D-pad's cursor stands on the elements it can now reach: the strip and the rack.
+            Shot("cursor-sound-strip", false, slot = 3, field = SaaSoundFace.STRIP, everywhere = true),
+            Shot("cursor-sound-rack", false, slot = 3, field = SaaSoundFace.RACK, lane = 2, everywhere = true),
+            Shot("cursor-adv-strip", true, slot = 3, field = 0, everywhere = true),
         )
     }
 }

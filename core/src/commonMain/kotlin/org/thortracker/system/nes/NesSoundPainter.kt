@@ -176,7 +176,7 @@ internal class NesSoundPainter(v: PaneView) : FmInstrumentPainter(v) {
         if (!NesSoundFace.friendly(st)) { precise.draw(c, body); return }
         val ins = NesInstrumentView.sound(song, st) ?: return
         cache(ins)
-        val bank = precise.drawSidebar(c, body, accent, false)
+        val bank = precise.drawSidebar(c, body, accent, NesSoundFace.onStrip(st))
         val pad = ink.dp(8f)
         val left = bank.right + pad
         val right = area.right - pad
@@ -200,6 +200,8 @@ internal class NesSoundPainter(v: PaneView) : FmInstrumentPainter(v) {
         val bottom = body.bottom - footer
         val rowCount = (specifications.size + 1) / 2
         compact = width < ink.dp(360f) || bottom - top < ink.dp(64f) * rowCount
+        // The D-pad moves through the controls as they stand: two columns, or one control at a time.
+        NesSoundFace.panel(st).across = if (compact) 0 else 2
         if (compact) {
             val index = (st.instField - 2).coerceIn(0, specifications.lastIndex)
             previousControl.set(left, top, left + touch, bottom)

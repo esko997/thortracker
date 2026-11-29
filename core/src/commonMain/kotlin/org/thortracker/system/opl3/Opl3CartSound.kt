@@ -20,6 +20,7 @@ import org.thortracker.system.fm.FmRouting
 import org.thortracker.system.opl3.Opl3InstrumentView.Page
 import org.thortracker.system.opl3.Opl3InstrumentView.Row
 import org.thortracker.system.panel.PanelDrag
+import org.thortracker.system.panel.SoundFaceBinding
 import org.thortracker.ui.Motion
 import org.thortracker.ui.PaneView
 import org.thortracker.ui.cart.Cart
@@ -43,15 +44,17 @@ import org.thortracker.ui.cart.Px
  * the right the ivory stops' envelope, and across the bottom a keyboard where the listening note is lit and a pip
  * stands over the key each operator sounds at, with the drum drop drawn under it. Each pane of the window is titled in
  * its top line, and the title of the pane the focused control moves is shown in the text-mode highlight. Each of the
- * six controls moves something on it. They stand in two rows of three under it (one row on a canvas wide enough), in
- * the order Left and Right walk them.
+ * six controls moves something on it. They stand in two rows of three under it (one row on a canvas wide enough).
  *
- * Advanced face: two columns. The left has the name, the Listen channel and the page tabs, top to bottom in the order
- * Up and Down walk them, over the display: the algorithm and the carriers' envelope (Sound); the algorithm with the
+ * Advanced face: two columns. The left has the name, the Listen channel and the page tabs over the display: the algorithm and the carriers' envelope (Sound); the algorithm with the
  * grid's operator, and that operator's envelope or the eight waveforms (Expert); the keyboard with the drop and the
  * pitch sweep (Drum); the chord under the cursor on the keyboard (Chords). The right column has the page's settings
  * in the same order, the kit's register grid on Expert and the chord-shape table on Chords. A line across the bottom
  * gives the focused setting's value in full. Extra room goes to the display and to the grid's cells.
+ *
+ * The D-pad moves the cursor as these stand (the focus maps of [Opl3SoundFace] and [Opl3InstrumentView] follow this
+ * layout, and the painter tells the Sound face's map which arrangement of the controls it drew); the strip's caps
+ * show Left and Right while it is focused, L1 and R1 otherwise.
  *
  * Everything the screen says is read from the sound once, when the sound, the song's chord table, the listening note
  * or the keys change, and kept as plain numbers and strings; a settled frame allocates nothing. Motion (a changed
@@ -209,8 +212,6 @@ internal class Opl3CartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slo
     private var fourOp = false
 
     private var listenKeys = "X"
-    private var upKeys = "↑"
-    private var downKeys = "↓"
     private var leftKeys = "←"
     private var rightKeys = "→"
     private var editKeys = "A"
@@ -321,15 +322,10 @@ internal class Opl3CartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slo
         val name = if (focus == CartSound.FOCUS_NAME) (if (actual == null) "" else patch.name) else if (actual == null) "(EMPTY)" else nameShown
         chrome.header(p, title, name, usage.detail(song, st.instrument, kindLead), st.lockedSubject >= 0, TABS, SHORT_TABS, if (friendly) 0 else 1, focus, st.textPos, held)
 
-        // Sound steps through the slots with Up and Down from any field; Advanced with Left and Right from the slot
-        // and the settings, while the name, the Listen channel, the page tabs, the grid and the shapes use them.
-        val slotKeys = friendly || row == Row.SLOT ||
-            (st.instField >= 0 && row != Row.NAME && row != Row.LISTEN && row != Row.PAGE && row != Row.SHAPES && !grid(row))
-        chrome.windowedSlots(
-            p, SLOTS, st.instrument - 1, 1, this,
-            if (friendly) upKeys else leftKeys, if (friendly) downKeys else rightKeys,
-            slotKeys, !friendly && row == Row.SLOT && st.instField >= 0, held, slotWidth = SLOT_WIDTH,
-        )
+        // Left and Right step through the slots while the strip has the cursor; from anywhere else L1 and R1 do,
+        // and the caps at the strip's ends say which.
+        val strip = st.instField == if (friendly) SoundFaceBinding.STRIP else 0
+        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, leftKeys, rightKeys, strip, strip, held, slotWidth = SLOT_WIDTH)
 
         val listening = ctl.auditionHeld ||
             (ctl.editHeld && !panel.editBlocked && actual != null && (if (friendly) st.instField >= 2 else row.ordinal >= Row.PRESET.ordinal && row != Row.SHAPES))
@@ -370,10 +366,10 @@ internal class Opl3CartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slo
         if (ctl.keys !== mKeys) {
             mKeys = ctl.keys
             listenKeys = ctl.k(Action.AUDITION).uppercase()
-            upKeys = ctl.k(Action.UP).uppercase()
-            downKeys = ctl.k(Action.DOWN).uppercase()
             leftKeys = ctl.k(Action.LEFT).uppercase()
             rightKeys = ctl.k(Action.RIGHT).uppercase()
+            chrome.idlePreviousKeys = ctl.k(Action.PREV_CHANNEL).uppercase()
+            chrome.idleNextKeys = ctl.k(Action.NEXT_CHANNEL).uppercase()
             editKeys = ctl.keys.held(Action.EDIT, ctl.lr()).uppercase()
             emptyLines[1] = "${ctl.k(Action.EDIT).uppercase()} ON THE SLOT"
             mPatch = null
@@ -645,6 +641,7 @@ internal class Opl3CartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slo
         if (friendly) {
             description = when (field) {
                 -1 -> Opl3CartWords.MODE
+                SoundFaceBinding.STRIP -> if (empty) Opl3CartWords.SLOT_EMPTY else Opl3CartWords.SLOT
                 1 -> CartWords.NAME
                 else -> Opl3CartWords.sound(patch, (field - 2).coerceIn(0, CONTROLS - 1))
             }
@@ -711,6 +708,8 @@ internal class Opl3CartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slo
     private fun drawSound(p: Px, playMs: Long, held: Boolean) {
         val top = chrome.top
         oneRow = p.w >= ONE_ROW
+        // The Sound face's focus map follows the arrangement drawn.
+        Opl3SoundFace.panel(ctl).arrangement = if (oneRow) Opl3SoundFace.ONE_ROW else 0
         val controlsY = chrome.bottom - if (oneRow) CONTROL_HEIGHT else 2 * CONTROL_HEIGHT + 2
         layoutControls(p, controlsY)
         val x = 8

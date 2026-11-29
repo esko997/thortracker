@@ -156,6 +156,7 @@ internal class SoundPainter(v: PaneView) : Painter(v) {
                 rect.set(l, t, r, tabsBottom)
                 ink.label(c, bankName(k), rect.centerX(), t, touch * 0.5f, ink.palette.TEXT, true, align = Align.CENTER)
                 ink.label(c, "Next bank", rect.centerX(), t + touch * 0.5f, touch * 0.5f, ink.palette.DIM, size = ink.unit * 0.8f, align = Align.CENTER)
+                if (st.instField == GbSoundView.BANK_FIELD) ink.outline(c, rect, cursorColor(), ink.dp(2f), ink.dp(3f))
             } else {
                 rect.set(l + (r - l) * k.ordinal / 3, t, l + (r - l) * (k.ordinal + 1) / 3, tabsBottom)
                 drawTab(c, k, rect, kind)
@@ -178,6 +179,7 @@ internal class SoundPainter(v: PaneView) : Painter(v) {
             val nameX = l + ink.unit * 2.4f
             ink.label(c, ink.fit(bank[index].name, maxOf(0f, r - nameX - ink.unit * 0.4f), size),
                 nameX, slot.top, rowH, if (selected) ink.palette.TEXT else ink.palette.DIM, size = size)
+            if (selected && GbSoundView.onStrip(st)) ink.outline(c, slot, cursorColor(), ink.dp(2f), ink.dp(3f))
         }
         previousSlot.set(l, b - touch, (l + r) * 0.5f, b)
         nextSlot.set(previousSlot.right, b - touch, r, b)
@@ -205,6 +207,7 @@ internal class SoundPainter(v: PaneView) : Painter(v) {
         if (on) ink.rect(c, r, Palette.mix(ink.palette.BG, kc, 0.18f))
         ink.rect(c, r.left, r.bottom - ink.dp(if (on) 3f else 1f), r.right, r.bottom, if (on) kc else ink.palette.RULE)
         ink.label(c, ink.fit(bankName(k), r.width() - ink.unit * 0.3f), r.centerX(), r.top, r.height(), if (on) kc else ink.palette.DIM, on, align = Align.CENTER)
+        if (on && st.instField == GbSoundView.BANK_FIELD) ink.outline(c, r, cursorColor(), ink.dp(2f), ink.dp(3f))
     }
 
     /** Wide panes: tabs over a column of the 15 slots, which grow toward touch size when there is room. */
@@ -242,7 +245,7 @@ internal class SoundPainter(v: PaneView) : Painter(v) {
             ink.label(c, ink.fit(bank[i - 1].name, r - l - u * 2.4f - countW - glyphW - u * 0.3f, sz), l + u * 2.4f, y, slotH, nameColor, size = sz)
             if (used > 0) ink.mono(c, used.toString(), r - u * 0.5f, y, slotH, ink.palette.FAINT, size = sz * 0.8f, align = Align.RIGHT)
         }
-        if (st.instField == 0) {
+        if (GbSoundView.onStrip(st)) {
             val rect = slotRects[st.instrument - 1]
             scratch.set(rect.left + 2, rect.top + 1, rect.right - 2, rect.bottom - 1)
             ink.outline(c, scratch, cursorColor(), ink.dp(2f), ink.dp(3f))
@@ -277,7 +280,7 @@ internal class SoundPainter(v: PaneView) : Painter(v) {
             ink.mono(c, hex2(i), x + u * 0.3f, y, cellH, if (sel) col else ink.palette.FAINT, sel, sz)
             ink.label(c, ink.fit(bank[i - 1].name, cw - numW - u * 0.3f, sz * 0.9f), x + numW, y, cellH,
                 if (sel) ink.palette.TEXT else if (usage(kind, i) > 0) ink.palette.DIM else ink.palette.FAINT, size = sz * 0.9f)
-            if (sel && st.instField == 0) ink.outline(c, rect, cursorColor(), ink.dp(2f), ink.dp(3f))
+            if (sel && GbSoundView.onStrip(st)) ink.outline(c, rect, cursorColor(), ink.dp(2f), ink.dp(3f))
         }
         return gridTop + 3 * cellH + 2 * gap
     }

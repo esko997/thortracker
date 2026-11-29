@@ -104,6 +104,10 @@ internal class StudioCartStripPainter(v: PaneView) : Painter(v) {
 
     private var previousKeys = "←"
     private var nextKeys = "→"
+    private var leftKeys = "←"
+    private var rightKeys = "→"
+    private var upKeys = "↑"
+    private var downKeys = "↓"
     private var openKeys = "A"
     private var listenKeys = "X"
 
@@ -231,8 +235,10 @@ internal class StudioCartStripPainter(v: PaneView) : Painter(v) {
     private fun refresh(p: Px, bottom: Int, s: StudioSound, pedal: StudioInsert?, active: Int) {
         if (ctl.keys !== mKeys) {
             mKeys = ctl.keys
-            previousKeys = ctl.k(Action.LEFT).uppercase()
-            nextKeys = ctl.k(Action.RIGHT).uppercase()
+            leftKeys = ctl.k(Action.LEFT).uppercase()
+            rightKeys = ctl.k(Action.RIGHT).uppercase()
+            upKeys = ctl.k(Action.UP).uppercase()
+            downKeys = ctl.k(Action.DOWN).uppercase()
             openKeys = ctl.k(Action.EDIT).uppercase()
             listenKeys = ctl.k(Action.AUDITION).uppercase()
             mSound = null
@@ -572,6 +578,11 @@ internal class StudioCartStripPainter(v: PaneView) : Painter(v) {
         if (wordsShort.isEmpty()) wordsShort = words
         description = if (chrome.descriptionLines(p, words) <= 2) words else wordsShort
 
+        // The caps at the bar's ends name the buttons that step to the control before and after this one where it
+        // stands: Left and Right along the tiles and the knobs, Up and Down down the faders.
+        val sideways = StudioStripFocus.sideways(StudioStripFocus.map(st, pedal), active)
+        previousKeys = if (sideways) leftKeys else upKeys
+        nextKeys = if (sideways) rightKeys else downKeys
         // Left to right: the step-back cap, the name, the value, the slider, what opening does, the step-on cap.
         barLabelX = EDGE + 4 + p.capWidth(previousKeys) + 6
         barNextX = p.w - EDGE - 4 - p.capWidth(nextKeys)

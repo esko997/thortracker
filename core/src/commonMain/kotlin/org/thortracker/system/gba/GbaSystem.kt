@@ -6,6 +6,7 @@ import org.thortracker.backend.GbaExportConstraints
 import org.thortracker.backend.GbaLowering
 import org.thortracker.backend.GbaPlayerImage
 import org.thortracker.backend.GbaXmExporter
+import org.thortracker.editor.Action
 import org.thortracker.editor.Selection
 import org.thortracker.editor.ViewKind
 import org.thortracker.input.Keymap
@@ -177,9 +178,23 @@ object GbaSystem : SoundSystem {
         override val tonalChannelsShort = "Samples 1–8"
         override val untonalNote = "Every lane is tonal; drum keymaps still select recordings."
         override val sketchChannels = "Any of the eight sample lanes"
-        override fun viewSections(keys: Keymap): List<Pair<String, List<Pair<String, String>>>> = listOf(
-            "GBA Sound" to listOf("Up / Down" to "Select instrument", "Left / Right" to "Select parameter", "Edit + Left / Right" to "Change parameter", "Audition (hold)" to "Play selected sample; release for key-off"),
-        )
+        override fun viewSections(keys: Keymap): List<Pair<String, List<Pair<String, String>>>> {
+            val lr = keys.pair(Action.LEFT, Action.RIGHT)
+            val ud = keys.pair(Action.UP, Action.DOWN)
+            return listOf(
+                "GBA Sound" to listOf(
+                    keys.dpad() to "Move the cursor the way you press, as the page is laid out: $ud between the header (name and " +
+                        "Sound / Advanced), the sound strip and the controls, $lr along a row. Advanced: the settings list on the " +
+                        "left beside the handheld, whose page tabs stand at its top",
+                    lr to "On the sound strip: choose the sound; on Advanced's page tabs: the page",
+                    keys.pair(Action.PREV_CHANNEL, Action.NEXT_CHANNEL) to "Previous / next sound, from anywhere on the page, on both faces",
+                    keys.held(Action.EDIT, keys.dpad()) to "Change the focused setting ($ud in bigger steps, 8 slots on the strip); " +
+                        "on the name $lr moves the letter cursor and $ud changes the letter",
+                    "Listen lane" to "Advanced's Listen row (${keys.held(Action.EDIT, lr)}); it also follows the channel picked in the Pattern view",
+                    "${keys.label(Action.AUDITION)} (hold)" to "Play selected sample; release for key-off",
+                ),
+            )
+        }
         override fun limits(song: Song): List<Pair<String, String>> = listOf(
             "Voices" to "8 software sample lanes", "Instruments" to "${song.gba.instruments.count { i -> i.keymap.any { it >= 0 } }} / 64 mapped",
             "Samples" to "${song.gba.samples.size} / 128", "Embedded PCM" to "${song.gba.samples.sumOf { it.pcm.size.toLong() }} / 524288 bytes",

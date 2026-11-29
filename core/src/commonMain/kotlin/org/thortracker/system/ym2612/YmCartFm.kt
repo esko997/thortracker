@@ -17,6 +17,7 @@ import org.thortracker.system.panel.PanelDrag
 import org.thortracker.system.ym2612.YmInstrumentView.Kind
 import org.thortracker.system.ym2612.YmInstrumentView.Page
 import org.thortracker.system.ym2612.YmInstrumentView.Row
+import org.thortracker.system.panel.SoundFaceBinding
 import org.thortracker.ui.Motion
 import org.thortracker.ui.cart.Cart
 import org.thortracker.ui.cart.CartWords
@@ -523,6 +524,7 @@ internal class YmCartFm(host: YmCartSoundPainter) : YmCartPart(host) {
         val field = st.instField
         detailLabel = "YM2612"
         detailText = if (empty) "EMPTY SLOT" else summary
+        if (friendly && field == SoundFaceBinding.STRIP) { description = if (empty) YmCartWords.SLOT_EMPTY else YmCartWords.SLOT; return }
         if (field < 0) { description = YmCartWords.MODE; return }
         if (friendly) {
             description = if (field == 1) CartWords.NAME else YmCartWords.fm(patch, CONTROL[(field - 2).coerceIn(0, CONTROLS - 1)])

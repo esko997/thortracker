@@ -12,6 +12,8 @@ import org.thortracker.input.Keymap
 import org.thortracker.model.Song
 import org.thortracker.system.ChannelKind
 import org.thortracker.system.SystemView
+import org.thortracker.system.panel.FocusMap
+import org.thortracker.system.panel.SoundFocus
 import org.thortracker.ui.PaneView
 import org.thortracker.ui.Painter
 
@@ -38,6 +40,14 @@ import org.thortracker.ui.Painter
  * (the sample under the cursor), as the Game Boy's Wave view uses them, on the Modulation page
  * [ViewState.programField] (the table entry under the cursor), and on the EPSM FM Expert page [ViewState.programField]
  * (the operator, 0..3).
+ *
+ * The D-pad follows the Cartridge layout ([focusMap]): the mode tab, the slot strip, the page tabs across the band,
+ * then the settings list down the left beside the display, where an envelope's steps, a wave's samples or the FDS
+ * modulation table stand to be walked; on the FM pages the sound's own rows on the left beside the registers, the
+ * VRC7's two operators and the EPSM Expert grid's four moving as a grid. Left and Right pick the slot on the strip,
+ * the page on the tabs, and on the steps, samples, table, key, listed sample and shown wave step what they show
+ * before moving off to what stands beside; L1/R1 pick the previous or next sound from anywhere; Edit+direction
+ * changes the focused value.
  */
 object NesInstrumentView : SystemView() {
     enum class Row {
@@ -145,6 +155,114 @@ object NesInstrumentView : SystemView() {
 
     /** Envelope rows jump by this much with the coarse ([Action.UP]/[Action.DOWN]) direction while editing. */
     private const val COARSE = 8
+
+    /** Rows the Cartridge draws on the display beside the list (not in it), where the D-pad finds them. */
+    internal fun onDisplay(row: Row): Boolean = row == Row.STEPS || row == Row.WAVE_SAMPLES || row == Row.MOD_TABLE
+
+    /** List rows whose Left and Right step what they show (a key, a listed sample, the shown wave) before they move off. */
+    private fun selects(row: Row): Boolean = row == Row.KEY || row == Row.SAMPLES || row == Row.PCM_KEY || row == Row.PCM_SAMPLES || row == Row.WAVE_INDEX
+
+    /** Where the settings list ends and the display begins, in columns of the face (the Cartridge's 38%; the FM pages' registers from 46). */
+    private const val SPLIT = 38
+    private const val FM_SPLIT = 46
+
+    /**
+     * The Advanced face as the Cartridge draws a page of [rows]: the mode tab at the header's right, the strip, the
+     * page tabs across the band, then either the settings list down the left beside the display (its steps, samples
+     * or table, when the page has them, standing beside the whole list), or on the FM pages the sound's own rows on the
+     * left (the last reaching down beside the rest) beside the registers: the VRC7's two operators, the EPSM's curated
+     * controls, or its whole-patch registers two to a line over the four-operator grid.
+     */
+    private fun advancedMap(rows: List<Row>): FocusMap {
+        val w = FocusMap.WIDTH
+        val b = FocusMap.Builder()
+            .at(SoundFocus.key(-1), 0, 70, w)
+            .at(SoundFocus.key(0), 1, 0, w, selector = true)
+        val tabs = rows.indexOf(Row.ENVELOPE)
+        if (tabs >= 0) b.at(SoundFocus.key(tabs), 2, 0, w, selector = true)
+        val vrc7 = Row.PATCH in rows
+        val curated = Row.OPN_PRESET in rows
+        val expert = Row.OPN_RAW_ALGORITHM in rows
+        if (!vrc7 && !curated && !expert) {
+            var line = 3
+            var display = -1
+            for (f in 1 until rows.size) {
+                val r = rows[f]
+                if (r == Row.ENVELOPE) continue
+                if (onDisplay(r)) { display = f; continue }
+                b.at(SoundFocus.key(f), line, 0, SPLIT, selector = selects(r))
+                line++
+            }
+            if (display >= 0) b.at(SoundFocus.key(display), 3, SPLIT, w, rows = maxOf(1, line - 3), selector = true)
+            return b.build()
+        }
+        // The registers on the right.
+        var right = 3
+        if (vrc7) {
+            right++ // the operators' header
+            for (f in rows.indices) {
+                val p = FM_PARAMS[rows[f]] ?: continue
+                if (p.modulatorOnly) b.at(SoundFocus.key(f, 0), right, FM_SPLIT, w)
+                else b.at(SoundFocus.key(f, 0), right, FM_SPLIT, 73).at(SoundFocus.key(f, 1), right, 73, w)
+                right++
+            }
+        } else {
+            var n = 0
+            for (f in rows.indices) {
+                val r = rows[f]
+                if (r !in NesEpsmPage.ALL_ROWS || r in NesEpsmPage.GRID) continue
+                if (curated) { b.at(SoundFocus.key(f), right, FM_SPLIT, w); right++ }
+                else b.at(SoundFocus.key(f), right + n / 2, if (n % 2 == 0) FM_SPLIT else 73, if (n % 2 == 0) 73 else w)
+                n++
+            }
+            if (expert) {
+                right += (n + 1) / 2 + 1 // the head, then the operators' header
+                for (f in rows.indices) {
+                    if (rows[f] !in NesEpsmPage.GRID) continue
+                    b.at(SoundFocus.key(f, 0), right, FM_SPLIT, 62).at(SoundFocus.key(f, 1), right, 62, 75)
+                        .at(SoundFocus.key(f, 2), right, 75, 87).at(SoundFocus.key(f, 3), right, 87, w)
+                    right++
+                }
+            }
+        }
+        // The sound's own rows on the left; the last reaches down beside the rest of the registers.
+        var own = 0
+        for (f in 1 until rows.size) if (ownRow(rows[f])) own++
+        var k = 0
+        for (f in 1 until rows.size) {
+            if (!ownRow(rows[f])) continue
+            val line = 3 + k
+            b.at(SoundFocus.key(f), line, 0, FM_SPLIT, rows = if (k == own - 1) maxOf(1, right - line) else 1)
+            k++
+        }
+        return b.build()
+    }
+
+    /** A row of an FM page's own list on the left: not the page tabs, a VRC7 register or an EPSM row. */
+    private fun ownRow(r: Row): Boolean = r != Row.ENVELOPE && r !in FM_PARAMS && r !in NesEpsmPage.ALL_ROWS
+
+    /** Each page's map, made the first time the D-pad is pressed on it and kept: the lists are the ones [rows] hands out. */
+    private val mapRows = ArrayList<List<Row>>()
+    private val maps = ArrayList<FocusMap>()
+
+    /** The Advanced face's map for the showing page. */
+    internal fun focusMap(song: Song, state: ViewState): FocusMap {
+        val rows = rows(state, song)
+        for (i in mapRows.indices) if (mapRows[i] === rows) return maps[i]
+        val map = advancedMap(rows)
+        mapRows += rows
+        maps += map
+        return map
+    }
+
+    /** The focus key of the cursor on the Advanced face: a grid row's key names its operator. */
+    private fun advancedKey(song: Song, st: ViewState): Int {
+        if (st.instField < 0) return SoundFocus.key(st.instField)
+        val row = row(st, song)
+        FM_PARAMS[row]?.let { return SoundFocus.key(st.instField, fmOperator(st, it)) }
+        if (row in NesEpsmPage.GRID) return SoundFocus.key(st.instField, NesEpsmPage.operator(st))
+        return SoundFocus.key(st.instField)
+    }
 
     /** The FDS mod speed's coarse step (↑↓ while editing; ←→ step by 1). */
     private const val SPEED_COARSE = 16
@@ -565,7 +683,10 @@ object NesInstrumentView : SystemView() {
         st.instrument = st.instrument.coerceIn(1, NesSystem.SLOTS)
         st.envelope = st.envelope.coerceIn(0, pages(song, st) - 1)
         st.listenChannel = st.listenChannel.coerceIn(0, song.system.channels.size - 1)
-        st.instField = st.instField.coerceIn(-1, if (NesSoundFace.friendly(st)) NesSoundFace.controls(song, st).size + 1 else rows(st, song).size - 1)
+        val friendly = NesSoundFace.friendly(st)
+        // The Sound face's strip is Advanced's Slot row.
+        if (!friendly && st.instField == NesSoundFace.STRIP) st.instField = 0
+        st.instField = st.instField.coerceIn(if (friendly) NesSoundFace.STRIP else -1, if (friendly) NesSoundFace.controls(song, st).size + 1 else rows(st, song).size - 1)
         val e = envelope(song, st)
         st.envStep = st.envStep.coerceIn(0, if (e == null) 0 else lastStep(e))
         // The shown wave and sample, kept inside the sound's waves ([waveIndex], [sampleIndex]) without building a
@@ -792,36 +913,64 @@ object NesInstrumentView : SystemView() {
         else -> period
     }
 
+    /**
+     * Advanced: bare directions move the cursor as the screen is laid out ([focusMap]); Left and Right step what a
+     * selector shows ([stepSelector]) before they move off it. Edit+direction switches the mode on the mode tab and
+     * otherwise changes the focused value; Clear held on the steps, the samples and the table jumps along them.
+     */
     override fun direction(v: ViewController, dx: Int, dy: Int) {
         if (NesSoundFace.direction(v, dx, dy)) return
         val st = v.state
         val song = v.session.song
-        val rows = rows(st, song)
-        val row = row(st, song)
-        if (!v.editHeld && dy == 0 &&
-            (dpcmPage(song, st) && NesDpcmPage.direction(v, row, dx) || pcmPage(song, st) && NesPcmPage.direction(v, row, dx))) return
-        val e = envelope(song, st)
-        when {
-            v.editHeld -> { v.useEdit(); adjust(v, dx, dy) }
-            row == Row.STEPS && v.clearHeld -> if (e != null) st.envStep = (st.envStep + COARSE * dx).coerceIn(0, lastStep(e))
-            // Clear held on the samples: ←→ jump along the wave, ↑↓ show the previous / next wave.
-            row == Row.WAVE_SAMPLES && v.clearHeld -> { moveSample(v, COARSE * dx); stepWave(v, -dy) }
-            // Clear held on the modulation table: ←→ jump along it.
-            row == Row.MOD_TABLE && v.clearHeld -> moveModEntry(v, COARSE * dx)
-            dy != 0 -> { st.instField = (st.instField - dy).coerceIn(-1, rows.size - 1); st.textPos = 0 }
-            row == Row.NAME -> st.textPos = (st.textPos + dx).coerceIn(0, EditorSession.MAX_NAME - 1)
-            row == Row.LISTEN -> st.listenChannel = (st.listenChannel + dx).mod(song.system.channels.size)
-            row == Row.ENVELOPE -> showEnvelope(v, st.envelope + dx)
-            row == Row.STEPS -> if (e != null) st.envStep = (st.envStep + dx).coerceIn(0, lastStep(e))
-            row == Row.WAVE_INDEX -> stepWave(v, dx)
-            row == Row.WAVE_SAMPLES -> moveSample(v, dx)
-            row == Row.MOD_TABLE -> moveModEntry(v, dx)
-            // FM fields: left/right picks the operator (modulator / carrier).
-            row in FM_PARAMS -> st.programField = (st.programField + dx).coerceIn(0, 1)
-            // The EPSM Expert grid: left/right picks the operator.
-            row in NesEpsmPage.GRID -> st.programField = (NesEpsmPage.operator(st) + dx).coerceIn(0, 3)
-            else -> moveSlot(v, dx)
+        if (v.editHeld) {
+            v.useEdit()
+            if (st.instField == -1) { if (dx != 0) NesSoundFace.selectMode(v, dx > 0, true) } else adjust(v, dx, dy)
+            return
         }
+        val row = row(st, song)
+        if (st.instField >= 0 && v.clearHeld) when (row) {
+            Row.STEPS -> { envelope(song, st)?.let { st.envStep = (st.envStep + COARSE * dx).coerceIn(0, lastStep(it)) }; return }
+            // Clear held on the samples: ←→ jump along the wave, ↑↓ show the previous / next wave.
+            Row.WAVE_SAMPLES -> { moveSample(v, COARSE * dx); stepWave(v, -dy); return }
+            // Clear held on the modulation table: ←→ jump along it.
+            Row.MOD_TABLE -> { moveModEntry(v, COARSE * dx); return }
+            else -> Unit
+        }
+        if (dx != 0 && st.instField >= 0 && stepSelector(v, row, dx)) return
+        val next = SoundFocus.move(focusMap(song, st), NesSoundFace.panel(st), advancedKey(song, st), dx, dy)
+        if (next == SoundFocus.NONE) return
+        st.instField = SoundFocus.field(next)
+        val landed = row(st, song)
+        if (landed in FM_PARAMS || landed in NesEpsmPage.GRID) {
+            // A grid's cell is a register of one operator; a modulator-only row keeps the column the cursor came from.
+            if (FM_PARAMS[landed]?.modulatorOnly != true) st.programField = SoundFocus.sub(next)
+        }
+        st.textPos = 0
+    }
+
+    /**
+     * Left and Right on a selector: the slot on the strip, the page on the tabs, the step, sample or table entry on
+     * the display, the key, listed sample or shown wave in the list. False at its end, where the cursor moves on.
+     */
+    private fun stepSelector(v: ViewController, row: Row, dx: Int): Boolean {
+        val st = v.state
+        val song = v.session.song
+        if (st.instField == 0) { moveSlot(v, dx); return true }
+        when (row) {
+            Row.ENVELOPE -> if (st.envelope + dx in 0 until pages(song, st)) { showEnvelope(v, st.envelope + dx); return true }
+            Row.STEPS -> envelope(song, st)?.let { if (st.envStep + dx in 0..lastStep(it)) { st.envStep += dx; return true } }
+            Row.WAVE_SAMPLES -> waveSequence(song, st)?.let { if (sampleIndex(st, it) + dx in 0 until it.size) { moveSample(v, dx); return true } }
+            Row.WAVE_INDEX -> waveSequence(song, st)?.let { if (waveIndex(st, it) + dx in it.waves.indices) { stepWave(v, dx); return true } }
+            Row.MOD_TABLE -> if (modIndex(st) + dx in 0 until FdsSound.MOD_SIZE) { moveModEntry(v, dx); return true }
+            Row.KEY, Row.PCM_KEY -> if (st.dpcmKey + dx in NesSystem.noteRange) {
+                if (row == Row.KEY) NesDpcmPage.direction(v, row, dx) else NesPcmPage.direction(v, row, dx)
+                return true
+            }
+            Row.SAMPLES -> if (st.dpcmSample + dx in song.nes.samples.indices) { NesDpcmPage.direction(v, row, dx); return true }
+            Row.PCM_SAMPLES -> if (st.dpcmSample + dx in song.nes.pcmSamples.indices) { NesPcmPage.direction(v, row, dx); return true }
+            else -> Unit
+        }
+        return false
     }
 
     private fun adjust(v: ViewController, dx: Int, dy: Int) {
@@ -832,14 +981,14 @@ object NesInstrumentView : SystemView() {
         val name = kind.label.lowercase()
         val chip = chip(session.song, st)
         when (val row = row(st, session.song)) {
-            Row.SLOT -> moveSlot(v, dx - COARSE * dy)
-            Row.NAME -> session.editNesInstrument(slot, "Rename sound") {
-                it.copy(name = NameEdit.edit(it.name, st.textPos, dx + 26 * dy, EditorSession.MAX_NAME))
-            }
+            Row.SLOT -> moveSlot(v, dx + COARSE * dy)
+            // A name: Edit+Left/Right moves the letter cursor, Edit+Up/Down changes the letter under it.
+            Row.NAME -> if (dx != 0) st.textPos = (st.textPos + dx).coerceIn(0, EditorSession.MAX_NAME - 1)
+                else session.editNesInstrument(slot, "Rename sound") { it.copy(name = NameEdit.edit(it.name, st.textPos, dy, EditorSession.MAX_NAME)) }
             Row.CHIP -> stepChip(v, dx + dy)
             Row.SAW -> stepSaw(v, dx - dy)
             Row.LISTEN -> st.listenChannel = (st.listenChannel + dx + dy).mod(session.song.system.channels.size)
-            Row.ENVELOPE -> showEnvelope(v, st.envelope + dx + dy)
+            Row.ENVELOPE -> showEnvelope(v, (st.envelope + dx + dy).coerceIn(0, pages(session.song, st) - 1))
             Row.LENGTH -> session.editNesEnvelope(slot, kind, "Set $name length") {
                 NesEnvelopes.withLength(kind, it, it.values.size + dx + COARSE * dy, chip)
             }
@@ -1140,6 +1289,10 @@ object NesInstrumentView : SystemView() {
     override fun editRelease(v: ViewController, tap: Boolean) {
         val panel = NesSoundFace.panel(v.state)
         if (panel.editBlocked) { panel.editBlocked = false; return }
+        if (v.state.instField == NesSoundFace.STRIP) {
+            if (tap) { publish(v); v.session.note("Sound ${EditorSession.hex2(v.state.instrument)} selected for entry") }
+            return
+        }
         if (v.state.instField == -1) {
             if (tap) NesSoundFace.selectMode(v, !panel.advanced, true)
             return
@@ -1184,7 +1337,12 @@ object NesInstrumentView : SystemView() {
     }
 
     override fun clear(v: ViewController) {
-        if (v.state.instField < 0 || NesSoundFace.panel(v.state).editBlocked) return
+        if (NesSoundFace.panel(v.state).editBlocked) return
+        if (v.state.instField == NesSoundFace.STRIP) {
+            v.session.setNesInstrument(v.state.instrument, defaultNesInstrument(v.state.instrument), "Reset sound")
+            return
+        }
+        if (v.state.instField < 0) return
         if (NesSoundFace.friendly(v.state) && v.state.instField != 1) return
         val st = v.state
         val session = v.session
@@ -1299,7 +1457,11 @@ object NesInstrumentView : SystemView() {
         val onWave = waveRow(session.song, st, row)
         val envelopeClip = session.clipboard is NesClip.Envelope
         when (a) {
-            Action.PREV_CHANNEL, Action.NEXT_CHANNEL -> showEnvelope(v, st.envelope + if (a == Action.NEXT_CHANNEL) 1 else -1)
+            // L1/R1 pick the previous or next sound from anywhere, as they pick the channel in the Pattern view.
+            Action.PREV_CHANNEL, Action.NEXT_CHANNEL -> {
+                if (v.editHeld) { v.useEdit(); NesSoundFace.panel(st).editBlocked = true }
+                moveSlot(v, if (a == Action.NEXT_CHANNEL) 1 else -1)
+            }
             Action.COPY -> when {
                 onWave -> shownWave(v)?.let { session.copyNesWave(slot, it) }
                 onEnvelope -> session.copyNesEnvelope(slot, kind)
@@ -1334,20 +1496,59 @@ object NesInstrumentView : SystemView() {
         return true
     }
 
+    /** The row's own hints, for [hints] to order; a selector's Left/Right comes first. */
+    private val rowHints = ArrayList<Hint>()
+
+    /** Most important first, for a footer with room for three or four: move, change, the sound, Listen. */
     override fun hints(v: ViewController, h: MutableList<Hint>) {
         if (NesSoundFace.friendly(v.state) || v.state.instField == -1) { NesSoundFace.hints(v, h); return }
         val st = v.state
         val song = v.session.song
+        val row = row(st, song)
+        val listen = if (samplePage(song, st)) Hint(v.k(Action.AUDITION), "Listen to ${NesSystem.noteName(st.dpcmKey)}")
+            else Hint(v.k(Action.AUDITION), "Listen on ${song.system.channels.getOrNull(st.listenChannel)?.name ?: ""}")
+        when {
+            row == Row.SLOT -> {
+                h += Hint(v.lr(), "Sound"); h += Hint(v.ud(), "Move"); h += Hint(v.k(Action.EDIT), "Use for entry")
+                h += Hint(v.editUd(), "$COARSE slots"); h += Hint(v.k(Action.CLEAR), "Reset sound"); h += listen
+            }
+            row == Row.ENVELOPE -> { h += Hint(v.lr(), "Page"); h += Hint(v.ud(), "Move"); h += Hint(v.channels(), "Sound"); h += listen }
+            row == Row.NAME || row == Row.SAMPLE_NAME || row == Row.PCM_NAME -> {
+                h += Hint(v.keys.dpad(), "Move"); h += Hint(v.editUd(), "Change letter"); h += Hint(v.editLr(), "Letter cursor")
+                h += Hint(v.k(Action.CLEAR), "Delete letter"); h += listen
+            }
+            else -> {
+                rowHints.clear()
+                rowHints(v, row, rowHints)
+                // A selector names what Left and Right step; any other row moves with the whole D-pad.
+                if (selects(row) || onDisplay(row)) { if (rowHints.isNotEmpty()) h += rowHints[0] } else h += Hint(v.keys.dpad(), "Move")
+                val first = if (selects(row) || onDisplay(row)) 1 else 0
+                if (first < rowHints.size) h += rowHints[first]
+                h += Hint(v.channels(), "Sound")
+                h += listen
+                for (i in first + 1 until rowHints.size) h += rowHints[i]
+            }
+        }
+        if (samplePage(song, st)) { h += Hint(v.copyPaste(), "Copy/paste sound"); return }
+        h += Hint(v.octaves(), "Listen at ${NesSystem.noteName(v.defaultNote())}")
+        h += Hint(v.copyPaste(), when {
+            waveRow(song, st, row) -> "Copy/paste wave"
+            envelopeRow(song, st, row) -> "Copy/paste envelope"
+            else -> "Copy/paste sound"
+        })
+    }
+
+    /** What a setting's Edit and Clear do (and a selector's Left and Right, first), for [hints]. */
+    private fun rowHints(v: ViewController, row: Row, h: MutableList<Hint>) {
+        val st = v.state
+        val song = v.session.song
         val kind = kind(song, st)
         val name = kind.label.lowercase()
-        val row = row(st, song)
         when (row) {
-            Row.SLOT -> { h += Hint(v.lr(), "Sound slot"); h += Hint(v.editUd(), "$COARSE slots"); h += Hint(v.k(Action.CLEAR), "Reset sound") }
-            Row.NAME -> { h += Hint(v.lr(), "Letter position"); h += Hint(v.editLr(), "Change letter"); h += Hint(v.k(Action.CLEAR), "Delete letter") }
+            Row.SLOT, Row.NAME, Row.ENVELOPE -> Unit
             Row.CHIP -> { h += Hint(v.editLr(), "2A03 / ${v.session.song.nes.expansion.chip.label} sound"); h += Hint(v.k(Action.CLEAR), "2A03") }
             Row.SAW -> { h += Hint(v.editLr(), "Saw volume"); h += Hint(v.k(Action.CLEAR), "Half") }
-            Row.LISTEN -> h += Hint(v.lr(), "Channel Listen plays on")
-            Row.ENVELOPE -> h += Hint(v.lr(), "Page")
+            Row.LISTEN -> h += Hint(v.editLr(), "Channel Listen plays on")
             Row.LENGTH -> { h += Hint(v.editLr(), "Steps ±1 (${v.ud()} ±$COARSE)"); h += Hint(v.k(Action.CLEAR), "Empty $name envelope") }
             Row.LOOP -> { h += Hint(v.editLr(), "Loop start"); h += Hint(v.k(Action.CLEAR), "No loop") }
             Row.RELEASE -> { h += Hint(v.editLr(), "Release step"); h += Hint(v.k(Action.CLEAR), "No release") }
@@ -1362,7 +1563,6 @@ object NesInstrumentView : SystemView() {
             Row.SUSTAIN_RELEASE, Row.SUSTAIN_STOP -> { h += Hint(v.k(Action.EDIT), "On / off"); h += Hint(v.k(Action.CLEAR), "Off") }
             in FM_PARAMS -> {
                 val param = FM_PARAMS.getValue(row)
-                if (!param.modulatorOnly) h += Hint(v.lr(), "Modulator / carrier")
                 h += Hint(v.editLr(), if (param.max == 1) "On / off" else "Value (${v.ud()} coarse)")
                 h += Hint(v.k(Action.CLEAR), "0")
             }
@@ -1420,22 +1620,6 @@ object NesInstrumentView : SystemView() {
                 NesPcmPage.hints(v, row, h)
             }
         }
-        if (row == Row.LENGTH || row == Row.LOOP || row == Row.RELEASE || row == Row.MODE || row == Row.CHIP || row == Row.SAW ||
-            row == Row.PATCH || row == Row.SUSTAIN_RELEASE || row == Row.SUSTAIN_STOP ||
-            (row in WAVE_SETTINGS && row !in WAVE_SHAPE_ROWS && row != Row.MOD_TABLE) || row in S5B_ROWS.drop(5)) h += Hint(v.lr(), "Sound slot")
-        h += Hint(v.channels(), "Page")
-        if (samplePage(song, st)) {
-            h += Hint(v.k(Action.AUDITION), "Listen to ${NesSystem.noteName(st.dpcmKey)}")
-            h += Hint(v.copyPaste(), "Copy/paste sound")
-            return
-        }
-        h += Hint(v.k(Action.AUDITION), "Listen on ${song.system.channels.getOrNull(st.listenChannel)?.name ?: ""}")
-        h += Hint(v.octaves(), "Listen at ${NesSystem.noteName(v.defaultNote())}")
-        h += Hint(v.copyPaste(), when {
-            waveRow(song, st, row) -> "Copy/paste wave"
-            envelopeRow(song, st, row) -> "Copy/paste envelope"
-            else -> "Copy/paste sound"
-        })
     }
 
     /**
@@ -1450,12 +1634,15 @@ object NesInstrumentView : SystemView() {
         val lr = keys.pair(Action.LEFT, Action.RIGHT)
         val ud = keys.pair(Action.UP, Action.DOWN)
         val channels = keys.pair(Action.PREV_CHANNEL, Action.NEXT_CHANNEL)
+        val dpad = keys.dpad()
         return listOf(
             "Sound face" to listOf(
-                ud to "Choose the sound slot",
-                lr to "Choose Listen on, musical controls, Name or Sound/Advanced",
-                keys.held(Action.EDIT, lr) to "Shape the selected control; on Name change the letter",
-                keys.held(Action.EDIT, ud) to "Coarse adjustment; on Name move the letter cursor",
+                dpad to "Move the cursor the way you press, as the page is laid out: $ud between the header (name and Sound / Advanced), " +
+                    "the sound strip and the controls, $lr along a row",
+                lr to "On the sound strip: choose the sound (${keys.held(Action.EDIT, ud)}: ${NesSoundFace.COARSE_SLOTS} at a time)",
+                channels to "Previous / next sound, from anywhere on the page, on both faces",
+                keys.held(Action.EDIT, lr) to "Shape the focused control; on Name move the letter cursor",
+                keys.held(Action.EDIT, ud) to "Coarse adjustment; on Name change the letter",
                 "$edit tap" to "On Sound/Advanced, switch faces without changing the stored patch",
                 keys.label(Action.AUDITION) to "Listen on the selected channel; octave shortcuts still choose the listening pitch",
                 "Listen on" to "Choose any supported channel. Crossing to a different chip explicitly converts this slot, like Advanced's Chip control",
@@ -1466,10 +1653,12 @@ object NesInstrumentView : SystemView() {
                 "Touch" to "Tap a control and slide horizontally; arrows page compact panes, +/- move slots. One drag is one Undo",
             ),
             "Advanced instruments" to listOf(
-                ud to "Sound slot, name, Listen channel, page, length, loop, release (volume), mode (pitch), then the steps",
-                lr to "On settings: the sound slot; on the steps: move along them",
-                channels to "Pages: volume, arpeggio, pitch or duty envelope, then DPCM samples",
-                "Listen on" to "The channel ${keys.label(Action.AUDITION)} plays the sound on ($lr there). Choosing a slot moves it to the channel that sound plays on most; " +
+                dpad to "Advanced moves the same way: the sound strip, the page tabs, then the settings down the left (name, Listen channel, " +
+                    "length, loop, release, mode) beside the display, where the steps stand: $lr from a setting goes to them",
+                lr to "On the page tabs: volume, arpeggio, pitch or duty envelope, then DPCM samples; on the steps: move along them. " +
+                    "Past either end they move on to what stands beside",
+                channels to "Previous / next sound, from anywhere",
+                "Listen on" to "The channel ${keys.label(Action.AUDITION)} plays the sound on (${keys.held(Action.EDIT, lr)} there). Choosing a slot moves it to the channel that sound plays on most; " +
                     "envelope tabs that channel ignores are greyed",
                 keys.held(Action.EDIT, ud) to "On a step: raise / lower its value; past the last step it adds one",
                 keys.held(Action.EDIT, lr) to "On a step: carry its value to the next step (draws flat runs, adds steps at the end); on settings: change them",
@@ -1502,7 +1691,8 @@ object NesInstrumentView : SystemView() {
                         "from that patch",
                     "One custom patch" to "All six FM channels share the custom patch: a Custom sound starting while another FM channel " +
                         "holds a note of a different Custom sound changes that note's patch too (the song check warns)",
-                    "Operators" to "$lr picks the modulator or the carrier column; $edit+$lr changes the value, $edit+$ud in bigger steps",
+                    "Operators" to "The registers move as a grid: $ud through the fields, $lr between the modulator and the carrier column; " +
+                    "$edit+$lr changes the value, $edit+$ud in bigger steps",
                     "Release sustain" to "Song setting, the same for every VRC7 sound (FamiStudio's engine keeps one): on, OFF keys the " +
                         "note off with the chip's sustain bit, so it fades at rate 5 instead of the patch's release",
                     "Stop sustain" to "Song setting as well: on, a stop or cut fades at rate 5 too; off, it uses the patch's release",

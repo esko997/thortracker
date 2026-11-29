@@ -161,7 +161,8 @@ internal class SaaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
 
     private var listenKeys = "X"
     private var upKeys = "↑"
-    private var downKeys = "↓"
+    private var slotText = ""
+    private var emptyText = ""
     private var leftKeys = "←"
     private var rightKeys = "→"
     private var editKeys = "A"
@@ -250,12 +251,10 @@ internal class SaaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         )
 
         // The strip shows a run of the 64 slots that follows the selection; the bar under it says where the run stands.
-        val previous = if (friendly) upKeys else leftKeys
-        val next = if (friendly) downKeys else rightKeys
-        // Sound steps through the slots with Up and Down from any field; Advanced with Left and Right from the slot
-        // and the settings, while the face tabs, the name, Listen on, the page and the steps use those two themselves.
-        val stepsSlots = friendly || st.instField == 0 || (st.instField > 0 && row != Row.NAME && row != Row.LISTEN && row != Row.PAGE && row != Row.STEPS)
-        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
+        // Left and Right step through the slots while the strip has the cursor; from anywhere else L1 and R1 do,
+        // and the caps at the strip's ends say which.
+        val strip = st.instField == if (friendly) SaaSoundFace.STRIP else 0
+        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, leftKeys, rightKeys, strip, strip, held)
 
         val listening = ctl.auditionHeld || (ctl.editHeld && friendly && st.instField >= 2 && !panel().editBlocked && actual != null)
         if (listening && (!wasListening || ins !== listenIns)) {
@@ -282,11 +281,14 @@ internal class SaaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
             mKeys = ctl.keys
             listenKeys = ctl.k(Action.AUDITION).uppercase()
             upKeys = ctl.k(Action.UP).uppercase()
-            downKeys = ctl.k(Action.DOWN).uppercase()
             leftKeys = ctl.k(Action.LEFT).uppercase()
             rightKeys = ctl.k(Action.RIGHT).uppercase()
+            chrome.idlePreviousKeys = ctl.k(Action.PREV_CHANNEL).uppercase()
+            chrome.idleNextKeys = ctl.k(Action.NEXT_CHANNEL).uppercase()
             editKeys = ctl.k(Action.EDIT)
             editLr = ctl.editLr()
+            slotText = CartWords.slot(editKeys)
+            emptyText = SaaCartWords.emptySlot(editKeys, editLr)
             words = true
         }
         if (variant != mVariant) {
@@ -426,14 +428,15 @@ internal class SaaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         if (st.instField == -1) return CartWords.MODE
         if (friendly) {
             if (st.instField == 1) return SaaCartWords.NAME
+            if (st.instField == SaaSoundFace.STRIP) return if (actual == null) emptyText else slotText
             return SaaCartWords.control(LIST[(st.instField - 2).coerceIn(0, LIST.size - 1)], ins, variant, channel)
         }
         val kind = SaaInstrumentView.kind(st)
         val env = kind.of(ins)
         if (row == Row.LISTEN) return (if (actual == null) null else SaaCartWords.laneNote(ins, variant, channel)) ?: SaaCartWords.LISTEN
-        if (row == Row.SLOT) return CartWords.slot(editKeys)
+        if (row == Row.SLOT) return slotText
         if (row == Row.PAGE || row == Row.STEPS) return SaaCartWords.envelope(kind)
-        if (actual == null) return SaaCartWords.emptySlot(editKeys, editLr)
+        if (actual == null) return emptyText
         val e = ins.envelope
         return when (row) {
             Row.NAME -> SaaCartWords.NAME

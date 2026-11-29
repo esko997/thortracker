@@ -160,6 +160,20 @@ class SidInstrumentViewTest {
     }
 
     @Test
+    fun shouldersPickTheSoundAndThePageTabsTurnThePage() {
+        val v = view { instrument = 1 }
+        v.page(Page.WAVE, Row.STEPS)
+        v.tap(Action.NEXT_CHANNEL)
+        assertEquals(2, v.state.instrument)
+        assertEquals(Page.WAVE, SidInstrumentView.page(v.state))
+        assertEquals(Row.STEPS, SidInstrumentView.row(v.state))
+        v.page(Page.WAVE, Row.PAGE)
+        v.tap(Action.RIGHT)
+        assertEquals(Page.PULSE, SidInstrumentView.page(v.state))
+        assertEquals(Row.PAGE, SidInstrumentView.row(v.state))
+    }
+
+    @Test
     fun songViewListsTheChipSettingsOnlyOnSid() {
         assertEquals(ViewState.SONG_HEADER_ITEMS, ViewState.songHeaderItems(GbSystem.blank()))
         assertEquals(ViewState.SONG_HEADER_ITEMS + 4, ViewState.songHeaderItems(session.song))

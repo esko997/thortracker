@@ -82,7 +82,7 @@ internal class AyCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         val LAYOUT = intArrayOf(CHIPS, CHIPS, SLIDER, GRID, SLIDER)
 
         /** The share of the row each control gets, in 325ths: what its label and its choices need at the smallest canvas. */
-        private val SHARE = intArrayOf(75, 55, 48, 88, 59)
+        internal val SHARE = intArrayOf(75, 55, 48, 88, 59)
 
         private const val FLASH_MS = 220
         private const val TICKS = 32
@@ -234,10 +234,11 @@ internal class AyCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
 
     private var listenKeys = "X"
     private var upKeys = "↑"
-    private var downKeys = "↓"
     private var leftKeys = "←"
     private var rightKeys = "→"
     private var editKeys = "A"
+    private var slotText = ""
+    private var emptyText = ""
     private var clearKeys = "B"
     private var editLr = "A+←→"
     private var channelWords = arrayOf("")
@@ -347,12 +348,10 @@ internal class AyCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         )
 
         // The strip shows a run of the 64 slots that follows the selection; the bar under it says where the run stands.
-        val previous = if (friendly) upKeys else leftKeys
-        val next = if (friendly) downKeys else rightKeys
-        // Sound steps through the slots with Up and Down from any field; Advanced with Left and Right from the slot
-        // and the settings, while the mode row, the name, Listen on, the page and the steps use those two themselves.
-        val stepsSlots = friendly || st.instField == 0 || (st.instField > 0 && row != Row.NAME && row != Row.LISTEN && row != Row.PAGE && row != Row.STEPS)
-        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
+        // Left and Right step through the slots while the strip has the cursor; from anywhere else L1 and R1 do,
+        // and the caps at the strip's ends say which.
+        val strip = st.instField == if (friendly) AySoundFace.STRIP else 0
+        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, leftKeys, rightKeys, strip, strip, held)
 
         val sounding = if (friendly) st.instField >= 2 else st.instField >= 1 && soundRow(row)
         val listening = ctl.auditionHeld || (ctl.editHeld && sounding && !panel().editBlocked && actual != null)
@@ -385,12 +384,15 @@ internal class AyCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
             mKeys = ctl.keys
             listenKeys = ctl.k(Action.AUDITION).uppercase()
             upKeys = ctl.k(Action.UP).uppercase()
-            downKeys = ctl.k(Action.DOWN).uppercase()
             leftKeys = ctl.k(Action.LEFT).uppercase()
             rightKeys = ctl.k(Action.RIGHT).uppercase()
+            chrome.idlePreviousKeys = ctl.k(Action.PREV_CHANNEL).uppercase()
+            chrome.idleNextKeys = ctl.k(Action.NEXT_CHANNEL).uppercase()
             editKeys = ctl.k(Action.EDIT)
             clearKeys = ctl.k(Action.CLEAR)
             editLr = ctl.editLr()
+            slotText = CartWords.slot(editKeys)
+            emptyText = CartWords.emptySlot(editKeys)
             words = true
         }
         if (song.system !== mSystem || variant != mVariant) {
@@ -633,13 +635,15 @@ internal class AyCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         if (st.instField == -1) return CartWords.MODE
         if (friendly) {
             if (st.instField == 1) return CartWords.NAME
+            if (st.instField == AySoundFace.STRIP) return if (actual == null) emptyText else slotText
+            if (st.instField == AySoundFace.LISTEN) return if (variant.stereo) AyCartWords.LISTEN_STEREO else AyCartWords.LISTEN
             return AyCartWords.control(SOUND_CONTROLS[(st.instField - 2).coerceIn(0, CONTROLS - 1)], ins)
         }
         val kind = AyInstrumentView.envelopeKind(st)
         val e = kind?.let { ins.steps(it) } ?: NesEnvelope()
-        if (actual == null && row != Row.SLOT && row != Row.LISTEN && row != Row.PAGE && row != Row.STEPS) return CartWords.emptySlot(editKeys)
+        if (actual == null && row != Row.SLOT && row != Row.LISTEN && row != Row.PAGE && row != Row.STEPS) return emptyText
         return when (row) {
-            Row.SLOT -> CartWords.slot(editKeys)
+            Row.SLOT -> slotText
             Row.NAME -> CartWords.NAME
             Row.LISTEN -> if (variant.stereo) AyCartWords.LISTEN_STEREO else AyCartWords.LISTEN
             Row.PAGE -> AyCartWords.page(AyInstrumentView.page(st), ins)
@@ -764,7 +768,7 @@ internal class AyCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
      * The rail and the three channels under it, across [w] from [x]: the rail at [y], the pads [AyCartScreen.RAIL]
      * rows lower. Each pad is a touch target that moves Listen to its channel.
      */
-    private fun drawChannels(p: Px, x: Int, y: Int, w: Int, live: Boolean) {
+    private fun drawChannels(p: Px, x: Int, y: Int, w: Int, live: Boolean, focusPads: Boolean = false) {
         val gap = if (w >= 3 * AyCartScreen.PAD_LAMPS + 8) 4 else 1
         val padW = (w - 2 * gap) / 3
         val tight = padW < AyCartScreen.PAD_LAMPS
@@ -780,6 +784,8 @@ internal class AyCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
             val env = if (!live || !envOn) AyCartScreen.LAMP_OFF else if (on) AyCartScreen.LAMP_LIT else AyCartScreen.LAMP_SHARED
             val word = if (stereo) AyCartWords.SIDE[i] else if (on) "LISTEN" else ""
             AyCartScreen.pad(p, look, bx, padsY, padW, AyCartWords.CHANNEL[i], on, tone, noise, env, word, tight)
+            // On the Sound face the pads are where the cursor stands to choose the channel Listen plays on.
+            if (on && focusPads) p.cursor(bx - 1, padsY - 1, padW + 2, AyCartScreen.PAD + 2, ctl.editHeld)
             targets.add(PAD + i, bx, y, padW + if (i < 2) gap else 0, AyCartScreen.RAIL + AyCartScreen.PAD)
         }
     }
@@ -844,7 +850,7 @@ internal class AyCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         drawNoise(p, noiseX, wellTop, noiseW, wellHeight, live, playMs)
         AyCartScreen.stub(p, look, px0 + levelW / 2, wellTop + wellHeight, 1, hot && envOn)
         AyCartScreen.stub(p, look, noiseX + noiseW / 2, wellTop + wellHeight, 1, hot && noiseOpen)
-        drawChannels(p, px0, railY, pw, live)
+        drawChannels(p, px0, railY, pw, live, st.instField == AySoundFace.LISTEN)
         AyCartScreen.banner(p, look, px0, bannerY, pw, banner, hot, p.blink)
 
         var cx = x

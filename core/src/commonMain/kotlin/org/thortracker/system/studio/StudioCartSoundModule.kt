@@ -17,7 +17,7 @@ import org.thortracker.ui.cart.Px
  * Sound: the patch's display runs the full width. Its band carries the page tabs of a sampler (Play, Chop, Shape) or
  * a wavetable (Play, Draw), a caption, and the Presets button; under the band is the picture of the patch, which a
  * finger can play or drag as on the original. Under the display every control of the page stands as a tile, row by
- * row in the order Left and Right walk them: a dial for a continuous value, a row of chips for a choice, and a plain
+ * row where [StudioSoundFocus] says the D-pad finds it: a dial for a continuous value, a row of chips for a choice, and a plain
  * value with a level line for a marker or a tool. The original shows these one at a time in a carousel when the pane
  * is small; here they are all on screen at every size, so the carousel's two arrows are gone.
  *
@@ -195,11 +195,8 @@ internal class StudioCartSoundModule(host: StudioCartSoundPainter) : StudioCartF
                 k < 100 -> T_DIAL
                 else -> T_VALUE
             }
-            span[i] = when {
-                tile[i] == T_NONE -> 0
-                k == StudioModuleControls.SAMPLE || (tile[i] == T_SWITCH && words[i].size >= 3) -> 2
-                else -> 1
-            }
+            // The same widths the D-pad's map is built from (StudioSoundFocus), so the cursor goes where they stand.
+            span[i] = StudioSoundFocus.span(patch.kind, k)
         }
         for (i in count until MAX) key[i] = -1
 
@@ -352,26 +349,12 @@ internal class StudioCartSoundModule(host: StudioCartSoundPainter) : StudioCartF
 
     // ---- Sound face --------------------------------------------------------------------------------------------
 
-    private fun rowsNeeded(cols: Int): Int {
-        var row = 0
-        var col = 0
-        for (i in 0 until count) {
-            if (span[i] == 0) continue
-            if (col + span[i] > cols) { row++; col = 0 }
-            col += span[i]
-        }
-        return row + 1
-    }
-
     private fun drawSound(p: Px, patch: StudioPatch, top: Int, bottom: Int, refit: Boolean) {
         val x = 8
         val w = p.w - 16
         val h = bottom - top
-        var cells = 0
-        for (i in 0 until count) cells += span[i]
-        val rows = if (cells <= 4) 1 else 2
-        var cols = maxOf((cells + rows - 1) / rows, 3)
-        while (rowsNeeded(cols) > rows && cols < 8) cols++
+        val rows = StudioSoundFocus.rows(span, count)
+        val cols = StudioSoundFocus.columns(span, count)
         tileH = (30 + (h - 153) / 5).coerceIn(30, 46)
         val bankY = bottom - rows * tileH
         val tw = w / cols

@@ -47,7 +47,7 @@ class SmsCartShotsTest {
             assertTrue("${file.name} is blank", distinctColours(surface) > 8)
         }
         // The classic look of the same states, to compare what each one shows.
-        for (shot in SHOTS) for (display in listOf(DISPLAYS[0], DISPLAYS[4])) {
+        for (shot in SHOTS) for (display in if (shot.id.startsWith("cursor-")) DISPLAYS else listOf(DISPLAYS[0], DISPLAYS[4])) {
             if (display !== DISPLAYS[0] && !shot.everywhere) continue
             if (only != null && only.none { shot.id.contains(it) }) continue
             val surface = render(shot, display, Palette.SLATE)
@@ -165,6 +165,13 @@ class SmsCartShotsTest {
             // Advanced: a drum kit
             Shot("adv-kit-fixed", true, 0, 8, KIT_FIXED, everywhere = true, prepare = listen(FM_1 + 6 + 4)),
             Shot("adv-kit-notes", true, 0, 6, KIT_NOTES, prepare = listen(FM_1 + 6)),
+            // Where the D-pad's cursor stands on the elements it can now reach: the strip, the Listen plate, the grid.
+            Shot("cursor-sound-strip", false, 0, SmsSoundFace.STRIP, LEAD, system = SmsSystem.PSG, everywhere = true),
+            Shot("cursor-sound-listen", false, 0, SmsSoundFace.LISTEN, CUSTOM, everywhere = true, prepare = listen(FM_1)),
+            Shot("cursor-sound-strip-held", false, 0, SmsSoundFace.STRIP, PIANO) { pane, _ -> pane.state.listenChannel = FM_1; pane.controller.press(Action.EDIT) },
+            Shot("cursor-adv-strip", true, 0, 0, KIT_FIXED, everywhere = true, prepare = listen(FM_1 + 6)),
+            Shot("cursor-adv-page-tabs", true, 1, 4, ARP, system = SmsSystem.PSG, everywhere = true),
+            Shot("cursor-adv-voice-carrier", true, 0, 9, CUSTOM, operator = 1, everywhere = true, prepare = listen(FM_1)),
         )
     }
 }

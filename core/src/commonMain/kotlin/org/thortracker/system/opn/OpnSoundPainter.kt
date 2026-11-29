@@ -1,5 +1,6 @@
 package org.thortracker.system.opn
 
+import org.thortracker.system.panel.SoundFaceBinding
 import org.thortracker.system.panel.SoundFaceChrome
 import org.thortracker.ui.Align
 import org.thortracker.ui.Palette
@@ -20,7 +21,7 @@ internal class OpnSoundPainter private constructor(v: PaneView, private val adva
     private var sampleTitleSource: OpnaSample? = null
     private var sampleTitleWidth = -1f
     private var sampleTitleUnit = -1f
-    override fun sidebar(c: Surface, area: Rect) = advanced.drawSidebar(c, area, false)
+    override fun sidebar(c: Surface, area: Rect) = advanced.drawSidebar(c, area, st.instField == SoundFaceBinding.STRIP)
     override fun slotAt(x: Float, y: Float) = advanced.slotAt(x, y)
     override fun accent() = when (ink.palette.id) {
         Palette.CONTRAST.id -> ink.palette.FOCUS

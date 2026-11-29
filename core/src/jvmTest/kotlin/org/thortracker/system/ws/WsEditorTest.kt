@@ -365,7 +365,8 @@ class WsEditorTest {
         v.hold(Action.EDIT, *Array(80) { Action.UP }, Action.RIGHT)
         assertEquals(listOf(63, 63), sound(color, slot - 1)!!.arpeggio.values)
         v.tap(Action.COPY)
-        v.tap(Action.PREV_CHANNEL) // volume
+        v.goTo(Row.PAGE)
+        v.tap(Action.LEFT) // the page tabs: volume
         v.tap(Action.PASTE)
         assertEquals("clamped into volume's range", listOf(15, 15), sound(color, slot - 1)!!.volume.values)
         v.goTo(Row.SLOT)
