@@ -3,10 +3,18 @@ package org.thortracker.system.studio
 import org.thortracker.editor.*
 import org.thortracker.model.Song
 import org.thortracker.system.SystemView
+import org.thortracker.system.panel.SoundFocus
 import org.thortracker.ui.PaneView
 import org.thortracker.ui.Painter
 
-/** The strip addresses one track or one shared return. A pedal stays selected by ID when moved. */
+/**
+ * The strip addresses one track or one shared return. A pedal stays selected by ID when moved.
+ *
+ * The D-pad follows the screen ([StudioStripFocus]): Up and Down move between the strip's name, the row of tiles
+ * (the source and the four sockets), each fader and the automation row; Left and Right move along the tiles. On an
+ * open pedal: Back and the switch, the row of knobs, then Pedal options. L1/R1 pick the previous or next track.
+ * Edit+Left/Right changes the focused value, Edit+Up/Down in steps of ten.
+ */
 internal object StudioStripView : SystemView() {
     const val ROUTE = 0
     const val SOURCE = 1
@@ -72,7 +80,13 @@ internal object StudioStripView : SystemView() {
         if (v.editHeld) {
             v.useEdit()
             if (!StudioSoundView.panel(v.state).editBlocked) adjust(v, dx + dy * 10)
-        } else step(v, if (dx != 0) dx else -dy)
+            return
+        }
+        val st = v.state
+        val pedal = pedal(v.song.studio, st)
+        val field = if (pedal == null) st.stripField else st.pedalField
+        val next = SoundFocus.move(StudioStripFocus.map(st, pedal), st.soundPanel(StudioStripFocus.PANEL), SoundFocus.key(field), dx, dy)
+        if (next != SoundFocus.NONE) focus(v, SoundFocus.field(next))
     }
     override fun editPress(v: ViewController) { StudioSoundView.panel(v.state).editBlocked = false }
     override fun editRelease(v: ViewController, tap: Boolean) {
@@ -265,7 +279,7 @@ internal object StudioStripView : SystemView() {
         return true
     }
     override fun hints(v: ViewController,h:MutableList<Hint>) {
-        h+=Hint(v.lr(),"Select control"); h+=Hint(v.k(Action.EDIT),"Open"); h+=Hint(v.editLr(),"Adjust"); h+=Hint(v.channels(),"Track"); h+=Hint(v.k(Action.AUDITION),"Listen")
+        h+=Hint(v.keys.dpad(),"Move"); h+=Hint(v.k(Action.EDIT),"Open"); h+=Hint(v.editLr(),"Adjust"); h+=Hint(v.channels(),"Track"); h+=Hint(v.k(Action.AUDITION),"Listen")
     }
     override fun painter(pane: PaneView) = StudioStripPainter(pane)
     override fun cartPainter(pane: PaneView): Painter = StudioCartStripPainter(pane)

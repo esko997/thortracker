@@ -102,7 +102,7 @@ class StudioModuleUiTest {
         val song=blank();val session=EditorSession(song.copy(sound=song.studio.copy(assets=a.assets).withPatch(1,sample)))
         val st=ViewState(kind=ViewKind.INSTRUMENT);val v=ViewController(session,st)
         v.press(Action.CUT);v.release(Action.CUT);assertTrue(session.song.studio.assets.ids.isEmpty())
-        v.press(Action.DOWN);v.release(Action.DOWN);v.press(Action.PASTE);v.release(Action.PASTE)
+        v.press(Action.NEXT_CHANNEL);v.release(Action.NEXT_CHANNEL);v.press(Action.PASTE);v.release(Action.PASTE)
         val pasted=session.song.studio.patch(2) as SamplerPatch
         assertEquals(sample.name,pasted.name);assertSame(pcm,session.song.studio.assets[pasted.assetId!!]);assertTrue(session.song.studio.patch(1) is MonoPatch)
     }
