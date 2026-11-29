@@ -96,9 +96,13 @@ class TiaSoundFaceTest {
         val s = session(); val v = view(s, TiaSystem.SLOTS)
         val old = s.song
         v.normalise(); assertEquals(2, v.state.instField)
-        v.tap(Action.LEFT); assertEquals(1, v.state.instField)
-        v.tap(Action.LEFT); assertEquals(-1, v.state.instField)
-        v.tap(Action.RIGHT); v.tap(Action.RIGHT)
+        // The D-pad follows the screen: Character is the controls' left end; up to the strip, the name and the mode tab.
+        v.tap(Action.LEFT); assertEquals(2, v.state.instField)
+        v.tap(Action.UP); assertEquals(TiaSoundFace.STRIP, v.state.instField)
+        v.tap(Action.UP); assertEquals(1, v.state.instField)
+        v.tap(Action.RIGHT); assertEquals(-1, v.state.instField)
+        v.tap(Action.LEFT); v.tap(Action.DOWN); v.tap(Action.DOWN)
+        assertEquals(2, v.state.instField)
         assertSame(old, s.song)
         val heard = ArrayList<Int>()
         s.onAudition = { _, _, slot, _ -> heard += slot }
@@ -106,10 +110,10 @@ class TiaSoundFaceTest {
         assertEquals(6, s.song.tiaInstrument(TiaSystem.SLOTS)!!.waveform)
         assertTrue(heard.isNotEmpty())
         s.undo(); assertSame(old, s.song)
-        v.tap(Action.UP); assertEquals(TiaSystem.SLOTS - 1, v.state.instrument)
+        v.tap(Action.PREV_CHANNEL); assertEquals(TiaSystem.SLOTS - 1, v.state.instrument)
         assertEquals(2, v.state.instField)
         v.state.instField = 1
-        v.press(Action.EDIT); repeat(80) { v.tap(Action.DOWN) }; v.release(Action.EDIT)
+        v.press(Action.EDIT); repeat(80) { v.tap(Action.RIGHT) }; v.release(Action.EDIT)
         assertEquals(TiaInstrumentView.NAME_MAX - 1, v.state.textPos)
     }
 
@@ -148,6 +152,9 @@ class TiaSoundFaceTest {
         v.state.instrument = 1
         v.press(Action.EDIT); v.tap(Action.NEXT_CHANNEL)
         v.tap(Action.RIGHT); v.release(Action.EDIT); assertSame(old, s.song)
+        // R1 chose the next sound; back on the first one's Tracking a fresh edit goes through.
+        v.state.instrument = 1
+        v.state.instField = 3
         v.press(Action.EDIT); v.tap(Action.RIGHT); v.release(Action.EDIT)
         assertTrue(s.song.tiaInstrument(1)!!.raw)
         s.undo(); assertSame(old, s.song)

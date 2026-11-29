@@ -288,7 +288,8 @@ class SaaCartSoundTest {
     @Test
     fun theStripShowsARunOfTheSixtyFourSlotsThatFollowsTheSelection() {
         val r = rig()
-        assertEquals(14, r.painter.slotCount)
+        // The caps at the strip's ends keep room for L1/R1 as well as Left/Right, so one slot fewer fits.
+        assertEquals(13, r.painter.slotCount)
         assertEquals(0, r.painter.slotScroll)
         for (slot in listOf(1, 14, 15, 40, 64, 63, 51, 50, 2, 1)) {
             r.state.instrument = slot
@@ -872,9 +873,11 @@ class SaaCartSoundTest {
         r.draw()
         assertTrue("the page stays until something else is attended to", r.painter.plotShown)
         assertSame(before, sam.song)
-        r.pane.controller.press(Action.NEXT_CHANNEL); r.pane.controller.release(Action.NEXT_CHANNEL); r.draw()
+        // L1/R1 now choose the sound; a second tab's page shows the same way.
+        r.tap(SaaCartSoundPainter.PAGE + SaaEnvelopeKind.MIXER.ordinal); r.draw()
         assertEquals(SaaEnvelopeKind.MIXER.ordinal, r.state.envelope)
-        assertTrue("the shoulder buttons' page shows too", r.painter.plotShown)
+        assertEquals(Row.PAN_LEFT, r.row())
+        assertTrue("another page shows too", r.painter.plotShown)
         sam.editSaaInstrument(20, "Set pan left") { it.copy(panLeft = 3) }; r.draw()
         assertTrue(r.painter.stageShown && !r.painter.plotShown)
         sam.undo()
@@ -1032,7 +1035,8 @@ class SaaCartSoundTest {
         custom(sam); custom(cms)
         for (session in listOf(sam, cms)) for ((w, h, zoom) in listOf(displays[0], displays[4])) for (slot in listOf(20, 12, 40)) for (row in listOf(null, Row.PAN_LEFT, Row.STEPS)) {
             val r = Rig(w, h, zoom, Palette.CARTRIDGE, slot, session, 2)
-            if (row == null) { r.state.instField = 3; r.draw() } else r.advanced(SaaEnvelopeKind.VOLUME, row)
+            // On the Sound face the empty slot's frame has the cursor on the strip, the others on a control.
+            if (row == null) { r.state.instField = if (slot == 40) SaaSoundFace.STRIP else 3; r.draw() } else r.advanced(SaaEnvelopeKind.VOLUME, row)
             r.now = 60_000
             r.draw()
             repeat(300) { r.painter.draw(r.px, r.bottom) }

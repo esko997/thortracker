@@ -19,7 +19,10 @@ import org.thortracker.system.ay.AyInstrumentView.Page
 import org.thortracker.system.ay.AyInstrumentView.Row
 import org.thortracker.system.nes.NesEnvelope
 
-/** The AY-3-8910 / YM2149 editor driven through semantic controller actions: lanes, effect columns, every instrument page. */
+/**
+ * The AY-3-8910 / YM2149 editor driven through semantic controller actions: lanes, effect columns, every instrument
+ * page (values change with Edit held; where the cursor goes is [AySoundCursorTest]'s).
+ */
 class AyEditorTest {
     private val session = EditorSession(AyZx128System.blank())
     private val auditions = ArrayList<Triple<Int, Int, Int>>()

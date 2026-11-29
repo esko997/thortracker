@@ -4,7 +4,7 @@ import org.thortracker.ui.Align
 import org.thortracker.ui.Face
 import org.thortracker.ui.Surface
 
-/** Draw-operation capture for comparing the actual shared sidebar in the two faces. */
+/** Draw-operation capture for comparing the actual shared sidebar in the two faces (the AY's and the Master System's tests). */
 internal class SoundFaceCanvas : Surface {
     val ops = mutableListOf<String>()
     data class Line(val x0: Float, val y0: Float, val x1: Float, val y1: Float)
