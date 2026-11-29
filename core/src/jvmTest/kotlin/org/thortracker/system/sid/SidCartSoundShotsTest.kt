@@ -50,10 +50,10 @@ class SidCartSoundShotsTest {
             assertTrue("${file.name} is blank", distinctColours(surface) > 8)
         }
         // The classic look of the same states, to compare what each one shows.
-        for (shot in SHOTS) {
+        for (shot in SHOTS) for (display in if (shot.id.startsWith("cursor-")) DISPLAYS else listOf(DISPLAYS[0])) {
             if (only != null && only.none { shot.id.contains(it) }) continue
-            val surface = render(shot, DISPLAYS[0], Palette.SLATE)
-            println("ui-shot ${surface.writePng(File(dir, "sidcart-classic-${shot.id}-${DISPLAYS[0].id}.png")).path}")
+            val surface = render(shot, display, Palette.SLATE)
+            println("ui-shot ${surface.writePng(File(dir, "sidcart-classic-${shot.id}-${display.id}.png")).path}")
         }
     }
 
@@ -202,6 +202,11 @@ class SidCartSoundShotsTest {
             Shot("adv-tables-speed", true, slot = 3, row = Row.RAW, page = Page.TABLES, table = 3, step = 1),
             Shot("adv-tables-far", true, slot = 3, row = Row.RAW, page = Page.TABLES, table = 0, step = 254),
             Shot("adv-tables-name", true, slot = 3, row = Row.NAME, page = Page.TABLES, table = 0, step = 30) { pane, _ -> pane.state.textPos = 2 },
+            // Where the D-pad's cursor stands on the bands it can now reach: the strip, the voice Listen plays on.
+            Shot("cursor-sound-strip", false, slot = 3, field = SidSoundFace.STRIP_FIELD, everywhere = true),
+            Shot("cursor-sound-voice", false, slot = 3, field = SidSoundFace.VOICE_FIELD, everywhere = true) { pane, _ -> pane.state.listenChannel = 1 },
+            Shot("cursor-sound-voice-held", false, slot = 10, field = SidSoundFace.VOICE_FIELD) { pane, s -> musical(s); pane.controller.press(Action.EDIT) },
+            Shot("cursor-adv-strip", true, slot = 3, field = 0, page = Page.PULSE, everywhere = true),
         )
     }
 }

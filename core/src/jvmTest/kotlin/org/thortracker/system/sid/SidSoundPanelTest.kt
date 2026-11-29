@@ -31,66 +31,66 @@ class SidSoundPanelTest {
         press(a); for (m in moves) tap(m); release(a)
     }
 
-    @Test fun nameCaretMovesWithEditUpDownAndStopsAtTheLastEditableCharacter() {
+    @Test fun nameLetterCursorMovesWithEditLeftRightAndStopsAtTheLastEditableCharacter() {
         val s = EditorSession(SidSystem.blank())
         val original = "ABCDEFGHIJKLMNOP"
         s.setSidInstrument(1, SidInstrument(name = original))
         val p = panel(s)
         p.state.instField = 1
         val before = s.song
-        p.ctl.hold(Action.EDIT, *Array(32) { Action.DOWN })
+        p.ctl.hold(Action.EDIT, *Array(32) { Action.RIGHT })
         assertEquals(SidInstrument.NAME_MAX - 1, p.state.textPos)
         assertEquals(1, p.state.instField)
         assertEquals(1, p.state.instrument)
         assertSame(before, s.song) // Moving between letters never edits.
-        p.ctl.hold(Action.EDIT, Action.RIGHT)
+        p.ctl.hold(Action.EDIT, Action.UP)
         assertEquals("ABCDEFGHIJKLMNOQ", s.song.sid.instruments[0].name)
         s.undo()
         assertEquals(original, s.song.sid.instruments[0].name)
-        p.ctl.hold(Action.EDIT, Action.UP)
+        p.ctl.hold(Action.EDIT, Action.LEFT)
         assertEquals(SidInstrument.NAME_MAX - 2, p.state.textPos)
-        p.ctl.hold(Action.EDIT, *Array(32) { Action.UP })
+        p.ctl.hold(Action.EDIT, *Array(32) { Action.LEFT })
         assertEquals(0, p.state.textPos)
         assertSame(before, s.song)
-        assertTrue(p.ctl.hints().any { it.text == "Previous / next letter" })
+        assertTrue(p.ctl.hints().any { it.text == "Letter cursor" })
         assertTrue(p.ctl.hints().any { it.text == "Change letter" })
-        // Bare directions on the name navigate: vertical chooses the slot, horizontal walks the fields.
-        p.ctl.tap(Action.DOWN)
-        assertEquals(2, p.state.instrument)
-        assertEquals(1, p.state.instField)
+        // Bare directions on the name move the cursor as the face is laid out: the mode tab beside it, the strip under it.
         p.ctl.tap(Action.RIGHT)
-        assertEquals(2, p.state.instField)
+        assertEquals(-1, p.state.instField)
         p.ctl.tap(Action.LEFT)
         assertEquals(1, p.state.instField)
         assertEquals(0, p.state.textPos)
-        p.ctl.tap(Action.LEFT)
-        assertEquals(-1, p.state.instField)
+        p.ctl.tap(Action.DOWN)
+        assertEquals(SidSoundFace.STRIP_FIELD, p.state.instField)
+        assertEquals(1, p.state.instrument)
         assertSame(before, s.song)
     }
 
-    @Test fun soundUpDownChoosesSlotsAndLeftRightWalksModeNameAndControls() {
+    @Test fun soundLeftRightWalkTheControlsAndUpDownMoveBetweenTheBands() {
         val s = EditorSession(SidSystem.blank())
         val p = panel(s)
         val before = s.song
         p.state.instField = 4
         p.ctl.tap(Action.DOWN)
-        assertEquals(2, p.state.instrument)
-        assertEquals(4, p.state.instField)
-        p.ctl.tap(Action.UP)
-        p.ctl.tap(Action.UP)
+        assertEquals("nothing under the controls", 4, p.state.instField)
         assertEquals(1, p.state.instrument)
-        assertEquals(4, p.state.instField)
-        val ring = ArrayList<Int>()
-        repeat(8) { p.ctl.tap(Action.RIGHT); ring += p.state.instField }
-        assertEquals(listOf(5, 6, -1, 1, 2, 3, 4, 5), ring)
+        p.ctl.tap(Action.UP)
+        assertEquals(SidSoundFace.VOICE_FIELD, p.state.instField)
+        p.ctl.tap(Action.UP)
+        assertEquals(SidSoundFace.STRIP_FIELD, p.state.instField)
+        assertEquals(1, p.state.instrument)
+        p.state.instField = 2
+        val row = ArrayList<Int>()
+        repeat(5) { p.ctl.tap(Action.RIGHT); row += p.state.instField }
+        assertEquals("the controls' row ends at Color", listOf(3, 4, 5, 6, 6), row)
         repeat(6) { p.ctl.tap(Action.LEFT) }
-        assertEquals(6, p.state.instField)
-        // The mode row keeps its focus while Up/Down choose the slot; only Edit changes the face.
+        assertEquals(2, p.state.instField)
+        // The mode tab keeps the face while the cursor moves on; only Edit changes the face.
         p.state.instField = -1
         p.ctl.tap(Action.DOWN)
-        assertEquals(2, p.state.instrument)
-        assertEquals(-1, p.state.instField)
+        assertEquals(SidSoundFace.STRIP_FIELD, p.state.instField)
         assertFalse(p.state.sidPanel.advanced)
+        p.state.instField = -1
         p.ctl.hold(Action.EDIT, Action.RIGHT)
         assertTrue(p.state.sidPanel.advanced)
         assertEquals(-1, p.state.instField)
@@ -103,7 +103,7 @@ class SidSoundPanelTest {
         assertFalse(p.state.sidPanel.advanced)
         assertEquals(-1, p.state.instField)
         p.ctl.tap(Action.LEFT)
-        assertEquals(6, p.state.instField)
+        assertEquals(1, p.state.instField)
         assertFalse(p.state.sidPanel.advanced)
         assertSame(before, s.song)
     }
@@ -120,7 +120,7 @@ class SidSoundPanelTest {
         s.undo()
         // Slot changes from any source keep the control; a stale slot focus (e.g. restored from a copied workspace)
         // is never editable in Sound, and Advanced keeps its Slot row.
-        v.tap(Action.DOWN)
+        v.tap(Action.NEXT_CHANNEL)
         assertEquals(2, v.state.instrument)
         assertEquals(2, v.state.instField)
         v.state.instField = 0
@@ -137,7 +137,7 @@ class SidSoundPanelTest {
         assertEquals(2, v.state.instField)
     }
 
-    @Test fun advancedKeepsItsPreciseRowNavigation() {
+    @Test fun advancedPicksSlotsOnTheStripAndWalksItsList() {
         val s = EditorSession(SidSystem.blank())
         s.setSidInstrument(1, SidInstrument(name = "ABC"))
         val p = panel(s)
@@ -151,6 +151,9 @@ class SidSoundPanelTest {
         p.ctl.tap(Action.DOWN)
         assertEquals(SidInstrumentView.Row.NAME, SidInstrumentView.row(p.state))
         p.ctl.tap(Action.RIGHT)
+        assertEquals("nothing beside the name", SidInstrumentView.Row.NAME, SidInstrumentView.row(p.state))
+        assertEquals(0, p.state.textPos)
+        p.ctl.hold(Action.EDIT, Action.RIGHT)
         assertEquals(1, p.state.textPos)
         assertEquals(1, p.state.instrument)
         p.ctl.tap(Action.UP)
@@ -374,7 +377,7 @@ class SidSoundPanelTest {
         p.state.instField = 0
         p.ctl.tap(Action.UP)
         assertEquals(-1, p.state.instField)
-        p.ctl.tap(Action.LEFT)
+        p.ctl.hold(Action.EDIT, Action.LEFT)
         assertFalse(p.state.sidPanel.advanced)
         p.ctl.press(Action.CLEAR)
         p.tap(p.painter.modeRect(true))

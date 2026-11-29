@@ -236,7 +236,8 @@ class CbmEditorTest {
         v.hold(Action.EDIT, *Array(80) { Action.UP }, Action.RIGHT)
         assertEquals(listOf(63, 63), sound(slot - 1)!!.arpeggio.values)
         v.tap(Action.COPY)
-        v.tap(Action.PREV_CHANNEL) // master volume
+        v.goTo(Row.PAGE)
+        v.tap(Action.LEFT) // master volume
         v.tap(Action.PASTE)
         assertEquals("clamped into the TED's master volume", listOf(8, 8), sound(slot - 1)!!.volume.values)
         v.goTo(Row.SLOT)
