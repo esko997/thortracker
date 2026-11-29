@@ -1,18 +1,59 @@
 package org.thortracker.system.pce
 
 import org.thortracker.editor.Action
-import org.thortracker.editor.Hint
 import org.thortracker.editor.NameEdit
 import org.thortracker.editor.ViewController
 import org.thortracker.editor.ViewKind
+import org.thortracker.system.panel.FocusMap
 import org.thortracker.system.panel.MusicalPanelMode
+import org.thortracker.system.panel.SoundFaceBinding
+import org.thortracker.system.panel.SoundScreen
 
-internal object PceSoundFace {
+/**
+ * The PC Engine's Sound face. The D-pad follows the screen ([SoundScreen]): the name and the mode tab, the strip, then
+ * the six controls, three to a row under the display (all six in one row on a canvas wide enough, as the Cartridge
+ * painter last drew them).
+ */
+internal object PceSoundFace : SoundScreen("pce", PceInstrumentView.NAME_MAX) {
+    private val THREE = rows(PceSoundMacros.COUNT, 3)
+    private val SIX = rows(PceSoundMacros.COUNT, PceSoundMacros.COUNT)
+
+    override fun map(v: ViewController): FocusMap = if (panel(v).rowControls == PceSoundMacros.COUNT) SIX else THREE
+    override fun switchFace(v: ViewController, advanced: Boolean) = mode(v, advanced, true)
+    override fun stepSlot(v: ViewController, delta: Int) {
+        val field = v.state.instField
+        panel(v).invalidate()
+        PceInstrumentView.moveSlot(v, delta)
+        v.state.instField = field
+        settle(v)
+    }
+    override fun shoulderSlot(v: ViewController, delta: Int) {
+        if (!panel(v).advanced) { moveSlot(v, delta); return }
+        val field = v.state.instField
+        invalidate(v)
+        PceInstrumentView.moveSlot(v, delta)
+        // The mode tab stays focused; a setting keeps its row (the slot's kind may give it another place).
+        if (field < 0) v.state.instField = field
+    }
+    override fun changeLetter(v: ViewController, delta: Int) {
+        v.session.editPceInstrument(v.state.instrument, "Rename sound") { it.copy(name = NameEdit.edit(it.name, v.state.textPos, delta, PceInstrumentView.NAME_MAX)) }
+    }
+    override fun shape(v: ViewController, control: Int, dx: Int, dy: Int) {
+        val st = v.state
+        val ins = v.session.song.pceInstrument(st.instrument) ?: defaultPceInstrument(st.instrument)
+        val value = if (control == 5) PceSoundMacros.listenValue(ins, st.listenChannel) else PceSoundMacros.value(control, ins)
+        set(v, control, if (value < 0) 0 else value + dx + dy)
+    }
+    override fun empty(v: ViewController): Boolean = v.session.song.pceInstrument(v.state.instrument) == null
+
     fun settle(v: ViewController) {
         val st = v.state
         val p = st.soundPanel("pce")
         if (!p.advanced && st.instField == 0) st.instField = 2
-        st.instField = st.instField.coerceIn(-1, if (p.advanced) PceInstrumentView.rows(v.session.song, st).lastIndex else PceSoundMacros.COUNT + 1)
+        if (!p.advanced && st.instField == -2) st.instField = SoundFaceBinding.STRIP
+        if (p.advanced && st.instField < -1) st.instField = 0
+        st.instField = st.instField.coerceIn(if (p.advanced) -1 else SoundFaceBinding.STRIP,
+            if (p.advanced) PceInstrumentView.rows(v.session.song, st).lastIndex else PceSoundMacros.COUNT + 1)
     }
     fun mode(v: ViewController, advanced: Boolean, focus: Boolean = false) {
         MusicalPanelMode.select(v, v.state.soundPanel("pce"), advanced, focus)
@@ -47,32 +88,12 @@ internal object PceSoundFace {
             if (v.auditionHeld || v.editHeld) PceInstrumentView.audition(v)
         }
     }
+    /** The Sound face's D-pad; false on Advanced, which [PceInstrumentView] moves itself. */
     fun direction(v: ViewController, dx: Int, dy: Int): Boolean {
-        val st = v.state
-        val p = st.soundPanel("pce")
+        val p = v.state.soundPanel("pce")
         if (p.editBlocked && v.editHeld) { v.useEdit(); return true }
-        if (p.advanced && st.instField != -1) return false
-        if (p.advanced) {
-            if (v.editHeld) v.useEdit()
-            if (dx != 0) mode(v, dx > 0, true) else if (dy < 0) st.instField = 0
-            return true
-        }
-        if (!v.editHeld) {
-            if (dy != 0) moveSlot(v, -dy) else MusicalPanelMode.cycleSoundField(v, p, PceSoundMacros.COUNT, dx)
-            return true
-        }
-        v.useEdit()
-        when (st.instField) {
-            -1 -> if (dx != 0) mode(v, dx > 0, true)
-            1 -> if (dx != 0) v.session.editPceInstrument(st.instrument, "Rename sound") { it.copy(name = NameEdit.edit(it.name, st.textPos, dx, PceInstrumentView.NAME_MAX)) }
-                else st.textPos = (st.textPos - dy).coerceIn(0, PceInstrumentView.NAME_MAX - 1)
-            else -> {
-                val i = st.instField - 2
-                val ins = v.session.song.pceInstrument(st.instrument) ?: defaultPceInstrument(st.instrument)
-                val value = if (i == 5) PceSoundMacros.listenValue(ins, st.listenChannel) else PceSoundMacros.value(i, ins)
-                set(v, i, if (value < 0) 0 else value + dx + dy)
-            }
-        }
+        if (p.advanced) return false
+        screenDirection(v, dx, dy)
         return true
     }
     fun release(v: ViewController, tap: Boolean): Boolean {
@@ -84,6 +105,7 @@ internal object PceSoundFace {
         }
         if (v.state.instField == -1) { if (tap) mode(v, !p.advanced, true); return true }
         if (p.advanced) return false
+        if (v.state.instField == SoundFaceBinding.STRIP) { if (tap) PceInstrumentView.slotTap(v); return true }
         if (!v.auditionHeld) v.session.releaseAudition()
         if (tap && v.state.instField in 2..6 && v.session.song.pceInstrument(v.state.instrument) == null) {
             val i = v.state.instField - 2
@@ -113,9 +135,10 @@ internal object PceSoundFace {
 
     fun command(v: ViewController, a: Action): Boolean {
         if (v.state.soundPanel("pce").editBlocked && v.editHeld) { v.useEdit(); return true }
+        // L1/R1 pick the previous or next sound from anywhere, on both faces.
+        if (shoulder(v, a)) return true
         if (v.state.soundPanel("pce").advanced) return false
         when (a) {
-            Action.PREV_CHANNEL, Action.NEXT_CHANNEL -> MusicalPanelMode.cycleSoundField(v, v.state.soundPanel("pce"), PceSoundMacros.COUNT, if (a == Action.NEXT_CHANNEL) 1 else -1)
             Action.COPY -> v.session.copyPceInstrument(v.state.instrument)
             Action.PASTE -> { invalidate(v); v.session.pastePce(v.state.instrument, null) }
             Action.CUT -> { invalidate(v); v.session.copyPceInstrument(v.state.instrument); v.session.setPceInstrument(v.state.instrument, null, "Cut sound") }
@@ -124,11 +147,5 @@ internal object PceSoundFace {
             else -> return false
         }
         return true
-    }
-    fun hints(v: ViewController, h: MutableList<Hint>) {
-        h += Hint(v.ud(), "Sound slot"); h += Hint(v.lr(), "Control / face / name")
-        h += Hint(v.editLr(), "Shape sound"); h += Hint(v.k(Action.AUDITION), "Listen")
-        h += Hint(v.octaves(), "Listen pitch")
-        if (v.state.instField == 1) h += Hint(v.editUd(), "Name caret")
     }
 }

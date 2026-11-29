@@ -2,6 +2,7 @@ package org.thortracker.system.pce
 
 import org.thortracker.system.panel.PanelDrag
 import org.thortracker.system.panel.PanelWidgets
+import org.thortracker.system.panel.SoundFaceBinding
 import org.thortracker.ui.Align
 import org.thortracker.ui.Painter
 import org.thortracker.ui.PaneView
@@ -132,7 +133,10 @@ internal class PceSoundPainter(v: PaneView) : Painter(v) {
         if (panel.advanced) { advanced.draw(c, body); return }
         val ins = song.pceInstrument(st.instrument) ?: empty
         cache(ins)
-        val bank = advanced.drawSidebar(c, body, p.channel(PceInstrumentView.listenChannel(st, ins)), false)
+        // The bank of slots is the Sound face's strip: it shows the cursor when the strip has it.
+        val bank = advanced.drawSidebar(c, body, p.channel(PceInstrumentView.listenChannel(st, ins)), st.instField == SoundFaceBinding.STRIP)
+        // Three controls to a row where they show at all: the D-pad's Up and Down follow those rows.
+        panel.rowControls = 3
         val left = bank.right + ink.dp(8f)
         val right = area.right - ink.dp(8f)
         val top = minOf(bank.top, area.bottom - touch * 3)

@@ -17,6 +17,12 @@ data class MusicalPanelState(
     internal var column: Int = -1
     internal var columnKey: Int = SoundFocus.NONE
 
+    /**
+     * How many controls one row of the Sound face held when it was last drawn (0: not drawn yet), for a face whose
+     * controls wrap onto a second row on a narrow canvas ([SoundScreen]); presentation only.
+     */
+    internal var rowControls: Int = 0
+
     fun invalidate() {
         cancelTouch?.invoke()
         revision++

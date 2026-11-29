@@ -11,6 +11,7 @@ import org.thortracker.system.SoundSystem
 import org.thortracker.system.nes.CartEnvelopePlot
 import org.thortracker.system.nes.NesEnvelope
 import org.thortracker.system.panel.PanelDrag
+import org.thortracker.system.panel.SoundFaceBinding
 import org.thortracker.system.scc.SccInstrumentView.Row
 import org.thortracker.ui.Motion
 import org.thortracker.ui.PaneView
@@ -41,11 +42,12 @@ import org.thortracker.ui.cart.Px
  * Sound face: the screen runs the full width. Its left is the instrument itself, the 32 signed bytes of the wave
  * as bars standing on the row of level 0, each byte under its column. Its right shows what the other controls
  * decide: the level and the pitch of a held note tick by tick, through OFF, and the cartridge's five wave RAMs
- * with the one Listen plays on (touching a RAM listens there). The five controls stand in one row under it, left
- * to right in the order Left and Right walk them. Advanced face: the settings list on the left, top to bottom in
- * the order Up and Down walk it, and the screen on the right with the page tabs across its top and the page under
- * them: an envelope's steps, and on the Wave page above them the waves it plays as a strip of film
- * ([SccCartFilm]; touching a frame takes the step cursor to it).
+ * with the one Listen plays on (touching a RAM listens there). The five controls stand in one row under it.
+ * Advanced face: the settings list on the left, and the screen on the right with the page tabs across its top and
+ * the page under them: an envelope's steps, and on the Wave page above them the waves it plays as a strip of film
+ * ([SccCartFilm]; touching a frame takes the step cursor to it). The D-pad moves the cursor as these stand (the
+ * focus maps of [SccSoundFace] and [SccInstrumentView] follow this layout); the strip's caps show Left and Right
+ * while it is focused, L1 and R1 otherwise.
  *
  * Extra room goes to the screen. On the Sound face the right column takes only what its pictures need and the
  * wave takes the rest, a whole pixel a column and two rows a level at a time; on the Advanced face the list
@@ -179,7 +181,6 @@ internal class SccCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
 
     private var listenKeys = "X"
     private var upKeys = "↑"
-    private var downKeys = "↓"
     private var leftKeys = "←"
     private var rightKeys = "→"
     private var editKeys = "A"
@@ -285,12 +286,10 @@ internal class SccCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         )
 
         // The strip shows a run of the 64 slots that follows the selection; the bar under it says where the run stands.
-        val previous = if (friendly) upKeys else leftKeys
-        val next = if (friendly) downKeys else rightKeys
-        // Sound steps through the slots with Up and Down from any field; Advanced with Left and Right from the slot
-        // and the settings, while the mode row, the name, Listen on, the page and the steps use those two themselves.
-        val stepsSlots = friendly || st.instField == 0 || (st.instField > 0 && row != Row.NAME && row != Row.LISTEN && row != Row.PAGE && row != Row.STEPS)
-        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
+        // Left and Right step through the slots while the strip has the cursor; from anywhere else L1 and R1 do, and
+        // the caps at the strip's ends say which.
+        val strip = st.instField == if (friendly) SoundFaceBinding.STRIP else 0
+        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, leftKeys, rightKeys, strip, strip, held)
 
         // Listen plays the sound; so does holding Edit on a Sound control. An empty slot has nothing to play.
         val pressed = ctl.auditionHeld || (ctl.editHeld && friendly && st.instField >= 2 && !panel().editBlocked && actual != null)
@@ -344,9 +343,10 @@ internal class SccCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
             mKeys = ctl.keys
             listenKeys = ctl.k(Action.AUDITION).uppercase()
             upKeys = ctl.k(Action.UP).uppercase()
-            downKeys = ctl.k(Action.DOWN).uppercase()
             leftKeys = ctl.k(Action.LEFT).uppercase()
             rightKeys = ctl.k(Action.RIGHT).uppercase()
+            chrome.idlePreviousKeys = ctl.k(Action.PREV_CHANNEL).uppercase()
+            chrome.idleNextKeys = ctl.k(Action.NEXT_CHANNEL).uppercase()
             editKeys = ctl.k(Action.EDIT)
             editLr = ctl.editLr()
             words = true
@@ -498,6 +498,7 @@ internal class SccCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         val shared = sharedHere()
         if (friendly) {
             if (st.instField == 1) return SccCartSoundWords.NAME
+            if (st.instField == SoundFaceBinding.STRIP) return CartWords.slot(editKeys)
             return SccCartSoundWords.control(ins, (st.instField - 2).coerceIn(0, CONTROLS - 1), variant, shared)
         }
         val kind = SccInstrumentView.kind(st)

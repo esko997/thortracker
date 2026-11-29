@@ -14,6 +14,9 @@ import org.thortracker.model.Song
 import org.thortracker.system.SystemView
 import org.thortracker.system.fm.FmControls
 import org.thortracker.system.nes.NesEnvelope
+import org.thortracker.system.panel.FocusMap
+import org.thortracker.system.panel.SoundFocus
+import org.thortracker.system.panel.SoundScreen
 import org.thortracker.ui.PaneView
 import org.thortracker.ui.Painter
 
@@ -25,6 +28,11 @@ import org.thortracker.ui.Painter
  * State: [ViewState.instrument], [ViewState.instField] (a [Row] of [rows]), [ViewState.envelope] (the page: an
  * [SccEnvelopeKind] ordinal), [ViewState.envStep] (0..size; size is the append position) and
  * [ViewState.listenChannel].
+ *
+ * The D-pad follows the Cartridge layout ([focusMap]): the mode tab, the slot strip, then the settings list on the
+ * left beside the display, whose page tabs run along its top over the envelope's steps. Left and Right pick the slot
+ * on the strip, the page on the tabs and the step on the steps, and past the ends go on to what stands beside; L1/R1
+ * pick the previous or next sound from anywhere; Edit+direction changes the focused value.
  */
 object SccInstrumentView : SystemView() {
     enum class Row(val label: String) {
@@ -47,6 +55,18 @@ object SccInstrumentView : SystemView() {
     fun kind(state: ViewState): SccEnvelopeKind = SccEnvelopeKind.entries[state.envelope.coerceIn(0, SccEnvelopeKind.entries.size - 1)]
 
     fun rows(state: ViewState): List<Row> = ROWS.getValue(kind(state))
+
+    /**
+     * The Advanced face as the Cartridge draws it, one map per page: the settings list on the left (its first 38
+     * hundredths), and on the display the page tabs level with the list's first row and the steps under them.
+     */
+    private val MAPS = Array(SccEnvelopeKind.entries.size) { k ->
+        val rows = ROWS.getValue(SccEnvelopeKind.entries[k])
+        SoundScreen.beside(rows.size, 38, rows.indexOf(Row.PAGE), rows.indexOf(Row.STEPS))
+    }
+
+    /** The Advanced face's map for the page shown. */
+    internal fun focusMap(state: ViewState): FocusMap = MAPS[kind(state).ordinal]
 
     fun row(state: ViewState): Row = rows(state).let { it[state.instField.coerceIn(0, it.size - 1)] }
 
@@ -151,24 +171,32 @@ object SccInstrumentView : SystemView() {
         publish(v)
     }
 
+    /**
+     * Advanced: bare directions move the cursor as the screen is laid out; Left and Right pick the slot on the strip,
+     * the page on the tabs and the step on the steps, and past the ends go on to what stands beside. Edit+direction
+     * switches the face on the mode tab and otherwise changes the value.
+     */
     override fun direction(v: ViewController, dx: Int, dy: Int) {
         if (SccSoundFace.direction(v, dx, dy)) return
-        if (!v.editHeld && dy > 0 && v.state.instField == 0) { v.state.instField = -1; return }
         val st = v.state
-        val song = v.session.song
-        val rows = rows(st)
-        val row = row(st)
-        when {
-            v.editHeld -> { v.useEdit(); adjust(v, dx, dy) }
-            row == Row.STEPS && v.clearHeld -> { v.useClear(); stepTo(v, st.envStep + COARSE * dx) }
-            dy != 0 -> { st.instField = (st.instField - dy).coerceIn(0, rows.size - 1); st.textPos = 0 }
-            row == Row.NAME -> st.textPos = (st.textPos + dx).coerceIn(0, EditorSession.MAX_NAME - 1)
-            row == Row.LISTEN -> st.listenChannel = (st.listenChannel + dx).mod(song.system.channels.size)
-            row == Row.PAGE -> showPage(v, st.envelope + dx)
-            row == Row.STEPS -> stepTo(v, st.envStep + dx)
-            else -> moveSlot(v, dx)
+        if (v.editHeld) {
+            v.useEdit()
+            if (st.instField == -1) { if (dx != 0) SccSoundFace.mode(v, dx > 0, true) } else adjust(v, dx, dy)
+            return
         }
-        if (row == Row.LISTEN && dx != 0 && !v.editHeld) channelNote(song, st.listenChannel)?.let { v.session.note(it) }
+        if (st.instField >= 0) {
+            val row = row(st)
+            when {
+                row == Row.STEPS && v.clearHeld -> { v.useClear(); stepTo(v, st.envStep + COARSE * dx); return }
+                dx != 0 && row == Row.SLOT -> { moveSlot(v, dx); return }
+                dx != 0 && row == Row.PAGE && st.envelope + dx in SccEnvelopeKind.entries.indices -> { showPage(v, st.envelope + dx); return }
+                dx != 0 && row == Row.STEPS && st.envStep + dx in 0..lastStep(envelope(v.session.song, st)) -> { stepTo(v, st.envStep + dx); return }
+            }
+        }
+        val next = SoundFocus.move(focusMap(st), st.soundPanel("scc"), SoundFocus.key(st.instField), dx, dy)
+        if (next == SoundFocus.NONE) return
+        st.instField = SoundFocus.field(next)
+        st.textPos = 0
     }
 
     /** Moves the step cursor; on the Wave page a following Wave view shows the wave under it. */
@@ -185,9 +213,9 @@ object SccInstrumentView : SystemView() {
         val slot = st.instrument
         val name = kind.label.lowercase()
         when (row(st)) {
-            Row.SLOT -> moveSlot(v, dx - COARSE * dy)
-            Row.NAME -> session.editSccInstrument(slot, "Rename sound") {
-                it.copy(name = NameEdit.edit(it.name, st.textPos, dx + 26 * dy, EditorSession.MAX_NAME))
+            Row.SLOT -> moveSlot(v, dx + COARSE * dy)
+            Row.NAME -> if (dx != 0) st.textPos = (st.textPos + dx).coerceIn(0, EditorSession.MAX_NAME - 1) else session.editSccInstrument(slot, "Rename sound") {
+                it.copy(name = NameEdit.edit(it.name, st.textPos, dy, EditorSession.MAX_NAME))
             }
             Row.PRESET -> applyPreset(v, dx - dy)
             Row.LISTEN -> {
@@ -195,7 +223,7 @@ object SccInstrumentView : SystemView() {
                 channelNote(session.song, st.listenChannel)?.let { session.note(it) }
             }
             Row.RESTART -> if (dx != 0 || dy != 0) toggleRestart(v)
-            Row.PAGE -> showPage(v, st.envelope + dx + dy)
+            Row.PAGE -> showPage(v, (st.envelope + dx + dy).coerceIn(0, SccEnvelopeKind.entries.size - 1))
             Row.LENGTH -> session.editSccEnvelope(slot, kind, "Set $name length") {
                 SccEnvelopes.withLength(kind, it, it.values.size + dx + COARSE * dy)
             }
@@ -275,14 +303,7 @@ object SccInstrumentView : SystemView() {
         val slot = st.instrument
         val empty = sound(session.song, st) == null
         when (row(st)) {
-            Row.SLOT -> if (empty) {
-                session.setSccInstrument(slot, defaultSccInstrument(slot), "New sound")
-                session.note("Sound ${hex2(slot)}: a new sound to start from (Preset picks another)")
-                publish(v)
-            } else {
-                publish(v)
-                session.note("Sound ${hex2(slot)} selected for entry")
-            }
+            Row.SLOT -> slotTap(v)
             Row.PRESET -> applyPreset(v, 1)
             Row.RESTART -> toggleRestart(v)
             Row.MODE -> toggleMode(v)
@@ -302,9 +323,30 @@ object SccInstrumentView : SystemView() {
         }
     }
 
+    /** Edit tapped on the slot strip: an empty slot gets a new sound to start from, a sound is selected for entry. */
+    internal fun slotTap(v: ViewController) {
+        val session = v.session
+        val slot = v.state.instrument
+        if (sound(session.song, v.state) == null) {
+            session.setSccInstrument(slot, defaultSccInstrument(slot), "New sound")
+            session.note("Sound ${hex2(slot)}: a new sound to start from (Preset picks another)")
+            publish(v)
+        } else {
+            publish(v)
+            session.note("Sound ${hex2(slot)} selected for entry")
+        }
+    }
+
+    /** Clear tapped on the slot strip: the slot is emptied, and notes naming it are refused. */
+    internal fun emptySlot(v: ViewController) {
+        val slot = v.state.instrument
+        if (v.session.setSccInstrument(slot, null, "Empty sound")) v.session.note("Sound ${hex2(slot)} is empty: notes naming it are refused")
+    }
+
     override fun clear(v: ViewController) {
         if (v.state.soundPanel("scc").editBlocked && v.editHeld) return
         if (!v.state.soundPanel("scc").advanced || v.state.instField == -1) {
+            if (v.state.instField == org.thortracker.system.panel.SoundFaceBinding.STRIP) emptySlot(v)
             if (v.state.instField == 1) v.session.editSccInstrument(v.state.instrument, "Rename sound") {
                 it.copy(name = ViewController.deleteChar(it.name, v.state.textPos))
             }
@@ -316,9 +358,7 @@ object SccInstrumentView : SystemView() {
         val slot = st.instrument
         val name = kind.label.lowercase()
         when (row(st)) {
-            Row.SLOT -> if (session.setSccInstrument(slot, null, "Empty sound")) {
-                session.note("Sound ${hex2(slot)} is empty: notes naming it are refused")
-            }
+            Row.SLOT -> emptySlot(v)
             Row.NAME -> session.editSccInstrument(slot, "Rename sound") { it.copy(name = ViewController.deleteChar(it.name, st.textPos)) }
             Row.PRESET -> session.setSccInstrument(slot, defaultSccInstrument(slot), "Reset sound")
             Row.LISTEN, Row.PAGE -> Unit
@@ -356,7 +396,6 @@ object SccInstrumentView : SystemView() {
         val slot = st.instrument
         val onEnvelope = row(st) in ENVELOPE_ROWS
         when (a) {
-            Action.PREV_CHANNEL, Action.NEXT_CHANNEL -> showPage(v, st.envelope + if (a == Action.NEXT_CHANNEL) 1 else -1)
             Action.COPY -> if (onEnvelope) session.copySccEnvelope(slot, kind) else session.copySccInstrument(slot)
             Action.PASTE -> session.pasteSccSound(slot, kind)
             Action.CUT -> if (onEnvelope) {
@@ -387,31 +426,50 @@ object SccInstrumentView : SystemView() {
         val row = row(st)
         val empty = sound(song, st) == null
         val name = kind(st).label.lowercase()
+        val listen = Hint(v.k(Action.AUDITION), "Listen on ${song.system.channels.getOrNull(st.listenChannel)?.name ?: ""}")
+        // Most important first, for a footer with room for three or four: move, change, the sound, Listen.
         when (row) {
             Row.SLOT -> {
-                h += Hint(v.lr(), "Sound slot"); h += Hint(v.editUd(), "$COARSE slots")
+                h += Hint(v.lr(), "Sound"); h += Hint(v.ud(), "Move")
                 h += Hint(v.k(Action.EDIT), if (empty) "Make a sound here" else "Use for entry")
+                h += Hint(v.editUd(), "$COARSE slots"); h += listen
                 h += Hint(v.k(Action.CLEAR), "Empty the slot")
             }
-            Row.NAME -> { h += Hint(v.lr(), "Letter position"); h += Hint(v.editLr(), "Change letter"); h += Hint(v.k(Action.CLEAR), "Delete letter") }
-            Row.PRESET -> { h += Hint(v.editLr(), "Start from a preset"); h += Hint(v.k(Action.CLEAR), "Default sound") }
-            Row.LISTEN -> h += Hint(v.lr(), "Channel Listen plays on")
-            Row.RESTART -> { h += Hint(v.k(Action.EDIT), "Restart the wave at each note on / off"); h += Hint(v.k(Action.CLEAR), "Off") }
-            Row.PAGE -> h += Hint(v.lr(), "Page")
-            Row.LENGTH -> { h += Hint(v.editLr(), "Steps ±1 (${v.ud()} ±$COARSE)"); h += Hint(v.k(Action.CLEAR), "Reset $name envelope") }
-            Row.LOOP -> { h += Hint(v.editLr(), "Loop start"); h += Hint(v.k(Action.CLEAR), "No loop") }
-            Row.RELEASE -> { h += Hint(v.editLr(), "Release step"); h += Hint(v.k(Action.CLEAR), "No release") }
-            Row.MODE -> h += Hint(v.k(Action.EDIT), "Relative / absolute")
+            Row.PAGE -> { h += Hint(v.lr(), "Page"); h += Hint(v.ud(), "Move"); h += Hint(v.channels(), "Sound"); h += listen }
             Row.STEPS -> {
                 h += Hint(v.lr(), "Step")
                 h += Hint(v.editUd(), if (kind(st) == SccEnvelopeKind.WAVE) "Wave number" else "Value")
                 h += Hint(v.editLr(), "Draw value along")
+                h += Hint(v.channels(), "Sound"); h += listen
                 h += Hint(v.k(Action.CLEAR), "Delete step")
             }
+            Row.NAME -> {
+                h += Hint(v.keys.dpad(), "Move"); h += Hint(v.editUd(), "Change letter"); h += Hint(v.editLr(), "Letter cursor")
+                h += Hint(v.k(Action.CLEAR), "Delete letter"); h += listen
+            }
+            Row.LISTEN -> { h += Hint(v.keys.dpad(), "Move"); h += Hint(v.editLr(), "Channel Listen plays on"); h += Hint(v.channels(), "Sound"); h += listen }
+            else -> {
+                h += Hint(v.keys.dpad(), "Move")
+                when (row) {
+                    Row.PRESET -> h += Hint(v.editLr(), "Start from a preset")
+                    Row.RESTART -> h += Hint(v.k(Action.EDIT), "Restart the wave at each note on / off")
+                    Row.LENGTH -> h += Hint(v.editLr(), "Steps ±1 (${v.ud()} ±$COARSE)")
+                    Row.LOOP -> h += Hint(v.editLr(), "Loop start")
+                    Row.RELEASE -> h += Hint(v.editLr(), "Release step")
+                    else -> h += Hint(v.k(Action.EDIT), "Relative / absolute")
+                }
+                h += Hint(v.channels(), "Sound")
+                h += listen
+                when (row) {
+                    Row.PRESET -> h += Hint(v.k(Action.CLEAR), "Default sound")
+                    Row.RESTART -> h += Hint(v.k(Action.CLEAR), "Off")
+                    Row.LENGTH -> h += Hint(v.k(Action.CLEAR), "Reset $name envelope")
+                    Row.LOOP -> h += Hint(v.k(Action.CLEAR), "No loop")
+                    Row.RELEASE -> h += Hint(v.k(Action.CLEAR), "No release")
+                    else -> Unit
+                }
+            }
         }
-        if (row == Row.PRESET || row == Row.RESTART || row == Row.LENGTH || row == Row.LOOP || row == Row.RELEASE || row == Row.MODE) h += Hint(v.lr(), "Sound slot")
-        h += Hint(v.channels(), "Page")
-        h += Hint(v.k(Action.AUDITION), "Listen on ${song.system.channels.getOrNull(st.listenChannel)?.name ?: ""}")
         h += Hint(v.octaves(), "Listen at ${song.system.noteName(v.defaultNote())}")
         h += Hint(v.copyPaste(), if (row in ENVELOPE_ROWS) "Copy/paste envelope" else "Copy/paste sound")
     }
@@ -430,26 +488,31 @@ object SccInstrumentView : SystemView() {
         val channels = keys.pair(Action.PREV_CHANNEL, Action.NEXT_CHANNEL)
         return listOf(
             "Sound face" to listOf(
-                ud to "Choose sound slot; $lr cycles face, name and musical controls",
-                keys.held(Action.EDIT, lr) to "Shape the selected control; on Name change a letter",
-                keys.held(Action.EDIT, ud) to "On Name move the caret; on a control adjust it",
+                keys.dpad() to "Move the cursor the way you press, as the page is laid out: $ud between the header (name and Sound / Advanced), " +
+                    "the sound strip and the controls, $lr along a row",
+                lr to "On the sound strip: choose the sound",
+                channels to "Previous / next sound, from anywhere on the page, on both faces",
+                keys.held(Action.EDIT, keys.dpad()) to "Shape the focused control; on the name $lr moves the letter cursor and $ud changes the letter; " +
+                    "$edit on Sound / Advanced switches face",
                 "Name" to "Tap the name to type it; switching slot, face or document cancels a pending rename",
                 "Paste" to "Sound accepts whole sounds; choose Advanced to paste an envelope into a precise destination",
                 "Advanced" to "Exact envelopes and raw wave tools remain here; complex wave sequences stay Custom",
                 "Shared waves" to "Selecting a wave changes only its pointer, never the stored samples. SCC 4/5 still share the last claimed wave; SCC+ channels are independent",
             ),
             "Instruments" to listOf(
-                ud to "Sound slot, name, preset, Listen channel, restart, page, length, loop, release (volume), mode (pitch), then the steps",
-                lr to "On settings: the sound slot; on the steps: move along them",
-                channels to "Pages: volume, arpeggio, pitch and wave envelopes",
-                "$edit on Slot" to "An empty slot gets a new sound (the first preset) to start from; $clear empties the slot (notes naming it are refused)",
+                keys.dpad() to "Advanced moves the same way: the sound strip, then the settings list on the left (name, preset, Listen channel, " +
+                    "restart, length, loop, release, mode) beside the display, whose page tabs run along its top over the envelope's steps",
+                lr to "On the page tabs: the page (volume, arpeggio, pitch and wave envelopes); on the steps: move along them; past either end, " +
+                    "what stands beside",
+                "$edit on the strip" to "An empty slot gets a new sound (the first preset) to start from; $clear empties the slot (notes naming it are refused)",
                 "Preset" to "${keys.held(Action.EDIT, lr)} replaces the sound with a starting sound; presets play the starter waves 01 onwards of the song, " +
                     "so edited starter waves change them too",
-                "Listen on" to "The channel $listen plays the sound on ($lr there); choosing a slot moves it to the channel that sound plays on most",
+                "Listen on" to "The channel $listen plays the sound on (${keys.held(Action.EDIT, lr)} there); choosing a slot moves it to the channel that sound plays on most",
                 "Restart" to "On: every note starts its wave at sample 0 (the chip's test-register bit 5 around the note's period write), so attacks " +
                     "sound the same; off: the wave runs on from wherever the channel's counter is",
                 keys.held(Action.EDIT, ud) to "On a step: raise / lower its value; past the last step it adds one",
-                keys.held(Action.EDIT, lr) to "On a step: carry its value to the next step (draws flat runs, adds steps at the end); on settings: change them",
+                keys.held(Action.EDIT, lr) to "On a step: carry its value to the next step (draws flat runs, adds steps at the end); on settings: change them; " +
+                    "on the name: the letter cursor (${keys.held(Action.EDIT, ud)} changes the letter); on the strip: the slot ($COARSE with ${keys.held(Action.EDIT, ud)})",
                 "$edit tap" to "Past the last step: add a step; on Restart and Mode: switch them",
                 "$clear tap" to "Delete the step (the wave envelope keeps at least one); on settings: reset that setting",
                 "$clear hold+$lr" to "Move along the steps by $COARSE",

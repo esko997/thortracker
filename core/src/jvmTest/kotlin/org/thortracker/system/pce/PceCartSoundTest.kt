@@ -15,6 +15,7 @@ import org.thortracker.editor.PaneZoom
 import org.thortracker.editor.ViewKind
 import org.thortracker.editor.ViewState
 import org.thortracker.model.Song
+import org.thortracker.system.panel.SoundFaceBinding
 import org.thortracker.system.pce.PceInstrumentView.Page
 import org.thortracker.system.pce.PceInstrumentView.Row
 import org.thortracker.ui.Align
@@ -300,7 +301,8 @@ class PceCartSoundTest {
     @Test
     fun theStripShowsARunOfTheSixtyFourSlotsThatFollowsTheSelection() {
         val r = rig(slot = 1)
-        assertEquals(14, r.painter.slotCount)
+        // The caps at the strip's ends make room for L1 and R1 as well as the arrows: one slot fewer than before.
+        assertEquals(13, r.painter.slotCount)
         assertEquals(0, r.painter.slotScroll)
         for (slot in listOf(1, 14, 15, 40, 64, 63, 51, 50, 2, 1)) {
             r.state.instrument = slot
@@ -1285,7 +1287,9 @@ class PceCartSoundTest {
         custom()
         for ((w, h, zoom) in listOf(displays[0], displays[4])) for (slot in listOf(CUSTOM, SEQUENCED_NOISE, SAMPLE, EMPTY)) for (page in pagesOf(slot)) {
             val r = Rig(w, h, zoom, Palette.CARTRIDGE, slot)
-            if (page == null) { r.state.instField = 3; r.draw() } else r.advanced(page, if (page.envelope == null) Row.SAMPLES else Row.STEPS)
+            // The custom sound's Sound face with the cursor on the strip, whose caps then name Left and Right.
+            if (page == null) { r.state.instField = if (slot == CUSTOM) SoundFaceBinding.STRIP else 3; r.draw() }
+            else r.advanced(page, if (page.envelope == null) Row.SAMPLES else Row.STEPS)
             r.now = 60_000
             r.draw()
             repeat(300) { r.painter.draw(r.px, r.bottom) }

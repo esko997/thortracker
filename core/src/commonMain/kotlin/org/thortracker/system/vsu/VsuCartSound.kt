@@ -10,6 +10,7 @@ import org.thortracker.model.Song
 import org.thortracker.system.fm.FmCartSweep
 import org.thortracker.system.fm.FmCartUsage
 import org.thortracker.system.panel.PanelDrag
+import org.thortracker.system.panel.SoundFaceBinding
 import org.thortracker.system.tia.TiaCartWords
 import org.thortracker.system.vsu.VsuInstrumentView.Page
 import org.thortracker.system.vsu.VsuInstrumentView.Row
@@ -41,12 +42,13 @@ import org.thortracker.ui.cart.Px
  * channel, or the player's pitch sweep. Under the eyes, beside the nose, stand the six lanes as lamps (Listen's on a
  * plate; the lanes a picture does not apply to dark) and the pitch the Listen note really gets.
  *
- * - Sound face: the headset over the six controls, which stand in one row, left to right in the order Left and Right
- *   walk them. The right eye shows the level, or with Motion focused the pitch; an eye with rows to spare (a tall
- *   canvas) shows both, one over the other.
- * - Advanced face: the settings list on the left, top to bottom in the order Up and Down walk it, and the headset on
- *   the right with the page tabs along its brow. A setting the Listen lane ignores is dimmed, its eye says why, and
- *   the description line says it in full.
+ * - Sound face: the headset over the six controls, which stand in one row. The right eye shows the level, or with
+ *   Motion focused the pitch; an eye with rows to spare (a tall canvas) shows both, one over the other.
+ * - Advanced face: the settings list on the left, and the headset on the right with the page tabs along its brow. A
+ *   setting the Listen lane ignores is dimmed, its eye says why, and the description line says it in full.
+ *
+ * The D-pad moves the cursor as these stand (the focus maps of [VsuSoundFace] and [VsuInstrumentView] follow this
+ * layout); the strip's caps show Left and Right while it is focused, L1 and R1 otherwise.
  *
  * Everything the screen says is read from the sound once, when it changes, and kept as numbers and strings; a frame
  * that changes nothing allocates nothing. Motion (a changed value's flash, the eyes following a heard note through
@@ -192,8 +194,6 @@ internal class VsuCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
     private var description = ""
 
     private var listenKeys = "X"
-    private var upKeys = "↑"
-    private var downKeys = "↓"
     private var leftKeys = "←"
     private var rightKeys = "→"
     private var editKeys = "A"
@@ -311,12 +311,10 @@ internal class VsuCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         )
 
         // The strip shows a run of the 64 slots that follows the selection; the bar under it says where the run stands.
-        val previous = if (friendly) upKeys else leftKeys
-        val next = if (friendly) downKeys else rightKeys
-        // Sound steps through the slots with Up and Down from any field; Advanced with Left and Right from the slot
-        // and the settings, while the rows that use those two themselves keep them.
-        val stepsSlots = friendly || st.instField == 0 || (st.instField > 0 && row != Row.NAME && row != Row.LISTEN && row != Row.PAGE)
-        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
+        // Left and Right step through the slots while the strip has the cursor; from anywhere else L1 and R1 do, and
+        // the caps at the strip's ends say which.
+        val strip = st.instField == if (friendly) SoundFaceBinding.STRIP else 0
+        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, leftKeys, rightKeys, strip, strip, held)
 
         val sounding = if (friendly) st.instField >= 2 else st.instField >= 1 && row != Row.NAME && row != Row.LISTEN && row != Row.PAGE
         val listening = actual != null && (ctl.auditionHeld || (ctl.editHeld && sounding && !panel().editBlocked))
@@ -351,10 +349,10 @@ internal class VsuCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         if (ctl.keys !== mKeys) {
             mKeys = ctl.keys
             listenKeys = ctl.k(Action.AUDITION).uppercase()
-            upKeys = ctl.k(Action.UP).uppercase()
-            downKeys = ctl.k(Action.DOWN).uppercase()
             leftKeys = ctl.k(Action.LEFT).uppercase()
             rightKeys = ctl.k(Action.RIGHT).uppercase()
+            chrome.idlePreviousKeys = ctl.k(Action.PREV_CHANNEL).uppercase()
+            chrome.idleNextKeys = ctl.k(Action.NEXT_CHANNEL).uppercase()
             editKeys = ctl.k(Action.EDIT)
             editLr = ctl.editLr()
             emptyHint = "${editKeys.uppercase()} MAKES ONE"
@@ -562,6 +560,7 @@ internal class VsuCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         if (st.instField == -1) return CartWords.MODE
         if (friendly) {
             if (st.instField == 1) return CartWords.NAME
+            if (st.instField == SoundFaceBinding.STRIP) return CartWords.slot(editKeys)
             // The Sound face shows an empty slot as the sound it would get, as the original does, and says so.
             if (actual == null) return VsuCartSoundWords.EMPTY_SOUND
             val n = (st.instField - 2).coerceIn(0, CONTROLS - 1)

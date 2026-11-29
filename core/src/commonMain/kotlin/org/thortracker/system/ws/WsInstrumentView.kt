@@ -12,6 +12,10 @@ import org.thortracker.input.Keymap
 import org.thortracker.model.Song
 import org.thortracker.system.SystemView
 import org.thortracker.system.fm.FmControls
+import org.thortracker.system.panel.FocusMap
+import org.thortracker.system.panel.SoundFaceBinding
+import org.thortracker.system.panel.SoundFocus
+import org.thortracker.system.panel.SoundScreen
 import org.thortracker.ui.PaneView
 import org.thortracker.ui.Painter
 
@@ -29,6 +33,12 @@ import org.thortracker.ui.Painter
  * [pages]), [ViewState.envStep] (the envelope step; size = append), [ViewState.listenChannel], [ViewState.dpcmSample]
  * (the sample list cursor), [ViewState.textPos] (names).
  * Holding Edit on a sound row sounds the instrument and every change restarts it, so edits are heard as made.
+ *
+ * The D-pad follows the Cartridge layout ([focusMap]): the mode tab, the slot strip, then the settings list on the
+ * left beside the display, whose page tabs run along its top and whose envelope steps (or, on the Sample page, the
+ * song's samples as a strip of tiles) stand under them. Left and Right pick the slot on the strip, the page on the
+ * tabs, the step on the steps and the sample on the tiles, and past the ends go on to what stands beside. L1/R1 pick
+ * the previous or next sound from anywhere; Edit+direction changes the focused value.
  */
 object WsInstrumentView : SystemView() {
     enum class Page(val label: String, val envelope: WsEnvelopeKind?) {
@@ -52,9 +62,6 @@ object WsInstrumentView : SystemView() {
     private val SOUND_ROWS = setOf(Row.KIND, Row.FEED, Row.PRESET, Row.WAVE, Row.SWEEP, Row.SWEEP_TIME, Row.TAP, Row.LFSR_RESET,
         Row.LENGTH, Row.LOOP, Row.RELEASE, Row.MODE, Row.SAMPLE, Row.ROOT, Row.RATE, Row.SAMPLE_LOOP, Row.LOOP_START, Row.BACKWARDS)
 
-    /** Rows where ←→ moves within the row (or has its own hint) rather than to another slot. */
-    private val LR_ROWS = setOf(Row.SLOT, Row.NAME, Row.LISTEN, Row.PAGE, Row.STEPS, Row.SAMPLES, Row.SAMPLE_NAME)
-
     /** Rows drawn as head settings (before the page). */
     val HEAD_ROWS = setOf(Row.SLOT, Row.NAME, Row.LISTEN, Row.KIND, Row.FEED, Row.PRESET, Row.WAVE, Row.SWEEP, Row.SWEEP_TIME,
         Row.TAP, Row.LFSR_RESET, Row.PAGE)
@@ -73,6 +80,7 @@ object WsInstrumentView : SystemView() {
     private val DMA_PAGES = listOf(Page.SAMPLE, Page.VOLUME)
     private val CPU_PAGES = listOf(Page.SAMPLE, Page.VOLUME, Page.ARPEGGIO, Page.PITCH)
     private val ROW_LISTS = arrayOfNulls<List<Row>>(16)
+    private val MAP_LISTS = arrayOfNulls<FocusMap>(16)
 
     fun pages(song: Song, state: ViewState): List<Page> {
         val ins = sound(song, state)
@@ -86,6 +94,12 @@ object WsInstrumentView : SystemView() {
     fun page(song: Song, state: ViewState): Page = pages(song, state).let { it[state.envelope.coerceIn(0, it.size - 1)] }
 
     fun rows(song: Song, state: ViewState): List<Row> {
+        val list = listIndex(song, state)
+        return ROW_LISTS[list] ?: buildRows(song, state).also { ROW_LISTS[list] = it }
+    }
+
+    /** Which of the sixteen row lists [rows] gives: the head rows the kind (and feed) has, and the page's own rows. */
+    private fun listIndex(song: Song, state: ViewState): Int {
         val ins = sound(song, state)
         val head = when (kind(song, state)) {
             WsKind.TONE -> 0
@@ -94,7 +108,19 @@ object WsInstrumentView : SystemView() {
         }
         val envelope = page(song, state).envelope
         val tail = if (envelope == null) (if (ins?.isDma == true) 3 else 2) else if (envelope == WsEnvelopeKind.PITCH) 1 else 0
-        return ROW_LISTS[head * 4 + tail] ?: buildRows(song, state).also { ROW_LISTS[head * 4 + tail] = it }
+        return head * 4 + tail
+    }
+
+    /**
+     * The Advanced face as the Cartridge draws it, one map per row list, made the first time it is needed: the
+     * settings list on the left (its first 42 hundredths), and on the display the page tabs level with the list's
+     * first row, the steps or the song's samples under them.
+     */
+    internal fun focusMap(song: Song, state: ViewState): FocusMap {
+        val list = listIndex(song, state)
+        return MAP_LISTS[list] ?: rows(song, state).let { rows ->
+            SoundScreen.beside(rows.size, 42, rows.indexOf(Row.PAGE), rows.indexOf(if (Row.STEPS in rows) Row.STEPS else Row.SAMPLES))
+        }.also { MAP_LISTS[list] = it }
     }
 
     private fun buildRows(song: Song, state: ViewState): List<Row> {
@@ -173,9 +199,10 @@ object WsInstrumentView : SystemView() {
         st.listenChannel = st.listenChannel.coerceIn(0, song.system.channels.size - 1)
         if (WsSoundFace.friendly(st)) st.listenChannel = listenChannel(song, st, sound(song, st))
         st.envelope = st.envelope.coerceIn(0, pages(song, st).size - 1)
-        st.instField = st.instField.coerceIn(-1, if (WsSoundFace.friendly(st)) WsSoundMacros.COUNT + 1 else rows(song, st).size - 1)
-        st.textPos = st.textPos.coerceIn(0, NAME_MAX - 1)
         WsSoundFace.settle(st)
+        st.instField = st.instField.coerceIn(if (WsSoundFace.friendly(st)) SoundFaceBinding.STRIP else -1,
+            if (WsSoundFace.friendly(st)) WsSoundMacros.COUNT + 1 else rows(song, st).size - 1)
+        st.textPos = st.textPos.coerceIn(0, NAME_MAX - 1)
         st.dpcmSample = st.dpcmSample.coerceIn(0, maxOf(0, song.ws.samples.size - 1))
         envelope(song, st)?.let { st.envStep = st.envStep.coerceIn(0, WsEnvelopes.lastStep(it)) }
     }
@@ -223,13 +250,16 @@ object WsInstrumentView : SystemView() {
         st.instField = rows.indexOf(row).takeIf { it >= 0 } ?: st.instField.coerceIn(0, rows.size - 1)
     }
 
-    /** Moves to another slot; Listen moves to the lane that slot plays on most, the sample list to its sample. */
-    internal fun moveSlot(v: ViewController, delta: Int) {
+    /**
+     * Moves to another slot; Listen moves to the lane that slot plays on most, the sample list to its sample. A held
+     * Edit ends there unless [block] is false (the strip's own Edit+direction, which goes on stepping).
+     */
+    internal fun moveSlot(v: ViewController, delta: Int, block: Boolean = true) {
         val st = v.state
         val slot = (st.instrument + delta).coerceIn(1, WsRules.SLOTS)
         if (slot == st.instrument) return
         st.soundPanel("ws").invalidate()
-        if (v.editHeld) { v.useEdit(); st.soundPanel("ws").editBlocked = true }
+        if (block && v.editHeld) { v.useEdit(); st.soundPanel("ws").editBlocked = true }
         val song = v.session.song
         val row = row(song, st)
         st.instrument = slot
@@ -239,28 +269,39 @@ object WsInstrumentView : SystemView() {
         publish(v)
     }
 
+    /**
+     * Advanced: bare directions move the cursor as the screen is laid out; Left and Right pick the slot on the strip,
+     * the page on the tabs, the step on the steps and the sample on the tiles, and past the ends go on to what stands
+     * beside. Edit+direction switches the face on the mode tab and otherwise changes the value.
+     */
     override fun direction(v: ViewController, dx: Int, dy: Int) {
         if (WsSoundFace.direction(v, dx, dy)) return
         val st = v.state
         val song = v.session.song
-        val rows = rows(song, st)
-        val row = row(song, st)
-        val e = envelope(song, st)
-        when {
-            v.editHeld -> { v.useEdit(); adjust(v, dx, dy) }
-            row == Row.STEPS && v.clearHeld -> { v.useClear(); if (e != null) st.envStep = (st.envStep + COARSE * dx).coerceIn(0, WsEnvelopes.lastStep(e)) }
-            dy != 0 -> {
-                st.instField = (st.instField - dy).coerceIn(0, rows.size - 1)
-                st.textPos = 0
-            }
-            row == Row.NAME -> st.textPos = (st.textPos + dx).coerceIn(0, NAME_MAX - 1)
-            row == Row.SAMPLE_NAME -> st.textPos = (st.textPos + dx).coerceIn(0, WsSample.MAX_NAME - 1)
-            row == Row.LISTEN -> st.listenChannel = (st.listenChannel + dx).mod(song.system.channels.size)
-            row == Row.PAGE -> showPage(v, st.envelope + dx)
-            row == Row.STEPS -> if (e != null) st.envStep = (st.envStep + dx).coerceIn(0, WsEnvelopes.lastStep(e))
-            row == Row.SAMPLES -> st.dpcmSample = (st.dpcmSample + dx).coerceIn(0, maxOf(0, song.ws.samples.size - 1))
-            else -> moveSlot(v, dx)
+        if (v.editHeld) {
+            v.useEdit()
+            if (st.instField == -1) { if (dx != 0) WsSoundFace.selectMode(v, dx > 0, true) } else adjust(v, dx, dy)
+            return
         }
+        if (st.instField >= 0) {
+            val row = row(song, st)
+            val e = envelope(song, st)
+            when {
+                row == Row.STEPS && v.clearHeld -> {
+                    v.useClear()
+                    if (e != null) st.envStep = (st.envStep + COARSE * dx).coerceIn(0, WsEnvelopes.lastStep(e))
+                    return
+                }
+                dx != 0 && row == Row.SLOT -> { moveSlot(v, dx); return }
+                dx != 0 && row == Row.PAGE && st.envelope + dx in pages(song, st).indices -> { showPage(v, st.envelope + dx); return }
+                dx != 0 && row == Row.STEPS && e != null && st.envStep + dx in 0..WsEnvelopes.lastStep(e) -> { st.envStep += dx; return }
+                dx != 0 && row == Row.SAMPLES && st.dpcmSample + dx in song.ws.samples.indices -> { st.dpcmSample += dx; return }
+            }
+        }
+        val next = SoundFocus.move(focusMap(song, st), st.soundPanel("ws"), SoundFocus.key(st.instField), dx, dy)
+        if (next == SoundFocus.NONE) return
+        st.instField = SoundFocus.field(next)
+        st.textPos = 0
     }
 
     private fun adjust(v: ViewController, dx: Int, dy: Int) {
@@ -270,12 +311,12 @@ object WsInstrumentView : SystemView() {
         val d = dx + dy
         val row = row(session.song, st)
         val changed = when (row) {
-            Row.SLOT -> { moveSlot(v, dx - COARSE * dy); false }
-            Row.NAME -> session.editWsInstrument(slot, "Rename sound") {
-                it.copy(name = NameEdit.edit(it.name, st.textPos, dx + 26 * dy, NAME_MAX))
+            Row.SLOT -> { moveSlot(v, dx + COARSE * dy, block = false); false }
+            Row.NAME -> if (dx != 0) { st.textPos = (st.textPos + dx).coerceIn(0, NAME_MAX - 1); false } else session.editWsInstrument(slot, "Rename sound") {
+                it.copy(name = NameEdit.edit(it.name, st.textPos, dy, NAME_MAX))
             }
             Row.LISTEN -> { st.listenChannel = (st.listenChannel + d).mod(session.song.system.channels.size); false }
-            Row.PAGE -> { showPage(v, st.envelope + d); false }
+            Row.PAGE -> { showPage(v, (st.envelope + d).coerceIn(0, pages(session.song, st).size - 1)); false }
             Row.KIND -> stepKind(v, d)
             Row.FEED -> if (d == 0) false else toggleFeed(v)
             Row.PRESET -> stepPreset(v, d)
@@ -314,8 +355,8 @@ object WsInstrumentView : SystemView() {
             }
             Row.BACKWARDS -> if (d == 0) false else session.editWsInstrument(slot, "Set backwards") { it.copy(backwards = !it.backwards) }
             Row.SAMPLES -> { st.dpcmSample = (st.dpcmSample + d).coerceIn(0, maxOf(0, session.song.ws.samples.size - 1)); false }
-            Row.SAMPLE_NAME -> session.editWsSample(st.dpcmSample, "Rename sample") {
-                it.copy(name = NameEdit.edit(it.name, st.textPos, dx + 26 * dy, WsSample.MAX_NAME))
+            Row.SAMPLE_NAME -> if (dx != 0) { st.textPos = (st.textPos + dx).coerceIn(0, WsSample.MAX_NAME - 1); false } else session.editWsSample(st.dpcmSample, "Rename sample") {
+                it.copy(name = NameEdit.edit(it.name, st.textPos, dy, WsSample.MAX_NAME))
             }
             Row.ADD -> false
         }
@@ -491,12 +532,7 @@ object WsInstrumentView : SystemView() {
         val slot = st.instrument
         val ins = sound(session.song, st)
         val changed = when (row) {
-            Row.SLOT -> {
-                if (ins == null) session.setWsInstrument(slot, defaultWsInstrument(slot), "New sound").also {
-                    session.note("Sound ${EditorSession.hex2(slot)}: a new tone sound to start from")
-                }
-                else { publish(v); session.note("Sound ${EditorSession.hex2(slot)} selected for entry"); false }
-            }
+            Row.SLOT -> slotTap(v)
             Row.KIND -> if (ins == null) session.setWsInstrument(slot, defaultWsInstrument(slot), "New sound") else stepKind(v, 1)
             Row.FEED -> toggleFeed(v)
             Row.PRESET -> { openPresets(v); false }
@@ -530,6 +566,27 @@ object WsInstrumentView : SystemView() {
         if (changed && v.auditionHeld) audition(v)
     }
 
+    /** Edit tapped on the slot strip: an empty slot gets a new tone sound to start from, a sound is selected for entry. */
+    internal fun slotTap(v: ViewController): Boolean {
+        val session = v.session
+        val slot = v.state.instrument
+        if (sound(session.song, v.state) == null) {
+            return session.setWsInstrument(slot, defaultWsInstrument(slot), "New sound").also {
+                session.note("Sound ${EditorSession.hex2(slot)}: a new tone sound to start from")
+            }
+        }
+        publish(v)
+        session.note("Sound ${EditorSession.hex2(slot)} selected for entry")
+        return false
+    }
+
+    /** Clear tapped on the slot strip: the slot is emptied, and notes naming it are refused. */
+    internal fun emptySlot(v: ViewController) {
+        val slot = v.state.instrument
+        v.session.setWsInstrument(slot, null, "Empty sound")
+        v.session.note("Sound ${EditorSession.hex2(slot)} is empty: notes naming it are refused")
+    }
+
     /** The sound plays the sample selected in the list. */
     internal fun useListedSample(v: ViewController): Boolean {
         val st = v.state
@@ -550,7 +607,7 @@ object WsInstrumentView : SystemView() {
         val ins = sound(song, st)
         val blank = defaultWsInstrument(slot, ins?.kind ?: WsKind.TONE).let { if (ins?.isDma == true) it.copy(feed = WsFeed.DMA) else it }
         when (row(song, st)) {
-            Row.SLOT -> session.setWsInstrument(slot, null, "Empty sound").also { session.note("Sound ${EditorSession.hex2(slot)} is empty: notes naming it are refused") }
+            Row.SLOT -> emptySlot(v)
             Row.NAME -> if (ins != null) session.setWsInstrument(slot, ins.copy(name = ViewController.deleteChar(ins.name, st.textPos)), "Rename sound")
             Row.KIND -> if (ins != null && ins.kind != WsKind.TONE) { session.setWsKind(slot, WsKind.TONE); keepPage(v, Row.KIND) }
             Row.FEED -> if (ins?.isDma == true) { session.setWsFeed(slot, WsFeed.CPU); keepPage(v, Row.FEED) }
@@ -604,10 +661,8 @@ object WsInstrumentView : SystemView() {
     override fun command(v: ViewController, a: Action): Boolean {
         val panel = v.state.soundPanel("ws")
         if (panel.editBlocked && v.editHeld) { v.useEdit(); return true }
-        if (WsSoundFace.friendly(v.state) && (a == Action.PREV_CHANNEL || a == Action.NEXT_CHANNEL)) {
-            WsSoundFace.cycleLane(v, if (a == Action.NEXT_CHANNEL) 1 else -1)
-            return true
-        }
+        // L1/R1 pick the previous or next sound from anywhere, on both faces.
+        if (WsSoundFace.shoulder(v, a)) return true
         if (a == Action.PASTE || a == Action.CUT || a == Action.DUPLICATE) {
             panel.invalidate()
             if (v.editHeld) { v.useEdit(); panel.editBlocked = true }
@@ -620,7 +675,6 @@ object WsInstrumentView : SystemView() {
         val kind = if (WsSoundFace.friendly(st)) null else envelopeKind(song, st)
         val onEnvelope = kind != null && row !in HEAD_ROWS
         when (a) {
-            Action.PREV_CHANNEL, Action.NEXT_CHANNEL -> showPage(v, st.envelope + if (a == Action.NEXT_CHANNEL) 1 else -1)
             Action.COPY -> if (onEnvelope) session.copyWsEnvelope(slot, kind!!) else session.copyWsInstrument(slot)
             Action.PASTE -> { session.pasteWs(slot, kind); if (!WsSoundFace.friendly(st)) keepPage(v, row) }
             Action.CUT -> if (onEnvelope) {
@@ -649,43 +703,74 @@ object WsInstrumentView : SystemView() {
         val song = v.session.song
         val row = row(song, st)
         val ins = sound(song, st)
+        val listen = Hint(v.k(Action.AUDITION), "Listen on ${song.system.channels.getOrNull(listenChannel(song, st, ins))?.name ?: ""}")
+        // Most important first, for a footer with room for three or four: move, change, the sound, Listen.
         when (row) {
             Row.SLOT -> {
-                h += Hint(v.lr(), "Sound slot"); h += Hint(v.editUd(), "$COARSE slots")
+                h += Hint(v.lr(), "Sound"); h += Hint(v.ud(), "Move")
                 h += Hint(v.k(Action.EDIT), if (ins == null) "Make a sound here" else "Use for entry")
+                h += Hint(v.editUd(), "$COARSE slots"); h += listen
                 h += Hint(v.k(Action.CLEAR), "Empty the slot")
             }
-            Row.NAME, Row.SAMPLE_NAME -> { h += Hint(v.lr(), "Letter position"); h += Hint(v.editLr(), "Change letter"); h += Hint(v.k(Action.CLEAR), "Delete letter") }
-            Row.LISTEN -> h += Hint(v.lr(), "Lane Listen plays on")
-            Row.PAGE -> h += Hint(v.lr(), "Page")
-            Row.KIND -> { h += Hint(v.editLr(), "Tone / noise / sample"); h += Hint(v.k(Action.CLEAR), "Tone") }
-            Row.FEED -> { h += Hint(v.k(Action.EDIT), "CPU / Sound DMA"); h += Hint(v.k(Action.CLEAR), "CPU") }
-            Row.PRESET -> { h += Hint(v.editLr(), "Start from a preset"); h += Hint(v.k(Action.EDIT), "Presets list"); h += Hint(v.k(Action.CLEAR), "Default sound") }
-            Row.WAVE -> { h += Hint(v.editLr(), "Wave"); h += Hint(v.k(Action.EDIT), "Show in the Wave view"); h += Hint(v.k(Action.CLEAR), "Wave 00") }
-            Row.SWEEP -> { h += Hint(v.editLr(), "Sweep ±1 (${v.ud()} ±16)"); h += Hint(v.k(Action.CLEAR), "No sweep") }
-            Row.SWEEP_TIME -> { h += Hint(v.editLr(), "Sweep time"); h += Hint(v.k(Action.CLEAR), "0") }
-            Row.TAP -> { h += Hint(v.editLr(), "Tap mode 0-7"); h += Hint(v.k(Action.CLEAR), "Mode 0") }
-            Row.LFSR_RESET -> { h += Hint(v.k(Action.EDIT), "Reset on / off"); h += Hint(v.k(Action.CLEAR), "Off") }
-            Row.LENGTH -> { h += Hint(v.editLr(), "Steps ±1 (${v.ud()} ±$COARSE)"); h += Hint(v.k(Action.CLEAR), "Empty envelope") }
-            Row.LOOP -> { h += Hint(v.editLr(), "Loop start"); h += Hint(v.k(Action.CLEAR), "No loop") }
-            Row.RELEASE -> { h += Hint(v.editLr(), "Release step"); h += Hint(v.k(Action.CLEAR), "No release") }
-            Row.MODE -> h += Hint(v.k(Action.EDIT), "Relative / absolute")
+            Row.PAGE -> { h += Hint(v.lr(), "Page"); h += Hint(v.ud(), "Move"); h += Hint(v.channels(), "Sound"); h += listen }
             Row.STEPS -> {
                 h += Hint(v.lr(), "Step"); h += Hint(v.editUd(), "Value"); h += Hint(v.editLr(), "Draw value along")
-                h += Hint(v.k(Action.CLEAR), "Delete step")
+                h += Hint(v.channels(), "Sound"); h += listen; h += Hint(v.k(Action.CLEAR), "Delete step")
             }
-            Row.SAMPLE -> { h += Hint(v.editLr(), "Sample (${v.ud()} ±4)"); h += Hint(v.k(Action.CLEAR), "First sample") }
-            Row.ROOT -> { h += Hint(v.editLr(), "Root note (${v.ud()} octave)"); h += Hint(v.k(Action.CLEAR), "C-4") }
-            Row.RATE -> { h += Hint(v.editLr(), "4000 / 6000 / 12000 / 24000 Hz"); h += Hint(v.k(Action.CLEAR), "6000 Hz") }
-            Row.SAMPLE_LOOP -> { h += Hint(v.k(Action.EDIT), "Loop on / off"); h += Hint(v.k(Action.CLEAR), "Off") }
-            Row.LOOP_START -> { h += Hint(v.editLr(), "Frame ±1 (${v.ud()} coarse)"); h += Hint(v.k(Action.CLEAR), "Frame 0") }
-            Row.BACKWARDS -> { h += Hint(v.k(Action.EDIT), "Backwards on / off"); h += Hint(v.k(Action.CLEAR), "Off") }
-            Row.SAMPLES -> { h += Hint(v.lr(), "Sample"); h += Hint(v.k(Action.EDIT), "Play it in this sound"); h += Hint(v.k(Action.CLEAR), "Delete sample") }
-            Row.ADD -> h += Hint(v.k(Action.EDIT), "Starter kit or .wav file")
+            Row.SAMPLES -> {
+                h += Hint(v.lr(), "Sample"); h += Hint(v.ud(), "Move"); h += Hint(v.k(Action.EDIT), "Play it in this sound")
+                h += Hint(v.channels(), "Sound"); h += listen; h += Hint(v.k(Action.CLEAR), "Delete sample")
+            }
+            Row.NAME, Row.SAMPLE_NAME -> {
+                h += Hint(v.keys.dpad(), "Move"); h += Hint(v.editUd(), "Change letter"); h += Hint(v.editLr(), "Letter cursor")
+                h += Hint(v.k(Action.CLEAR), "Delete letter"); h += listen
+            }
+            Row.LISTEN -> { h += Hint(v.keys.dpad(), "Move"); h += Hint(v.editLr(), "Lane Listen plays on"); h += Hint(v.channels(), "Sound"); h += listen }
+            else -> {
+                h += Hint(v.keys.dpad(), "Move")
+                when (row) {
+                    Row.KIND -> h += Hint(v.editLr(), "Tone / noise / sample")
+                    Row.FEED -> h += Hint(v.k(Action.EDIT), "CPU / Sound DMA")
+                    Row.PRESET -> { h += Hint(v.editLr(), "Start from a preset"); h += Hint(v.k(Action.EDIT), "Presets list") }
+                    Row.WAVE -> { h += Hint(v.editLr(), "Wave"); h += Hint(v.k(Action.EDIT), "Show in the Wave view") }
+                    Row.SWEEP -> h += Hint(v.editLr(), "Sweep ±1 (${v.ud()} ±16)")
+                    Row.SWEEP_TIME -> h += Hint(v.editLr(), "Sweep time")
+                    Row.TAP -> h += Hint(v.editLr(), "Tap mode 0-7")
+                    Row.LFSR_RESET -> h += Hint(v.k(Action.EDIT), "Reset on / off")
+                    Row.LENGTH -> h += Hint(v.editLr(), "Steps ±1 (${v.ud()} ±$COARSE)")
+                    Row.LOOP -> h += Hint(v.editLr(), "Loop start")
+                    Row.RELEASE -> h += Hint(v.editLr(), "Release step")
+                    Row.MODE -> h += Hint(v.k(Action.EDIT), "Relative / absolute")
+                    Row.SAMPLE -> h += Hint(v.editLr(), "Sample (${v.ud()} ±4)")
+                    Row.ROOT -> h += Hint(v.editLr(), "Root note (${v.ud()} octave)")
+                    Row.RATE -> h += Hint(v.editLr(), "4000 / 6000 / 12000 / 24000 Hz")
+                    Row.SAMPLE_LOOP -> h += Hint(v.k(Action.EDIT), "Loop on / off")
+                    Row.LOOP_START -> h += Hint(v.editLr(), "Frame ±1 (${v.ud()} coarse)")
+                    Row.BACKWARDS -> h += Hint(v.k(Action.EDIT), "Backwards on / off")
+                    else -> h += Hint(v.k(Action.EDIT), "Starter kit or .wav file")
+                }
+                h += Hint(v.channels(), "Sound")
+                h += listen
+                when (row) {
+                    Row.KIND -> h += Hint(v.k(Action.CLEAR), "Tone")
+                    Row.FEED -> h += Hint(v.k(Action.CLEAR), "CPU")
+                    Row.PRESET -> h += Hint(v.k(Action.CLEAR), "Default sound")
+                    Row.WAVE -> h += Hint(v.k(Action.CLEAR), "Wave 00")
+                    Row.SWEEP -> h += Hint(v.k(Action.CLEAR), "No sweep")
+                    Row.SWEEP_TIME -> h += Hint(v.k(Action.CLEAR), "0")
+                    Row.TAP -> h += Hint(v.k(Action.CLEAR), "Mode 0")
+                    Row.LFSR_RESET, Row.SAMPLE_LOOP, Row.BACKWARDS -> h += Hint(v.k(Action.CLEAR), "Off")
+                    Row.LENGTH -> h += Hint(v.k(Action.CLEAR), "Empty envelope")
+                    Row.LOOP -> h += Hint(v.k(Action.CLEAR), "No loop")
+                    Row.RELEASE -> h += Hint(v.k(Action.CLEAR), "No release")
+                    Row.SAMPLE -> h += Hint(v.k(Action.CLEAR), "First sample")
+                    Row.ROOT -> h += Hint(v.k(Action.CLEAR), "C-4")
+                    Row.RATE -> h += Hint(v.k(Action.CLEAR), "6000 Hz")
+                    Row.LOOP_START -> h += Hint(v.k(Action.CLEAR), "Frame 0")
+                    else -> Unit
+                }
+            }
         }
-        if (row !in LR_ROWS) h += Hint(v.lr(), "Sound slot")
-        h += Hint(v.channels(), "Page")
-        h += Hint(v.k(Action.AUDITION), "Listen on ${song.system.channels.getOrNull(listenChannel(song, st, ins))?.name ?: ""}")
         h += Hint(v.octaves(), "Listen at ${song.system.noteName(v.defaultNote())}")
         h += Hint(v.copyPaste(), if (envelopeKind(song, st) != null && row !in HEAD_ROWS) "Copy/paste envelope" else "Copy/paste sound")
     }
@@ -700,23 +785,29 @@ object WsInstrumentView : SystemView() {
         val channels = keys.pair(Action.PREV_CHANNEL, Action.NEXT_CHANNEL)
         val editLr = keys.held(Action.EDIT, lr)
         val editUd = keys.held(Action.EDIT, ud)
+        val dpad = keys.dpad()
         return listOf(
             "Sound face" to listOf(
-                ud to "Choose an instrument slot. $lr chooses Voice, source, Contour, motion/tuning, playback/Listen lane, Name and Sound/Advanced",
-                editLr to "Shape the selected control; on Name change a letter, ${keys.held(Action.EDIT, ud)} moves the letter cursor",
-                channels to "Choose a compatible audition lane without changing the sound. $listen listens; octave shortcuts set its pitch",
+                dpad to "Move the cursor the way you press, as the page is laid out: $ud between the header (name and Sound / Advanced), " +
+                    "the sound strip and the controls (Voice, source, Contour, motion, Lane), $lr along a row",
+                lr to "On the sound strip: choose the sound",
+                channels to "Previous / next sound, from anywhere on the page, on both faces",
+                keys.held(Action.EDIT, dpad) to "Shape the focused control; on Lane choose a lane the sound fits to listen on; on the name $lr moves " +
+                    "the letter cursor and $ud changes the letter. $listen listens; octave shortcuts set its pitch",
                 "Voice" to "Wave, Noise, CPU sample${if (color) " or Color DMA" else ""}; inactive settings stay intact. Add recordings under Advanced / Sample",
                 "Contour" to "Held, Pluck, Soft pluck or Swell replace only the volume program, keeping its peak. Custom stays exact until you choose",
                 "Source / motion" to "Choose existing waves or recordings, or a noise texture; sequences retain ownership in Advanced. Bend works on CH3 only",
                 "Touch" to "Tap Name for text entry, or move across a control rail. Small panes page with < and >; - and + move slots. Each drag is one Undo",
-                "Advanced" to "All precise pages remain available. Switching faces never edits the patch; on Advanced's first row, $ud reaches the face selector",
+                "Advanced" to "All precise pages remain available. Switching faces never edits the patch; $edit on Sound / Advanced switches",
             ),
             "Advanced instruments" to listOfNotNull(
-                ud to "Sound slot, name, Listen lane, kind, ${if (color) "feed (samples), " else ""}preset, the kind's settings, page, then the page's settings",
-                lr to "On settings: the sound slot; on envelope steps: the step; on the sample list: the sample",
-                channels to "Pages. Tone: Volume, Arpeggio, Pitch, Wave seq. Noise: Volume, Arpeggio, Pitch, Tap seq. Sample: Sample, Volume, " +
-                    "Arpeggio, Pitch${if (color) " (Sound DMA: Sample, Volume)" else ""}",
-                "Listen on" to "The lane $listen plays the sound on; a sound plays only where it fits (noise on CH4, mono samples on CH2" +
+                dpad to "Advanced moves the same way: the sound strip, then the settings list on the left (name, Listen lane, kind, " +
+                    "${if (color) "feed (samples), " else ""}preset, the kind's and the page's settings) beside the display, whose page tabs run " +
+                    "along its top over the envelope's steps (on the Sample page, the song's samples)",
+                lr to "On the page tabs: the page. Tone: Volume, Arpeggio, Pitch, Wave seq. Noise: Volume, Arpeggio, Pitch, Tap seq. Sample: " +
+                    "Sample, Volume, Arpeggio, Pitch${if (color) " (Sound DMA: Sample, Volume)" else ""}. On the steps and the samples: the step, " +
+                    "the sample; past either end, what stands beside",
+                "Listen on" to "The lane $listen plays the sound on ($editLr changes it); a sound plays only where it fits (noise on CH4, mono samples on CH2" +
                     (if (color) ", any sample on Hyper Voice" else "") + "), else on the first lane it fits. Holding $edit on a setting sounds " +
                     "the sound and every change restarts it",
                 "Kind" to "Tone: a 32-step, 4-bit wave at the note's pitch (CH1-CH4). Noise: channel 4's LFSR (CH4). Sample: 8-bit " +
@@ -729,9 +820,9 @@ object WsInstrumentView : SystemView() {
                     "Negative values fall, positive rise",
                 "Tap mode" to "Channel 4's LFSR taps: mode 0 is white noise (32767 steps), 1-7 shorter sequences (1953 to 28 steps) that buzz " +
                     "at a pitch. LFSR reset restarts the sequence at each note, so every hit sounds the same",
-                editLr to "Change the value ($editUd in bigger steps)",
-                "$clear tap" to "The setting's default; on Slot: empty the slot (notes naming it are refused)",
-                "$edit on Slot" to "An empty slot gets a new tone sound to start from",
+                editLr to "Change the value ($editUd in bigger steps, $COARSE slots on the strip); on a name $lr moves the letter cursor and $ud changes the letter",
+                "$clear tap" to "The setting's default; on the sound strip: empty the slot (notes naming it are refused)",
+                "$edit on the strip" to "An empty slot gets a new tone sound to start from",
             ),
             "Envelopes" to listOf(
                 editUd to "On a step: raise / lower its value; past the last step it adds one",

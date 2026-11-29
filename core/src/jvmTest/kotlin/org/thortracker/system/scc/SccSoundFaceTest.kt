@@ -11,6 +11,7 @@ import org.thortracker.editor.ViewController
 import org.thortracker.editor.ViewKind
 import org.thortracker.editor.ViewState
 import org.thortracker.system.nes.NesEnvelope
+import org.thortracker.system.panel.SoundFaceBinding
 import org.thortracker.ui.Align
 import org.thortracker.ui.Face
 import org.thortracker.ui.PaneView
@@ -90,19 +91,24 @@ class SccSoundFaceTest {
         val v = view(s, 0)
         val before = s.song
         v.normalise(); assertEquals(2, v.state.instField)
-        v.tap(Action.DOWN); assertEquals(2, v.state.instrument)
-        v.tap(Action.UP); assertEquals(1, v.state.instrument)
-        for (field in listOf(3, 4, 5, 6, -1, 1, 2)) {
+        // The D-pad follows the screen: Up to the strip, where Left and Right choose the sound; Down back to the
+        // controls, which Left and Right walk along their row.
+        v.tap(Action.UP); assertEquals(SoundFaceBinding.STRIP, v.state.instField)
+        v.tap(Action.RIGHT); assertEquals(2, v.state.instrument)
+        v.tap(Action.LEFT); assertEquals(1, v.state.instrument)
+        v.tap(Action.DOWN); assertEquals(2, v.state.instField)
+        for (field in listOf(3, 4, 5, 6, 6)) {
             v.tap(Action.RIGHT); assertEquals(field, v.state.instField)
         }
         assertSame(before, s.song)
+        // On the name Edit+Left/Right move the letter cursor and Edit+Up/Down change the letter.
         v.state.instField = 1
         v.press(Action.EDIT)
-        repeat(100) { v.tap(Action.DOWN) }
+        repeat(100) { v.tap(Action.RIGHT) }
         assertEquals(EditorSession.MAX_NAME - 1, v.state.textPos)
-        repeat(100) { v.tap(Action.UP) }
+        repeat(100) { v.tap(Action.LEFT) }
         assertEquals(0, v.state.textPos)
-        v.tap(Action.RIGHT); v.release(Action.EDIT)
+        v.tap(Action.UP); v.release(Action.EDIT)
         assertEquals(before.sccInstrument(1), s.song.sccInstrument(1)!!.copy(name = "Keep wave"))
         s.undo(); assertSame(before, s.song)
         v.state.instField = 3
@@ -111,7 +117,7 @@ class SccSoundFaceTest {
         s.undo(); assertSame(before, s.song)
         v.state.instField = -1
         v.tap(Action.EDIT); assertTrue(v.state.soundPanel("scc").advanced)
-        v.tap(Action.LEFT); assertFalse(v.state.soundPanel("scc").advanced)
+        v.press(Action.EDIT); v.tap(Action.LEFT); v.release(Action.EDIT); assertFalse(v.state.soundPanel("scc").advanced)
         assertSame(before, s.song)
     }
 
@@ -276,7 +282,7 @@ class SccSoundFaceTest {
             assertTrue(s.message!!.contains("Advanced"))
         }
         s.copySccInstrument(1)
-        v.tap(Action.DOWN); v.tap(Action.PASTE)
+        v.tap(Action.NEXT_CHANNEL); v.tap(Action.PASTE)
         assertEquals(s.song.sccInstrument(1), s.song.sccInstrument(2))
     }
 
