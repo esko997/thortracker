@@ -386,8 +386,9 @@ class NesInstrumentViewTest {
     @Test
     fun switchingSystemsKeepsSelectionBankInRange() {
         val gb = EditorSession(GbSystem.blank())
-        val sounds = ViewController(gb, ViewState(kind = ViewKind.INSTRUMENT))
-        sounds.tap(Action.NEXT_CHANNEL); sounds.tap(Action.NEXT_CHANNEL) // GB noise bank
+        // The Game Boy's bank tabs: Right steps the bank (L1/R1 now pick the sound).
+        val sounds = ViewController(gb, ViewState(kind = ViewKind.INSTRUMENT, instField = org.thortracker.system.gb.GbSoundView.BANK_FIELD))
+        sounds.tap(Action.RIGHT); sounds.tap(Action.RIGHT) // GB noise bank
         assertEquals(2, gb.selection.bank)
         gb.replaceSong(NesSystem.blank())
         assertEquals("the NES has one bank", 0, gb.selection.bank)
