@@ -127,10 +127,11 @@ class VsuSoundFaceTest {
         assertEquals(2, v.state.instField)
         v.tap(Action.RIGHT)
         assertEquals(3, v.state.instField)
-        v.tap(Action.DOWN)
+        // R1 / L1 choose the next / previous sound and keep the control.
+        v.tap(Action.NEXT_CHANNEL)
         assertEquals(2, v.state.instrument)
         assertEquals(3, v.state.instField)
-        v.tap(Action.UP)
+        v.tap(Action.PREV_CHANNEL)
         assertSame(before, s.song)
         v.state.instField = 7
         v.edit(Action.LEFT, Action.LEFT)
@@ -154,7 +155,7 @@ class VsuSoundFaceTest {
         assertSame(before, s.song)
         v.state.instField = 1
         v.state.textPos = VsuInstrumentView.NAME_MAX - 1
-        v.edit(Action.DOWN, Action.DOWN)
+        v.edit(Action.RIGHT, Action.RIGHT)
         assertEquals(VsuInstrumentView.NAME_MAX - 1, v.state.textPos)
     }
 
@@ -357,7 +358,8 @@ class VsuSoundFaceTest {
         assertFalse(panel.state.soundPanel("vsu").advanced)
         panel.tap(panel.painter.nameTarget())
         assertEquals(1, panel.state.instField)
-        panel.pane.controller.edit(Action.RIGHT)
+        // On the name Edit+Up changes the letter (Edit+Left/Right move the letter cursor).
+        panel.pane.controller.edit(Action.UP)
         assertNotEquals(before, s.song)
         s.undo()
         assertSame(before, s.song)

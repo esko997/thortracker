@@ -97,7 +97,7 @@ internal class SccInstrumentPainter(v: PaneView) : Painter(v) {
         val col = ink.palette.channel(st.listenChannel)
         val row = SccInstrumentView.row(st)
         rowRects.clear()
-        val left = drawSidebar(c, area, col, row == Row.SLOT)
+        val left = drawSidebar(c, area, col, st.instField == 0)
         val top = left.top
 
 

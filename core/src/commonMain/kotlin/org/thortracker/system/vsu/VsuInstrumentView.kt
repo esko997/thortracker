@@ -13,6 +13,10 @@ import org.thortracker.input.Keymap
 import org.thortracker.model.Song
 import org.thortracker.system.SystemView
 import org.thortracker.system.fm.FmControls
+import org.thortracker.system.panel.FocusMap
+import org.thortracker.system.panel.SoundFaceBinding
+import org.thortracker.system.panel.SoundFocus
+import org.thortracker.system.panel.SoundScreen
 import org.thortracker.ui.PaneView
 import org.thortracker.ui.Painter
 
@@ -24,6 +28,11 @@ import org.thortracker.ui.Painter
  * *Pitch sweep*: the player's software sweep (start, end, speed). Fields a lane ignores are shown dimmed with the reason.
  * State: [ViewState.instrument], [ViewState.instField] (a [Row] of [rows]), [ViewState.envelope] (the [Page]) and
  * [ViewState.listenChannel]. Holding Edit on a sound row sounds the instrument and every change restarts it.
+ *
+ * The D-pad follows the Cartridge layout ([focusMap]): the mode tab, the slot strip, then the settings list on the
+ * left beside the visor, whose page tabs are the one thing to focus there. Left and Right pick the slot on the strip
+ * and the page on the tabs, and past the ends go on to what stands beside; L1/R1 pick the previous or next sound from
+ * anywhere; Edit+direction changes the focused value.
  */
 object VsuInstrumentView : SystemView() {
     enum class Page(val label: String) { SOUND("Sound"), WAVE5("Sweep/Mod"), PITCH("Pitch sweep") }
@@ -65,6 +74,18 @@ object VsuInstrumentView : SystemView() {
 
     fun rows(state: ViewState): List<Row> = ROWS.getValue(page(state))
 
+    /**
+     * The Advanced face as the Cartridge draws it, one map per page: the settings list on the left (its first 42
+     * hundredths) beside the visor, whose page tabs stand beside the whole list.
+     */
+    private val MAPS = Array(Page.entries.size) { p ->
+        val rows = ROWS.getValue(Page.entries[p])
+        SoundScreen.beside(rows.size, 42, rows.indexOf(Row.PAGE))
+    }
+
+    /** The Advanced face's map for the page shown. */
+    internal fun focusMap(state: ViewState): FocusMap = MAPS[page(state).ordinal]
+
     fun row(state: ViewState): Row = rows(state).let { it[state.instField.coerceIn(0, it.size - 1)] }
 
     fun sound(song: Song, state: ViewState): VsuInstrument? = song.vsuInstrument(state.instrument)
@@ -90,9 +111,10 @@ object VsuInstrumentView : SystemView() {
         val st = v.state
         st.instrument = st.instrument.coerceIn(1, VsuSystem.SLOTS)
         st.envelope = st.envelope.coerceIn(0, Page.entries.size - 1)
-        st.instField = st.instField.coerceIn(-1, if (VsuSoundFace.friendly(st)) VsuSoundMacros.COUNT + 1 else rows(st).size - 1)
-        st.textPos = st.textPos.coerceIn(0, NAME_MAX - 1)
         VsuSoundFace.settle(st)
+        st.instField = st.instField.coerceIn(if (VsuSoundFace.friendly(st)) SoundFaceBinding.STRIP else -1,
+            if (VsuSoundFace.friendly(st)) VsuSoundMacros.COUNT + 1 else rows(st).size - 1)
+        st.textPos = st.textPos.coerceIn(0, NAME_MAX - 1)
         st.listenChannel = st.listenChannel.coerceIn(0, VsuPlayerImage.CHANNELS - 1)
     }
 
@@ -127,30 +149,43 @@ object VsuInstrumentView : SystemView() {
         st.instField = rows.indexOf(row).takeIf { it >= 0 } ?: rows.indexOf(Row.PAGE)
     }
 
-    /** Moves to another slot; Listen moves to the lane that slot plays on most. */
-    internal fun moveSlot(v: ViewController, delta: Int) {
+    /**
+     * Moves to another slot; Listen moves to the lane that slot plays on most. A held Edit ends there unless [block]
+     * is false (the strip's own Edit+direction, which goes on stepping).
+     */
+    internal fun moveSlot(v: ViewController, delta: Int, block: Boolean = true) {
         val st = v.state
         val slot = (st.instrument + delta).coerceIn(1, VsuSystem.SLOTS)
         if (slot == st.instrument) return
         st.soundPanel("vsu").invalidate()
-        if (v.editHeld) { v.useEdit(); st.soundPanel("vsu").editBlocked = true }
+        if (block && v.editHeld) { v.useEdit(); st.soundPanel("vsu").editBlocked = true }
         st.instrument = slot
         FmControls.mostUsedChannel(v.session.song, slot)?.let { st.listenChannel = it }
         publish(v)
     }
 
+    /**
+     * Advanced: bare directions move the cursor as the screen is laid out; Left and Right pick the slot on the strip and
+     * the page on the tabs, and past the ends go on to what stands beside. Edit+direction switches the face on the mode
+     * tab and otherwise changes the value.
+     */
     override fun direction(v: ViewController, dx: Int, dy: Int) {
         if (VsuSoundFace.direction(v, dx, dy)) return
         val st = v.state
-        val rows = rows(st)
-        when {
-            v.editHeld -> { v.useEdit(); adjust(v, dx, dy) }
-            dy != 0 -> { st.instField = (st.instField - dy).coerceIn(0, rows.size - 1); st.textPos = 0 }
-            row(st) == Row.NAME -> st.textPos = (st.textPos + dx).coerceIn(0, NAME_MAX - 1)
-            row(st) == Row.LISTEN -> st.listenChannel = (st.listenChannel + dx).mod(VsuPlayerImage.CHANNELS)
-            row(st) == Row.PAGE -> showPage(v, st.envelope + dx)
-            else -> moveSlot(v, dx)
+        if (v.editHeld) {
+            v.useEdit()
+            if (st.instField == -1) { if (dx != 0) VsuSoundFace.selectMode(v, dx > 0, true) } else adjust(v, dx, dy)
+            return
         }
+        if (st.instField >= 0 && dx != 0) {
+            val row = row(st)
+            if (row == Row.SLOT) { moveSlot(v, dx); return }
+            if (row == Row.PAGE && st.envelope + dx in Page.entries.indices) { showPage(v, st.envelope + dx); return }
+        }
+        val next = SoundFocus.move(focusMap(st), st.soundPanel("vsu"), SoundFocus.key(st.instField), dx, dy)
+        if (next == SoundFocus.NONE) return
+        st.instField = SoundFocus.field(next)
+        st.textPos = 0
     }
 
     private fun adjust(v: ViewController, dx: Int, dy: Int) {
@@ -159,10 +194,11 @@ object VsuInstrumentView : SystemView() {
         val slot = st.instrument
         val d = dx + dy
         val changed = when (val row = row(st)) {
-            Row.SLOT -> { moveSlot(v, dx - COARSE * dy); false }
-            Row.NAME -> session.editVsuInstrument(slot, "Rename sound") { it.copy(name = NameEdit.edit(it.name, st.textPos, dx + 26 * dy, NAME_MAX)) }
+            Row.SLOT -> { moveSlot(v, dx + COARSE * dy, block = false); false }
+            Row.NAME -> if (dx != 0) { st.textPos = (st.textPos + dx).coerceIn(0, NAME_MAX - 1); false }
+                else session.editVsuInstrument(slot, "Rename sound") { it.copy(name = NameEdit.edit(it.name, st.textPos, dy, NAME_MAX)) }
             Row.LISTEN -> { st.listenChannel = (st.listenChannel + d).mod(VsuPlayerImage.CHANNELS); false }
-            Row.PAGE -> { showPage(v, st.envelope + d); false }
+            Row.PAGE -> { showPage(v, (st.envelope + d).coerceIn(0, Page.entries.size - 1)); false }
             Row.PRESET -> applyPreset(v, d, null)
             Row.FM_PRESET -> applyPreset(v, d, VsuPresets.Category.WAVE5)
             else -> session.editVsuInstrument(slot, "Set ${row.label.lowercase()}") { step(it, row, dx, dy) }.also { if (it) fieldNote(v) }
@@ -268,10 +304,7 @@ object VsuInstrumentView : SystemView() {
         val slot = st.instrument
         val empty = sound(session.song, st) == null
         val changed = when {
-            row == Row.SLOT -> {
-                if (empty) session.setVsuInstrument(slot, defaultVsuInstrument(slot), "New sound").also { session.note("Sound ${EditorSession.hex2(slot)}: a new sound to start from") }
-                else { publish(v); session.note("Sound ${EditorSession.hex2(slot)} selected for entry"); false }
-            }
+            row == Row.SLOT -> slotTap(v)
             row == Row.PRESET -> applyPreset(v, 1, null)
             row == Row.FM_PRESET -> applyPreset(v, 1, VsuPresets.Category.WAVE5)
             row in TOGGLES -> session.editVsuInstrument(slot, "Set ${row.label.lowercase()}") { step(it, row, 1, 0) }.also { if (it) fieldNote(v) }
@@ -279,6 +312,25 @@ object VsuInstrumentView : SystemView() {
             else -> false
         }
         if (changed && v.auditionHeld) audition(v)
+    }
+
+    /** Edit tapped on the slot strip: an empty slot gets a new sound to start from, a sound is selected for entry. */
+    internal fun slotTap(v: ViewController): Boolean {
+        val session = v.session
+        val slot = v.state.instrument
+        if (sound(session.song, v.state) == null) {
+            return session.setVsuInstrument(slot, defaultVsuInstrument(slot), "New sound").also { session.note("Sound ${EditorSession.hex2(slot)}: a new sound to start from") }
+        }
+        publish(v)
+        session.note("Sound ${EditorSession.hex2(slot)} selected for entry")
+        return false
+    }
+
+    /** Clear tapped on the slot strip: the slot is emptied, and notes naming it are refused. */
+    internal fun emptySlot(v: ViewController) {
+        val slot = v.state.instrument
+        v.session.setVsuInstrument(slot, null, "Empty sound")
+        v.session.note("Sound ${EditorSession.hex2(slot)} is empty: notes naming it are refused")
     }
 
     override fun clear(v: ViewController) {
@@ -289,7 +341,7 @@ object VsuInstrumentView : SystemView() {
         val row = row(st)
         val d = defaultVsuInstrument(slot)
         when (row) {
-            Row.SLOT -> session.setVsuInstrument(slot, null, "Empty sound").also { session.note("Sound ${EditorSession.hex2(slot)} is empty: notes naming it are refused") }
+            Row.SLOT -> emptySlot(v)
             Row.PRESET -> session.setVsuInstrument(slot, d, "Reset sound")
             Row.NAME -> session.editVsuInstrument(slot, "Rename sound") { it.copy(name = org.thortracker.editor.ViewController.deleteChar(it.name, st.textPos)) }
             Row.WAVE -> session.editVsuInstrument(slot, "Reset wave") { it.copy(wave = d.wave) }
@@ -317,10 +369,8 @@ object VsuInstrumentView : SystemView() {
     override fun command(v: ViewController, a: Action): Boolean {
         val panel = v.state.soundPanel("vsu")
         if (panel.editBlocked && v.editHeld) { v.useEdit(); return true }
-        if (VsuSoundFace.friendly(v.state) && (a == Action.PREV_CHANNEL || a == Action.NEXT_CHANNEL)) {
-            VsuSoundFace.lane(v, (v.state.listenChannel + if (a == Action.NEXT_CHANNEL) 1 else 5).mod(6))
-            return true
-        }
+        // L1/R1 pick the previous or next sound from anywhere, on both faces.
+        if (VsuSoundFace.shoulder(v, a)) return true
         if (a == Action.PASTE || a == Action.CUT || a == Action.DUPLICATE) {
             panel.invalidate()
             if (v.editHeld) { v.useEdit(); panel.editBlocked = true }
@@ -329,7 +379,6 @@ object VsuInstrumentView : SystemView() {
         val session = v.session
         val slot = st.instrument
         when (a) {
-            Action.PREV_CHANNEL, Action.NEXT_CHANNEL -> showPage(v, st.envelope + if (a == Action.NEXT_CHANNEL) 1 else -1)
             Action.COPY -> session.copyVsuInstrument(slot)
             Action.PASTE -> session.pasteVsuInstrument(slot)
             Action.CUT -> {
@@ -353,25 +402,34 @@ object VsuInstrumentView : SystemView() {
         val st = v.state
         val row = row(st)
         val ins = sound(v.session.song, st)
+        val listen = Hint(v.k(Action.AUDITION), "Listen on ${VsuRules.CHANNEL_NAMES[st.listenChannel.coerceIn(0, VsuPlayerImage.CHANNELS - 1)]}")
+        // Most important first, for a footer with room for three or four: move, change, the sound, Listen.
         when {
             row == Row.SLOT -> {
-                h += Hint(v.lr(), "Sound slot"); h += Hint(v.editUd(), "$COARSE slots")
+                h += Hint(v.lr(), "Sound"); h += Hint(v.ud(), "Move")
                 h += Hint(v.k(Action.EDIT), if (ins == null) "Make a sound here" else "Use for entry")
+                h += Hint(v.editUd(), "$COARSE slots"); h += listen
                 h += Hint(v.k(Action.CLEAR), "Empty the slot")
             }
-            row == Row.NAME -> { h += Hint(v.lr(), "Letter position"); h += Hint(v.editLr(), "Change letter"); h += Hint(v.k(Action.CLEAR), "Delete letter") }
-            row == Row.LISTEN -> h += Hint(v.lr(), "Lane Listen plays on")
-            row == Row.PAGE -> h += Hint(v.lr(), "Page")
-            row == Row.PRESET || row == Row.FM_PRESET -> {
-                h += Hint(v.editLr(), if (row == Row.PRESET) "Start from a preset" else "Wave 5 presets"); h += Hint(v.k(Action.CLEAR), "Default sound")
+            row == Row.PAGE -> { h += Hint(v.lr(), "Page"); h += Hint(v.ud(), "Move"); h += Hint(v.channels(), "Sound"); h += listen }
+            row == Row.NAME -> {
+                h += Hint(v.keys.dpad(), "Move"); h += Hint(v.editUd(), "Change letter"); h += Hint(v.editLr(), "Letter cursor")
+                h += Hint(v.k(Action.CLEAR), "Delete letter"); h += listen
             }
-            row in TOGGLES -> { h += Hint(v.k(Action.EDIT), "Switch ${row.label.lowercase()}"); h += Hint(v.k(Action.CLEAR), "Default") }
-            row == Row.WAVE || row == Row.NOISE_TAP -> { h += Hint(v.editLr(), "Choose"); h += Hint(v.k(Action.CLEAR), "Default") }
-            else -> { h += Hint(v.editLr(), "±1 (${v.ud()} coarse)"); h += Hint(v.k(Action.CLEAR), "Default") }
+            row == Row.LISTEN -> { h += Hint(v.keys.dpad(), "Move"); h += Hint(v.editLr(), "Lane Listen plays on"); h += Hint(v.channels(), "Sound"); h += listen }
+            else -> {
+                h += Hint(v.keys.dpad(), "Move")
+                when {
+                    row == Row.PRESET || row == Row.FM_PRESET -> h += Hint(v.editLr(), if (row == Row.PRESET) "Start from a preset" else "Wave 5 presets")
+                    row in TOGGLES -> h += Hint(v.k(Action.EDIT), "Switch ${row.label.lowercase()}")
+                    row == Row.WAVE || row == Row.NOISE_TAP -> h += Hint(v.editLr(), "Choose")
+                    else -> h += Hint(v.editLr(), "±1 (${v.ud()} coarse)")
+                }
+                h += Hint(v.channels(), "Sound")
+                h += listen
+                h += Hint(v.k(Action.CLEAR), if (row == Row.PRESET || row == Row.FM_PRESET) "Default sound" else "Default")
+            }
         }
-        if (row != Row.SLOT && row != Row.NAME && row != Row.LISTEN && row != Row.PAGE) h += Hint(v.lr(), "Sound slot")
-        h += Hint(v.channels(), "Page")
-        h += Hint(v.k(Action.AUDITION), "Listen on ${VsuRules.CHANNEL_NAMES[st.listenChannel.coerceIn(0, VsuPlayerImage.CHANNELS - 1)]}")
         h += Hint(v.octaves(), "Listen at ${VsuSystem.noteName(listenNote(v, st.listenChannel.coerceIn(0, VsuPlayerImage.CHANNELS - 1)))}")
         h += Hint(v.copyPaste(), "Copy/paste sound")
     }
@@ -387,24 +445,28 @@ object VsuInstrumentView : SystemView() {
         val editLr = keys.held(Action.EDIT, lr)
         return listOf(
             "Sound face" to listOf(
-                ud to "Choose an instrument slot. $lr chooses Listen lane, Timbre/Grain, Contour, Gate, Motion, Level, Name and Sound/Advanced",
-                editLr to "Shape the selected control; on Name change a letter, ${keys.held(Action.EDIT, ud)} moves the letter cursor",
-                channels to "Listen on any of the six lanes without changing the instrument or shared RAM. $listen auditions; octave shortcuts set its pitch",
+                keys.dpad() to "Move the cursor the way you press, as the page is laid out: $ud between the header (name and Sound / Advanced), " +
+                    "the sound strip and the controls (Lane, Timbre/Grain, Contour, Gate, Motion, Level), $lr along a row",
+                lr to "On the sound strip: choose the sound",
+                channels to "Previous / next sound, from anywhere on the page, on both faces",
+                keys.held(Action.EDIT, keys.dpad()) to "Shape the focused control; on Lane listen on any of the six lanes without changing the " +
+                    "instrument or shared RAM; on the name $lr moves the letter cursor and $ud changes the letter. $listen auditions; octave shortcuts set its pitch",
                 "Timbre / Grain" to "Select an existing shared wave or Noise texture. The scopes show stored wave/reset-state noise and the hardware envelope, not live audio",
                 "Contour / Gate" to "Held, Pluck, Bloom or Pulse shape hardware envelope timing and direction; Gate adds a short cutoff or holds until OFF. Level sets the initial volume",
                 "Motion" to "Still, Drop or Rise use the player's pitch sweep and select disabled modulation on Wave 5 to avoid hardware sweep overflow. Wave 5 also offers the shared table once or looping; two active motion engines stay Advanced-only",
                 "Custom" to "Unrecognized settings stay exact until you choose a recipe. Choosing a contour or motion affects only its named fields, never wave/modulation RAM",
                 "Touch" to "Tap Name for text entry, or move across a control rail. Small panes page with < and >; - and + move slots. Each drag is one Undo",
-                "Advanced" to "All precise pages remain available. Switching faces never edits the patch; on Advanced's first row, $ud reaches the face selector",
+                "Advanced" to "All precise pages remain available. Switching faces never edits the patch; $edit on Sound / Advanced switches",
             ),
             "Advanced instruments" to listOf(
-                ud to "Sound slot, name, Listen lane, page, then the page's settings",
-                lr to "On settings: the sound slot",
-                channels to "Pages: Sound, Sweep/Mod (Wave 5), Pitch sweep",
-                "Listen on" to "The lane $listen plays the sound on (wave lanes from D#2 up). Holding $edit on a setting sounds the sound and every change restarts it",
-                editLr to "Change the value (${keys.held(Action.EDIT, ud)} in bigger steps); switches flip, lists step through their choices",
-                "$clear tap" to "The setting's default; on Slot: empty the slot (notes naming it are refused)",
-                "$edit on Slot" to "An empty slot gets a new sound (the Square lead preset) to start from",
+                keys.dpad() to "Advanced moves the same way: the sound strip, then the settings list on the left (name, Listen lane, the page's " +
+                    "settings) beside the visor, whose page tabs stand beside the whole list",
+                lr to "On the page tabs: Sound, Sweep/Mod (Wave 5), Pitch sweep; past either end, what stands beside",
+                "Listen on" to "The lane $listen plays the sound on (wave lanes from D#2 up; $editLr changes it). Holding $edit on a setting sounds the sound and every change restarts it",
+                editLr to "Change the value (${keys.held(Action.EDIT, ud)} in bigger steps, $COARSE slots on the strip); switches flip, lists step through their " +
+                    "choices; on the name $lr moves the letter cursor and $ud changes the letter",
+                "$clear tap" to "The setting's default; on the sound strip: empty the slot (notes naming it are refused)",
+                "$edit on the strip" to "An empty slot gets a new sound (the Square lead preset) to start from",
             ),
             "Sound page" to listOf(
                 "Preset" to "Leads, bass, pluck, swelling pad, tremolo organ, Wave 5 vibrato lead, laser, sweep kick and riser, a pitch-swept tom, " +

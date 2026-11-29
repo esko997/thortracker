@@ -10,6 +10,7 @@ import org.thortracker.editor.ViewKind
 import org.thortracker.editor.ViewState
 import org.thortracker.model.Song
 import org.thortracker.system.nes.NesEnvelope
+import org.thortracker.system.panel.SoundFaceBinding
 import org.thortracker.system.scc.SccInstrumentView.Row
 import org.thortracker.ui.Palette
 import org.thortracker.ui.PaneView
@@ -53,10 +54,11 @@ class SccCartSoundShotsTest {
             assertTrue("${file.name} is blank", distinctColours(surface) > 8)
         }
         // The classic look of the same states, to compare what each one shows.
-        for (shot in SHOTS) {
+        // The cursor's shots on every display, to see where the D-pad's cursor stands in both looks.
+        for (shot in SHOTS) for (display in if (shot.id.startsWith("cursor-")) DISPLAYS else listOf(DISPLAYS[0])) {
             if (only != null && only.none { shot.id.contains(it) }) continue
-            val surface = render(shot, DISPLAYS[0], Palette.SLATE)
-            println("ui-shot ${surface.writePng(File(dir, "scccart-classic-${shot.id}-${DISPLAYS[0].id}.png")).path}")
+            val surface = render(shot, display, Palette.SLATE)
+            println("ui-shot ${surface.writePng(File(dir, "scccart-classic-${shot.id}-${display.id}.png")).path}")
         }
     }
 
@@ -178,6 +180,11 @@ class SccCartSoundShotsTest {
             },
             Shot("adv-empty", true, slot = 40, row = Row.LENGTH),
             Shot("adv-mode-row", true, slot = 2, field = -1),
+            // Where the D-pad's cursor stands on the elements it can now reach: the strip on both faces, the page tabs.
+            Shot("cursor-sound-strip", false, slot = 3, field = SoundFaceBinding.STRIP, everywhere = true),
+            Shot("cursor-sound-strip-held", false, slot = 3, field = SoundFaceBinding.STRIP) { pane, _ -> pane.controller.press(Action.EDIT) },
+            Shot("cursor-adv-strip", true, slot = 3, field = 0, everywhere = true),
+            Shot("cursor-adv-page-tabs", true, slot = slot("Kick"), row = Row.PAGE, page = SccEnvelopeKind.PITCH, listen = 2, everywhere = true),
             Shot("adv-plus", true, slot = 1, row = Row.LISTEN, listen = 4, song = { SccPlusSystem.demo() }),
         )
     }

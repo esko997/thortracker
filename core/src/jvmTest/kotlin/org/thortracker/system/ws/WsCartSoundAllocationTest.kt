@@ -9,6 +9,7 @@ import org.thortracker.editor.EditorSession
 import org.thortracker.editor.PaneZoom
 import org.thortracker.editor.ViewKind
 import org.thortracker.editor.ViewState
+import org.thortracker.system.panel.SoundFaceBinding
 import org.thortracker.system.ws.WsInstrumentView.Page
 import org.thortracker.system.ws.WsInstrumentView.Row
 import org.thortracker.ui.Align
@@ -116,7 +117,9 @@ class WsCartSoundAllocationTest {
                 val pages = listOf<Page?>(null) + WsInstrumentView.pages(s.song, ViewState(kind = ViewKind.INSTRUMENT, instrument = slot))
                 for (page in pages) {
                     val r = Rig(s, w, h, zoom, slot)
-                    if (page == null) { r.state.instField = 3; r.draw() } else r.advanced(page, if (page.envelope == null) Row.SAMPLES else Row.STEPS)
+                    // The first slot's Sound face with the cursor on the strip, whose caps then name Left and Right.
+                    if (page == null) { r.state.instField = if (slot == slots(color).first()) SoundFaceBinding.STRIP else 3; r.draw() }
+                    else r.advanced(page, if (page.envelope == null) Row.SAMPLES else Row.STEPS)
                     r.now = 60_000
                     r.draw()
                     val draw = { r.painter.draw(r.px, r.bottom) }

@@ -8,6 +8,7 @@ import org.thortracker.editor.EditorSession
 import org.thortracker.editor.PaneZoom
 import org.thortracker.editor.ViewKind
 import org.thortracker.editor.ViewState
+import org.thortracker.system.panel.SoundFaceBinding
 import org.thortracker.system.vsu.VsuInstrumentView.Page
 import org.thortracker.ui.Align
 import org.thortracker.ui.Face
@@ -108,7 +109,8 @@ class VsuCartSoundCostTest {
         val s = session()
         for ((w, h, zoom) in DISPLAYS) for ((slot, lane) in SOUNDS) for (page in listOf<Page?>(null) + Page.entries) {
             // Sound: the level eye and the motion eye; Advanced: a setting, and one the lane may ignore.
-            for (field in if (page == null) listOf(4, 6) else listOf(5, 8)) {
+            // Sound: the cursor on the strip too, whose caps then name Left and Right; Advanced: the page tabs too.
+            for (field in if (page == null) listOf(4, 6, SoundFaceBinding.STRIP) else listOf(5, 8, VsuInstrumentView.rows(ViewState(envelope = page.ordinal)).indexOf(VsuInstrumentView.Row.PAGE))) {
                 val r = Rig(s, w, h, zoom).show(page, slot, field, lane)
                 r.now = 60_000
                 r.draw()

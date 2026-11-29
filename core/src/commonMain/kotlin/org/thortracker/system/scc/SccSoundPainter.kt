@@ -2,6 +2,7 @@ package org.thortracker.system.scc
 
 import org.thortracker.system.panel.PanelDrag
 import org.thortracker.system.panel.PanelWidgets
+import org.thortracker.system.panel.SoundFaceBinding
 import org.thortracker.ui.Align
 import org.thortracker.ui.Painter
 import org.thortracker.ui.PaneView
@@ -118,7 +119,8 @@ internal class SccSoundPainter(v: PaneView) : Painter(v) {
         if (panel.advanced) { advanced.draw(c, body); return }
         val ins = song.sccInstrument(st.instrument) ?: empty
         cache(ins)
-        val bank = advanced.drawSidebar(c, body, p.channel(st.listenChannel), false)
+        // The bank of slots is the Sound face's strip: it shows the cursor when the strip has it.
+        val bank = advanced.drawSidebar(c, body, p.channel(st.listenChannel), st.instField == SoundFaceBinding.STRIP)
         val left = bank.right + ink.dp(8f)
         val right = area.right - ink.dp(8f)
         val top = minOf(bank.top, area.bottom - touch * 3)

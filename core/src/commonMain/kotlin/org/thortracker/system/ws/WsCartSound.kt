@@ -14,6 +14,7 @@ import org.thortracker.model.Song
 import org.thortracker.system.SoundSystem
 import org.thortracker.system.nes.CartEnvelopePlot
 import org.thortracker.system.panel.PanelDrag
+import org.thortracker.system.panel.SoundFaceBinding
 import org.thortracker.system.tia.TiaCartWords
 import org.thortracker.system.ws.WsInstrumentView.Page
 import org.thortracker.system.ws.WsInstrumentView.Row
@@ -43,12 +44,15 @@ import org.thortracker.ui.cart.Px
  *   source (a tone's wave as the 32 by 16 cells of wave RAM, channel 4's noise as the bits its shift register really
  *   puts out, a recording's bytes), the level over the first half second, and what is special to the kind (channel
  *   3's sweep as the pitch it reaches, the shift register's length and buzz, how a recording is fed). The segments
- *   stand down the right side; the lane ones can be tapped. The controls stand in one row under it, left to right in
- *   the order Left and Right walk them. A canvas with rows to spare shows the sound's other sequences in small.
- * - Advanced face, the display standing up. The settings list is on the left, top to bottom in the order Up and Down
- *   walk it. The display has the page tabs and the segments along its top, a strip that pictures the kind's own
- *   settings (the wave and the sweep, the noise bits, the recording), and the page under it: an envelope's steps, or
- *   the Sample page with the chosen sample large and the song's samples as a strip of tiles that Left and Right walk.
+ *   stand down the right side; the lane ones can be tapped. The controls stand in one row under it. A canvas with rows
+ *   to spare shows the sound's other sequences in small.
+ * - Advanced face, the display standing up. The settings list is on the left. The display has the page tabs and the
+ *   segments along its top, a strip that pictures the kind's own settings (the wave and the sweep, the noise bits,
+ *   the recording), and the page under it: an envelope's steps, or the Sample page with the chosen sample large and
+ *   the song's samples as a strip of tiles that Left and Right walk.
+ *
+ * The D-pad moves the cursor as these stand (the focus maps of [WsSoundFace] and [WsInstrumentView] follow this
+ * layout); the strip's caps show Left and Right while it is focused, L1 and R1 otherwise.
  *
  * The 64 slots do not fit a strip, so the strip shows a run of them that follows the selection, with a thin bar under
  * it for where that run stands. A slot's picture is its wave, its noise or its recording.
@@ -222,7 +226,6 @@ internal class WsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
 
     private var listenKeys = "X"
     private var upKeys = "↑"
-    private var downKeys = "↓"
     private var leftKeys = "←"
     private var rightKeys = "→"
     private var editKeys = "A"
@@ -373,12 +376,10 @@ internal class WsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         )
 
         // The strip shows a run of the 64 slots that follows the selection; the bar under it says where the run stands.
-        val previous = if (friendly) upKeys else leftKeys
-        val next = if (friendly) downKeys else rightKeys
-        // Sound steps through the slots with Up and Down from any field; Advanced with Left and Right from the slot
-        // and the settings, while the rows that use those two themselves keep them.
-        val stepsSlots = friendly || st.instField == 0 || (st.instField > 0 && !ownsLeftRight(row))
-        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
+        // Left and Right step through the slots while the strip has the cursor; from anywhere else L1 and R1 do, and
+        // the caps at the strip's ends say which.
+        val strip = st.instField == if (friendly) SoundFaceBinding.STRIP else 0
+        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, leftKeys, rightKeys, strip, strip, held)
 
         val sounding = if (friendly) st.instField >= 2 else st.instField >= 1 && soundRow(row)
         val listening = actual != null && (ctl.auditionHeld || (ctl.editHeld && sounding && !panel().editBlocked))
@@ -405,10 +406,6 @@ internal class WsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         else -> false
     }
 
-    /** Rows where Left and Right move within the row and not to another slot, as [WsInstrumentView] has them. */
-    private fun ownsLeftRight(row: Row) = row == Row.NAME || row == Row.LISTEN || row == Row.PAGE || row == Row.STEPS ||
-        row == Row.SAMPLES || row == Row.SAMPLE_NAME
-
     private fun refresh(p: Px, actual: WsInstrument?, ins: WsInstrument, note: Int, friendly: Boolean, row: Row) {
         val ws = song.ws
         var words = false
@@ -416,9 +413,10 @@ internal class WsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
             mKeys = ctl.keys
             listenKeys = ctl.k(Action.AUDITION).uppercase()
             upKeys = ctl.k(Action.UP).uppercase()
-            downKeys = ctl.k(Action.DOWN).uppercase()
             leftKeys = ctl.k(Action.LEFT).uppercase()
             rightKeys = ctl.k(Action.RIGHT).uppercase()
+            chrome.idlePreviousKeys = ctl.k(Action.PREV_CHANNEL).uppercase()
+            chrome.idleNextKeys = ctl.k(Action.NEXT_CHANNEL).uppercase()
             editKeys = ctl.k(Action.EDIT)
             clearKeys = ctl.k(Action.CLEAR)
             editLr = ctl.editLr()
@@ -828,6 +826,7 @@ internal class WsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         if (st.instField == -1) return CartWords.MODE
         if (friendly) {
             if (st.instField == 1) return CartWords.NAME
+            if (st.instField == SoundFaceBinding.STRIP) return CartWords.slot(editKeys)
             val n = (st.instField - 2).coerceIn(0, CONTROLS - 1)
             return WsCartSoundWords.sentence(WsSoundMacros.hint(n, ins, ws, listen))
         }

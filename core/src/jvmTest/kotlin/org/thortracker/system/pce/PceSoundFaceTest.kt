@@ -10,6 +10,7 @@ import org.thortracker.editor.PaneZoom
 import org.thortracker.editor.ViewController
 import org.thortracker.editor.ViewKind
 import org.thortracker.editor.ViewState
+import org.thortracker.system.panel.SoundFaceBinding
 import org.thortracker.ui.Align
 import org.thortracker.ui.Face
 import org.thortracker.ui.PaneView
@@ -115,19 +116,25 @@ class PceSoundFaceTest {
         val v = view(s, 0)
         val before = s.song
         v.normalise(); assertEquals(2, v.state.instField)
-        v.tap(Action.DOWN); assertEquals(2, v.state.instrument)
-        v.tap(Action.UP); assertEquals(1, v.state.instrument)
-        for (field in listOf(3, 4, 5, 6, 7, -1, 1, 2)) {
+        // The D-pad follows the screen: Up to the strip, where Left and Right choose the sound; Down back to the
+        // controls, three to a row, which Left and Right walk.
+        v.tap(Action.UP); assertEquals(SoundFaceBinding.STRIP, v.state.instField)
+        v.tap(Action.RIGHT); assertEquals(2, v.state.instrument)
+        v.tap(Action.LEFT); assertEquals(1, v.state.instrument)
+        v.tap(Action.DOWN); assertEquals(2, v.state.instField)
+        for (field in listOf(3, 4, 4)) {
             v.tap(Action.RIGHT); assertEquals(field, v.state.instField)
         }
+        v.tap(Action.DOWN); assertEquals(7, v.state.instField)
         assertSame(before, s.song)
+        // On the name Edit+Left/Right move the letter cursor and Edit+Up/Down change the letter.
         v.state.instField = 1
         v.press(Action.EDIT)
-        repeat(100) { v.tap(Action.DOWN) }
+        repeat(100) { v.tap(Action.RIGHT) }
         assertEquals(PceInstrumentView.NAME_MAX - 1, v.state.textPos)
-        repeat(100) { v.tap(Action.UP) }
+        repeat(100) { v.tap(Action.LEFT) }
         assertEquals(0, v.state.textPos)
-        v.tap(Action.RIGHT); v.release(Action.EDIT)
+        v.tap(Action.UP); v.release(Action.EDIT)
         assertEquals(before.pceInstrument(1), s.song.pceInstrument(1)!!.copy(name = "Kept"))
         s.undo(); assertSame(before, s.song)
         v.state.instField = 4
@@ -271,7 +278,7 @@ class PceSoundFaceTest {
             assertSame(before, s.song)
         }
         s.copyPceInstrument(1)
-        v.tap(Action.DOWN); v.tap(Action.PASTE)
+        v.tap(Action.NEXT_CHANNEL); v.tap(Action.PASTE)
         assertEquals(s.song.pceInstrument(1), s.song.pceInstrument(2))
     }
 

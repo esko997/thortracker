@@ -2,18 +2,51 @@ package org.thortracker.system.scc
 
 import org.thortracker.editor.Action
 import org.thortracker.editor.EditorSession
-import org.thortracker.editor.Hint
 import org.thortracker.editor.NameEdit
 import org.thortracker.editor.ViewController
 import org.thortracker.editor.ViewKind
+import org.thortracker.system.panel.FocusMap
 import org.thortracker.system.panel.MusicalPanelMode
+import org.thortracker.system.panel.SoundFaceBinding
+import org.thortracker.system.panel.SoundScreen
 
-internal object SccSoundFace {
+/**
+ * The SCC's Sound face. The D-pad follows the screen ([SoundScreen]): the name and the mode tab, the strip, then the
+ * five controls in one row under the display, as wide as the Cartridge draws them (the wave's slider the widest).
+ */
+internal object SccSoundFace : SoundScreen("scc", EditorSession.MAX_NAME) {
+    private val MAP = oneRow(23, 43, 63, 79, FocusMap.WIDTH)
+
+    override fun map(v: ViewController): FocusMap = MAP
+    override fun switchFace(v: ViewController, advanced: Boolean) = mode(v, advanced, true)
+    override val coarseSlots: Int get() = SccInstrumentView.COARSE
+    override fun stepSlot(v: ViewController, delta: Int) {
+        val field = v.state.instField
+        panel(v).invalidate()
+        SccInstrumentView.moveSlot(v, delta)
+        v.state.instField = field
+        settle(v)
+    }
+    override fun shoulderSlot(v: ViewController, delta: Int) = moveSlot(v, delta)
+    override fun changeLetter(v: ViewController, delta: Int) {
+        v.session.editSccInstrument(v.state.instrument, "Rename sound") { it.copy(name = NameEdit.edit(it.name, v.state.textPos, delta, EditorSession.MAX_NAME)) }
+    }
+    override fun shape(v: ViewController, control: Int, dx: Int, dy: Int) {
+        val st = v.state
+        val ins = v.session.song.sccInstrument(st.instrument) ?: defaultSccInstrument(st.instrument)
+        val value = if (control == 4) st.listenChannel else SccSoundMacros.value(control, ins)
+        set(v, control, if (value < 0) 0 else value + dx + dy)
+    }
+    override fun empty(v: ViewController): Boolean = v.session.song.sccInstrument(v.state.instrument) == null
+
     fun settle(v: ViewController) {
         val st = v.state
         val p = st.soundPanel("scc")
         if (!p.advanced && st.instField == 0) st.instField = 2
-        st.instField = st.instField.coerceIn(-1, if (p.advanced) SccInstrumentView.rows(st).lastIndex else SccSoundMacros.COUNT + 1)
+        if (!p.advanced && st.instField == -2) st.instField = SoundFaceBinding.STRIP
+        if (p.advanced && st.instField < -1) st.instField = 0
+        st.instField = st.instField.coerceIn(if (p.advanced) -1 else SoundFaceBinding.STRIP,
+            if (p.advanced) SccInstrumentView.rows(st).lastIndex else SccSoundMacros.COUNT + 1)
     }
     fun mode(v: ViewController, advanced: Boolean, focus: Boolean = false) {
         MusicalPanelMode.select(v, v.state.soundPanel("scc"), advanced, focus)
@@ -46,32 +79,12 @@ internal object SccSoundFace {
             if (v.auditionHeld || v.editHeld) SccInstrumentView.audition(v)
         }
     }
+    /** The Sound face's D-pad; false on Advanced, which [SccInstrumentView] moves itself. */
     fun direction(v: ViewController, dx: Int, dy: Int): Boolean {
-        val st = v.state
-        val p = st.soundPanel("scc")
+        val p = v.state.soundPanel("scc")
         if (p.editBlocked && v.editHeld) { v.useEdit(); return true }
-        if (p.advanced && st.instField != -1) return false
-        if (p.advanced) {
-            if (v.editHeld) v.useEdit()
-            if (dx != 0) mode(v, dx > 0, true) else if (dy < 0) st.instField = 0
-            return true
-        }
-        if (!v.editHeld) {
-            if (dy != 0) moveSlot(v, -dy) else MusicalPanelMode.cycleSoundField(v, p, SccSoundMacros.COUNT, dx)
-            return true
-        }
-        v.useEdit()
-        when (st.instField) {
-            -1 -> if (dx != 0) mode(v, dx > 0, true)
-            1 -> if (dx != 0) v.session.editSccInstrument(st.instrument, "Rename sound") { it.copy(name = NameEdit.edit(it.name, st.textPos, dx, EditorSession.MAX_NAME)) }
-                else st.textPos = (st.textPos - dy).coerceIn(0, EditorSession.MAX_NAME - 1)
-            else -> {
-                val i = st.instField - 2
-                val ins = v.session.song.sccInstrument(st.instrument) ?: defaultSccInstrument(st.instrument)
-                val value = if (i == 4) st.listenChannel else SccSoundMacros.value(i, ins)
-                set(v, i, if (value < 0) 0 else value + dx + dy)
-            }
-        }
+        if (p.advanced) return false
+        screenDirection(v, dx, dy)
         return true
     }
     fun release(v: ViewController, tap: Boolean): Boolean {
@@ -83,6 +96,7 @@ internal object SccSoundFace {
         }
         if (v.state.instField == -1) { if (tap) mode(v, !p.advanced, true); return true }
         if (p.advanced) return false
+        if (v.state.instField == SoundFaceBinding.STRIP) { if (tap) SccInstrumentView.slotTap(v); return true }
         if (!v.auditionHeld) v.session.releaseAudition()
         if (tap && v.state.instField in 2..5 && v.session.song.sccInstrument(v.state.instrument) == null) {
             val i = v.state.instField - 2
@@ -112,9 +126,10 @@ internal object SccSoundFace {
 
     fun command(v: ViewController, a: Action): Boolean {
         if (v.state.soundPanel("scc").editBlocked && v.editHeld) { v.useEdit(); return true }
+        // L1/R1 pick the previous or next sound from anywhere, on both faces.
+        if (shoulder(v, a)) return true
         if (v.state.soundPanel("scc").advanced) return false
         when (a) {
-            Action.PREV_CHANNEL, Action.NEXT_CHANNEL -> MusicalPanelMode.cycleSoundField(v, v.state.soundPanel("scc"), SccSoundMacros.COUNT, if (a == Action.NEXT_CHANNEL) 1 else -1)
             Action.COPY -> v.session.copySccInstrument(v.state.instrument)
             Action.PASTE -> {
                 invalidate(v)
@@ -126,11 +141,5 @@ internal object SccSoundFace {
             else -> return false
         }
         return true
-    }
-    fun hints(v: ViewController, h: MutableList<Hint>) {
-        h += Hint(v.ud(), "Sound slot"); h += Hint(v.lr(), "Control / face / name")
-        h += Hint(v.editLr(), "Shape sound"); h += Hint(v.k(Action.AUDITION), "Listen")
-        h += Hint(v.octaves(), "Listen pitch")
-        if (v.state.instField == 1) h += Hint(v.editUd(), "Name caret")
     }
 }
