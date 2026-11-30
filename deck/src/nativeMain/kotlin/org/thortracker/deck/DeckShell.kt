@@ -86,7 +86,7 @@ class DeckShell(
         Files.mkdirs(documents)
         Files.mkdirs(data)
         savedThemeId = Files.readText(themeFile)?.trim()
-        workspace.palette = org.thortracker.ui.Palette.fromId(savedThemeId)
+        workspace.palette = org.thortracker.ui.Palette.fromId(savedThemeId, org.thortracker.ui.Palette.fromId(Platform.DEFAULT_THEME))
         pane.palette = workspace.palette
         savedZoom = org.thortracker.editor.PaneZoom.fromStored(Files.readText(zoomFile))
         pane.state.zoom = savedZoom

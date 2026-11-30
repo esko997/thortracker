@@ -37,7 +37,7 @@ Use [project files](/files/) to keep editable work, then export audio or a suppo
 ## Shape the sound
 
 <figure class="hero-shot">
-<img src="../../docs/media/brick-gb-sound.png" alt="Game Boy Sound panel on Brick Hammer, with a green pixel-style timbre display and musical controls beside the unchanged instrument list.">
+<img src="../../docs/media/brick-gb-sound.png" alt="Game Boy Sound editor on Brick Hammer in Cartridge basic: the sound strip, bank tabs, a green LCD timbre display and musical controls.">
 <figcaption>Brick Hammer screenshot: Game Boy Sound panel.</figcaption>
 </figure>
 

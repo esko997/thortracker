@@ -20,9 +20,12 @@ import org.thortracker.system.SoundSystems
 import org.thortracker.system.gb.GbSystem
 
 class ColourThemeTest {
-    @Test fun storedIdsRoundTripAndUnknownOrMissingPreferencesUseSlate() {
+    @Test fun storedIdsRoundTripAndUnknownOrMissingPreferencesUseTheDefault() {
         for (palette in Palette.all) assertSame(palette, Palette.fromId(palette.id))
-        for (id in listOf(null, "", "unknown", "PAPER")) assertSame(Palette.SLATE, Palette.fromId(id))
+        for (palette in Palette.all) assertSame(palette, Palette.fromId(palette.id, Palette.CARTRIDGE_BASIC))
+        assertSame(Palette.CARTRIDGE, Palette.DEFAULT)
+        for (id in listOf(null, "", "unknown", "PAPER")) assertSame(Palette.CARTRIDGE, Palette.fromId(id))
+        for (id in listOf(null, "unknown")) assertSame(Palette.CARTRIDGE_BASIC, Palette.fromId(id, Palette.CARTRIDGE_BASIC))
         assertSame(Palette.SLATE, Workspace(listOf(ViewState())).palette)
     }
 

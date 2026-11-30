@@ -105,13 +105,17 @@ class Palette private constructor(
 
         val all: List<Palette> = listOf(SLATE, PAPER, CONTRAST, CARTRIDGE, CARTRIDGE_BASIC)
 
-        /** Stable workspace preference IDs, independent of display names; missing/unknown values use Slate. */
-        fun fromId(id: String?): Palette = when (id) {
+        /** The look a fresh install starts with. A host may choose another (the Brick starts on [CARTRIDGE_BASIC]). */
+        val DEFAULT: Palette get() = CARTRIDGE
+
+        /** Stable workspace preference IDs, independent of display names; missing/unknown values use [fallback]. */
+        fun fromId(id: String?, fallback: Palette = DEFAULT): Palette = when (id) {
+            SLATE.id -> SLATE
             PAPER.id -> PAPER
             CONTRAST.id -> CONTRAST
             CARTRIDGE.id -> CARTRIDGE
             CARTRIDGE_BASIC.id -> CARTRIDGE_BASIC
-            else -> SLATE
+            else -> fallback
         }
 
         fun alpha(color: Int, a: Int): Int = (color and 0x00FFFFFF) or (a.coerceIn(0, 255) shl 24)

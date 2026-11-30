@@ -75,7 +75,9 @@ class Platform(width: Int, height: Int, fullscreen: Boolean) {
             }
         }
     }
-    companion object { const val NAME = "Steam Deck / desktop Linux"; const val WIDTH = 1280; const val HEIGHT = 800; const val DENSITY = 1.5f }
+    companion object { const val NAME = "Steam Deck / desktop Linux"; const val WIDTH = 1280; const val HEIGHT = 800; const val DENSITY = 1.5f
+        /** The colour theme a fresh install starts with: full Cartridge. */
+        const val DEFAULT_THEME = "cartridge" }
 }
 
 private object Pad {
