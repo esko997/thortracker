@@ -211,9 +211,9 @@ class DrawnPopup(private val ink: Ink) : PopupView {
                 on -> ink.palette.TEXT
                 else -> Palette.mix(ink.palette.TEXT, ink.palette.DIM, 0.35f)
             }
-            val label = item.label ?: if (hasParent) "Back" else "Cancel"
+            val label = item.labelWithNote ?: if (hasParent) "Back" else "Cancel"
             val bold = item.tone != PopupItem.Tone.PLAIN
-            item.value?.let { value ->
+            item.valueAndOther?.let { value ->
                 val vw = maxOf(92f * u, ink.labelWidth(value, 15f * u, true) + 20f * u)
                 scratch.set(panel.right - 18f * u - vw, ry + 8f * u, panel.right - 18f * u, rb - 8f * u)
                 ink.round(c, scratch, 4f * u, ink.palette.LANE)
@@ -233,7 +233,8 @@ class DrawnPopup(private val ink: Ink) : PopupView {
         val leave = if (s.items.any { it.action == null }) "Back" else "Close"
         val hints = if (s.capture != null) listOf("Button" to "Bind it", "Sel L2 R2 L3 +" to "Chord", "L2+R2 +" to "Both", "Back" to "Cancel") else buildList {
             add(keys.pair(Action.UP, Action.DOWN) to "Move")
-            add(keys.label(Action.EDIT) to if (onField) (if (fieldFocused) "Done" else "Type") else "Choose")
+            add(keys.label(Action.EDIT) to if (onField) (if (fieldFocused) "Done" else "Type") else s.shortcuts?.choose ?: "Choose")
+            s.shortcuts?.alternate?.let { add(keys.label(Action.AUDITION) to it) }
             if (!s.message.isNullOrEmpty()) add("L1 R1" to "Page")
             add(keys.label(Action.CLEAR) to leave)
         }

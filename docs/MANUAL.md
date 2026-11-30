@@ -75,7 +75,7 @@ Thor Tracker runs natively on Steam Deck and x86_64 Linux, using the same core, 
 
 To upgrade, download the new AppImage, `chmod +x` it and run the `ln -sfn` line again with the new file name. The Steam shortcut keeps working. Your projects, settings and working song are kept outside the AppImage.
 
-Controls are the Thor's: the D-pad moves, hold A + D-pad edits, Start plays, R2 + A/B/X/Y and R2 + ↑/→/↓ switch views (L2 + R2 + the same buttons do too, since the Deck has one display), L2 + A/B undo/redo. **Select + Start** opens the menu (it also opens from a back grip if your Steam Input layout passes them to the game), and the menu has **Quit**. To type a song title, select the title field with A, then press **Steam + X** for the on-screen keyboard. Projects and exports are kept in `~/ThorTracker`; the song you are working on is saved automatically and reopens next time.
+Controls are the Thor's: the D-pad moves, hold A + D-pad edits, Start plays, R2 + A/B/X/Y and R2 + ↑/→/↓ switch views (L2 + R2 + the same buttons do too, since the Deck has one display), and a tap of L2 + R2 together opens the **Views** menu that lists them, L2 + A/B undo/redo. **Select + Start** opens the menu (it also opens from a back grip if your Steam Input layout passes them to the game), and the menu has **Quit**. To type a song title, select the title field with A, then press **Steam + X** for the on-screen keyboard. Projects and exports are kept in `~/ThorTracker`; the song you are working on is saved automatically and reopens next time.
 
 ## Brick Hammer / NextUI
 
@@ -85,7 +85,8 @@ and audio libraries.
 The package is `thor-tracker-<version>-brick-nextui.zip` with a `.sha256` sidecar. Extract it
 at the SD-card root so the launcher is `Tools/tg5040/ThorTracker.pak/launch.sh`, then choose
 ThorTracker from NextUI's Tools. The printed A/B/X/Y buttons retain their meanings; L2 and R2
-are modifier layers, including their combined layer. **Menu** or **Select+Start** opens the
+are modifier layers, including their combined layer, and a tap of both together opens the
+**Views** menu. **Menu** or **Select+Start** opens the
 application menu; **Quit** returns through NextUI's normal Pak launcher.
 
 <img src="media/brick-pattern.png" width="620" alt="The bundled Thor Groove demo playing in Thor Tracker on the actual 1024×768 Brick Hammer display">
@@ -680,6 +681,8 @@ Hold R2 and press A, B, X or Y to show Song, Instrument, Sketch or Keyboard on t
 
 Hold **both** L2 and R2 (in either order) and press the same buttons to show that view on the **other** display while the controller stays where it is, e.g. L2 + R2 + Y puts Keyboard on the other screen beside the pattern you are editing. With one display, the view shows on it.
 
+While you learn them, **tap L2 + R2 together** (press both, let go, nothing else) for the **Views** menu: every view this display can show, the one showing marked, each with its chord as currently bound. **A** shows the highlighted view here, **X** shows it on the other display (Thor), **B** leaves; tapping a row works too. Every footer starts with **L2+R2 Views** as a reminder. Holding a trigger instead of tapping it is unchanged: after a moment with nothing pressed, an overlay lists every chord of the held layer for the view you are in.
+
 ## Instrument workflow
 
 Select the target channel and instrument field in Pattern, then open Instrument (**R2+B**).
@@ -757,7 +760,7 @@ Generate a sample project and export:
 ## Views and displays
 
 **One screen:** one full-size editor is visible at a time. Switch with the view chords or
-the view menu; returning to a view retains its cursor. **Two screens:** each has an independent
+the **Views** menu (tap **L2+R2** together); returning to a view retains its cursor. **Two screens:** each has an independent
 editor, and either can show Pattern, Song, Instrument, Keyboard, Sketch, Help or an available
 Wave editor. There is no fixed top/bottom role, and both may show the same view.
 Available views depend on the sound system.
@@ -815,7 +818,9 @@ In in-app menus, **Up/Down** chooses, **A** activates, **B/Back** returns and **
 pages long lists. Android's document picker and text keyboard remain system-owned.
 
 The hint bar shows current controls and battery state (cyan while charging, red at 15% or
-below on battery). Hold a modifier to see its active chords. See
+below on battery). It always starts with **L2+R2 Views**, the tap that opens the Views menu.
+Hold a modifier to see its active chords; keep holding it a moment without pressing anything
+and an overlay lists all of them for the focused view (it goes as soon as you press one). See
 [View zoom](#view-zoom) for text/cell sizing and [Pattern workflow](#pattern-workflow)
 for visual channel compression.
 
@@ -826,8 +831,8 @@ Choose a row, then press a button or hold **Select, L2, R2 or L3** (at most two)
 pressing its chord button. Held controls—D-pad, Edit, Clear, Listen and Select block—need
 single buttons. View-scoped actions can share a binding when their views do not overlap.
 A conflicting assignment asks before unbinding the old action; D-pad, Edit and Clear must
-remain bound. Menu/Back are fixed system keys, and right-stick double-flick gestures are not
-rebindable. Hints, menus and Help show the active bindings for the focused view.
+remain bound. Menu/Back are fixed system keys; the tap of L2+R2 that opens the Views menu and
+the right-stick double-flick gestures are not rebindable. Hints, menus and Help show the active bindings for the focused view.
 
 ![Menu → Controls: rows grouped by area such as Clipboard and rows, each naming the views it acts in, e.g. "Listening octave up (Instrument, Wave, Keyboard, Sketch)" bound to L2+→ and "Copy (Pattern, Song, Instrument, Wave)" bound to Sel+X](media/controls-remap-menu.png)
 
@@ -850,7 +855,8 @@ Older app versions may reject newer keymap files. The table below lists the curr
 | Right stick ↑ ↑ / ↓ ↓ | Pattern (controller-focused, pattern panel closed): two quick flicks the same way, letting the stick return to centre between them, move the cursor to the pattern's first / last row (its last played row for a shortened pattern). One flick, holding the stick, or flicks interrupted by a button press, a popup, the toolbar or a focus change do nothing; the D-pad and left stick are unchanged. Not rebindable |
 | Right stick ← ← / → → | Under the same Pattern-only conditions, jump to the first / last channel's note cell, retaining the current row and order. Collapsed channels are included. Not rebindable |
 | L1 / R1 | Change channel, instrument bank, wave or help page; NES Instrument view: envelope or DPCM page; C64 Instrument view: envelope, program, vibrato or tables page |
-| L2 / R2 alone | No action; chord modifiers only |
+| L2 / R2 alone | No editing action; chord modifiers only. Held a moment with nothing pressed, any modifier (or L2 + R2) shows an overlay of all its chords for the focused view |
+| Tap L2 + R2 together | Views menu: every view with its chord, the current one marked. A shows it here, X on the other display (two displays), B leaves. Press both, let go, nothing else in between; a longer hold shows the overlay instead. Not rebindable |
 | L2 + A / L2 + B | Undo / redo |
 | R2 + A / B / X / Y | Show Song / Instrument / Sketch / Keyboard on the focused display; the same chord again returns to the previous view |
 | R2 + ↑ / → / ↓ | Show Pattern / Wave / Help on the focused display, likewise; Wave is available only on backends with a Wave view |

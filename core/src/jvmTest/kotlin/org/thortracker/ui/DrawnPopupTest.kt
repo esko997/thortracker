@@ -59,4 +59,23 @@ class DrawnPopupTest {
         assertTrue(fragments.size > 1)
         assertEquals(token, fragments.joinToString(""))
     }
+
+    @Test fun aMenuOfChordsShowsTheNoteBothChordsAndWhatXDoes() {
+        val surface = RecordingSurface()
+        val view = DrawnPopup(Ink(1f, surface))
+        val popups = Popups({ view }, { listOf(0) })
+        var other = 0
+        popups.show(PopupSpec("Views", items = listOf(
+            PopupItem("Pattern", value = "R2+↑", note = "Showing", other = "L2+R2+↑", alternate = { other++ }) {},
+            PopupItem.dismiss(),
+        ), shortcuts = PopupShortcuts(choose = "Show", here = "Here", there = "Other", alternate = "Other display")), 0)
+        view.draw(surface, 900f, 600f)
+        assertTrue(surface.texts.toString(), "Pattern (showing)" in surface.texts)
+        assertTrue(surface.texts.toString(), "R2+↑ / L2+R2+↑" in surface.texts)
+        assertTrue(surface.texts.toString(), "Show" in surface.texts && "Other display" in surface.texts)
+        // X runs the row's second choice and closes the menu.
+        popups.handleKey(Keys.BUTTON_X, true, 0)
+        assertEquals(1, other)
+        assertFalse(popups.isOpen)
+    }
 }

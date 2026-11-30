@@ -97,7 +97,7 @@ internal class CartPopupRig(
 
     class Host : MenuHost {
         override val modalDisplay = 0
-        override val displayCount = 1
+        override var displayCount = 1
         override var keymap = Keymap.DEFAULT
         val messages = ArrayList<String>()
         var packs = listOf(InstalledTuningPack(TuningPack(id = "bundled-scales", name = "Scala archive selection",

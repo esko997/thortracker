@@ -5,15 +5,26 @@ import org.thortracker.input.Keys
 /**
  * One row of an in-app popup. A null [action] dismisses the popup (back one level). [value] is shown as a
  * right-hand column (e.g. a key binding). A [heading] row only labels the rows below it and is never selected.
+ * [note] is a quiet word after the label (the view that is showing now). [alternate] is the row's second choice,
+ * made with X ([Popups.chooseAlternate]), and [other] the chord that makes it, shown in a menu with [PopupShortcuts].
  */
 class PopupItem(
     val label: String?,
     val tone: Tone = Tone.PLAIN,
     val value: String? = null,
     val heading: Boolean = false,
+    val note: String? = null,
+    val other: String? = null,
+    val alternate: (() -> Unit)? = null,
     val action: (() -> Unit)? = null,
 ) {
     enum class Tone { PLAIN, PRIMARY, DANGER }
+
+    /** The label as a look without a place for [note] shows it: "Pattern (showing)". */
+    val labelWithNote: String? = if (note == null || label == null) label else "$label (${note.lowercase()})"
+
+    /** The value as a look without a column for [other] shows it: "R2+B / L2+R2+B". */
+    val valueAndOther: String? = if (other == null) value else if (value == null) other else "$value / $other"
 
     companion object {
         /** The leaving row: "Back" when a parent popup is underneath, otherwise "Cancel". */
@@ -29,8 +40,17 @@ class PopupText(initial: String, val maxLength: Int) {
 }
 
 /**
+ * A menu whose rows are also reached by chords (the Views menu): each row's [PopupItem.value] is the chord that does
+ * what choosing it does, and its [PopupItem.other] the chord of its [PopupItem.alternate]. The Cartridge look sets
+ * them as key caps in columns headed [here] and [there], so the menu is where the chords are learned. [choose] is
+ * what the key hints say A does; [alternate] what X does, null when no row has a second choice.
+ */
+class PopupShortcuts(val choose: String, val here: String, val there: String? = null, val alternate: String? = null)
+
+/**
  * Content of one modal popup. [capture], when set, receives every physical key press and release instead of
  * popup navigation (controller rebinding). [selected] counts the text field (when present) as entry 0.
+ * [shortcuts] marks a menu of chords ([PopupShortcuts]).
  */
 class PopupSpec(
     val title: String,
@@ -39,6 +59,7 @@ class PopupSpec(
     val text: PopupText? = null,
     val capture: ((code: Int, down: Boolean) -> Unit)? = null,
     selected: Int = 0,
+    val shortcuts: PopupShortcuts? = null,
 ) {
     var selected = selected
     val entries: Int get() = items.size + if (text != null) 1 else 0
@@ -121,6 +142,19 @@ class Popups(private val layers: (Int) -> PopupView?, private val displays: () -
         val index = spec.itemIndex(spec.selected)
         if (index < 0) { layers(display)?.focusField(); render(); return }
         val action = spec.items[index].action ?: return back()
+        run(spec, action)
+    }
+
+    /** Runs entry [entry]'s second choice ([PopupItem.alternate], X), when it has one. */
+    fun chooseAlternate(entry: Int) {
+        val spec = top ?: return
+        val alternate = spec.items.getOrNull(spec.itemIndex(entry))?.alternate ?: return
+        spec.selected = entry
+        layers(display)?.chosen(entry)
+        run(spec, alternate)
+    }
+
+    private fun run(spec: PopupSpec, action: () -> Unit) {
         val depth = stack.size
         action()
         // A final choice closes everything; one that opened a popup keeps its menu as the Back target.
@@ -146,6 +180,7 @@ class Popups(private val layers: (Int) -> PopupView?, private val displays: () -
                 // Enter in the text field submits with the first (primary) item.
                 if (spec.text != null && spec.selected == 0) choose(1) else choose(spec.selected)
             }
+            Keys.BUTTON_X -> if (typing) return false else if (fresh) chooseAlternate(spec.selected)
             Keys.BUTTON_B, Keys.BACK, Keys.ESCAPE -> if (fresh) back()
             Keys.BUTTON_MODE, Keys.MENU -> if (fresh) closeAll()
             else -> if (typing || !(Keys.isGamepadButton(code) || code == Keys.SPACE)) return false

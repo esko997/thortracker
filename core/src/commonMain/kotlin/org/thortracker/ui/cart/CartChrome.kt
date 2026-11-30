@@ -54,18 +54,19 @@ internal object CartPainters {
 /** The parts of a pane that are the same whatever view it shows: the footer and the focus frame. */
 internal object CartChrome {
     /**
-     * The footer: on the left the buttons that apply now, on the right what just happened. [focusHint] leads when
-     * this pane does not have the controller. [messageAge] runs 0..1 over a new message's first moments, during
-     * which Full blinks it; 1 is settled.
+     * The footer: on the left the buttons that apply now, on the right what just happened. [lead] comes first, so it
+     * is the one hint that never gives way to the others: how to take the controller on a pane that does not have
+     * it, and how to reach the Views menu (L2+R2) on the one that does. [messageAge] runs 0..1 over a new message's
+     * first moments, during which Full blinks it; 1 is settled.
      */
-    fun footer(p: Px, hints: List<Hint>, focusHint: Hint?, message: String?, messageAge: Float, battery: PaneView.Battery?) {
+    fun footer(p: Px, hints: List<Hint>, lead: Hint?, message: String?, messageAge: Float, battery: PaneView.Battery?) {
         val y = p.h - Cart.FOOTER
         p.frame(0, y, p.w, Cart.FOOTER)
         var right = p.w - 5
         if (battery != null) right = battery(p, battery, right, y) - 5
         val reserve = if (message != null) minOf(p.textWidth(message) + 6, p.w / 2) else 0
         var x = 5
-        if (focusHint != null) x = hint(p, focusHint, x, y, right - reserve)
+        if (lead != null) x = hint(p, lead, x, y, right - reserve)
         // A hint that does not fit is skipped, not the end of the row: some views list a whole help sentence as
         // one hint, which belongs on the view's description line and would otherwise hide the hints after it.
         // By index: iterating the list would make an iterator every frame.

@@ -28,6 +28,7 @@ class TrackerView(context: Context, session: EditorSession, state: ViewState) : 
     var state: ViewState by pane::state
     var controllerFocused: Boolean by pane::controllerFocused
     var heldModifiers: Set<Int> by pane::heldModifiers
+    var layerUsed: Boolean by pane::layerUsed
     var keymap by pane::keymap
     var battery: PaneView.Battery? by pane::battery
     var playback by pane::playback
