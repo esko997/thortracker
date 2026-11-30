@@ -201,7 +201,7 @@ class GbaCartSoundTest {
             r.pane.controller.press(Action.RIGHT); r.pane.controller.release(Action.RIGHT)
             assertEquals(i + 3, r.state.instField)
         }
-        // On Advanced the list stands top to bottom in the order Right walks it.
+        // On Advanced the list stands top to bottom in the order Down walks it.
         for (page in 0..3) {
             r.advanced(page, Row.NAME)
             val list = GbaSoundView.rows(r.state).filter { it != Row.MODE }

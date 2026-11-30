@@ -264,7 +264,9 @@ class TiaEditorTest {
             instrument = 1
             envelope = TiaInstrumentView.PAGES.indexOf(Page.GUIDE) - 1
         })
-        v.tap(Action.NEXT_CHANNEL)
+        // → on the Page row picks the next page.
+        v.state.instField = TiaInstrumentView.rows(v.state).indexOf(Row.PAGE)
+        v.tap(Action.RIGHT)
         assertEquals(Page.GUIDE, TiaInstrumentView.page(v.state))
         val expected = TiaRules.audf(TiaRegion.PAL, 0xC, v.defaultNote() * 64)
         assertEquals(expected, v.state.envStep)

@@ -374,7 +374,8 @@ class CbmCartSoundTest {
     @Test
     fun theStripShowsARunOfTheSixtyFourSlotsThatFollowsTheSelection() {
         val r = rig(vic, slot = 1)
-        assertEquals(14, r.painter.slotCount)
+        // The caps at the strip's ends keep room for L1 and R1 (they name those while the strip is not focused).
+        assertEquals(13, r.painter.slotCount)
         assertEquals(0, r.painter.slotScroll)
         for (slot in listOf(1, 14, 15, 40, 64, 63, 51, 50, 2, 1)) {
             r.state.instrument = slot
@@ -1396,9 +1397,11 @@ class CbmCartSoundTest {
         val thread = Thread.currentThread().id
         for (s in listOf(vic, ted)) {
             custom(s)
-            for ((w, h, zoom) in listOf(displays[0], displays[4])) for (slot in slotsOf(s)) for (page in pagesOf(s, slot)) {
+            // On the Sound face with the cursor on a control and on the strip, whose caps then say Left and Right.
+            for ((w, h, zoom) in listOf(displays[0], displays[4])) for (slot in slotsOf(s)) for (page in pagesOf(s, slot))
+                for (field in if (page == null) listOf(3, CbmSoundFace.STRIP_FIELD) else listOf(3)) {
                 val r = Rig(s, w, h, zoom, Palette.CARTRIDGE, slot)
-                if (page == null) { r.state.instField = 3; r.draw() } else r.advanced(page, if (page.envelope == null) Row.SAMPLES else Row.STEPS)
+                if (page == null) { r.state.instField = field; r.draw() } else r.advanced(page, if (page.envelope == null) Row.SAMPLES else Row.STEPS)
                 r.now = 60_000
                 r.draw()
                 repeat(300) { r.painter.draw(r.px, r.bottom) }
@@ -1409,7 +1412,7 @@ class CbmCartSoundTest {
                     repeat(200) { r.painter.draw(r.px, r.bottom) }
                     perFrame = minOf(perFrame, (bean.getThreadAllocatedBytes(thread) - before) / 200)
                 }
-                val where = "${r.chip} ${r.px.w}x${r.px.h} slot $slot ${page ?: "Sound"}"
+                val where = "${r.chip} ${r.px.w}x${r.px.h} slot $slot ${page ?: "Sound field $field"}"
                 println("cbm-cart-alloc $where: $perFrame bytes a frame, ${r.surface.rects / 901} rectangles")
                 assertTrue("$where allocates $perFrame bytes a frame", perFrame <= AllocationBudget.bytes)
             }

@@ -46,7 +46,7 @@ class YmCartShotsTest {
             assertTrue("${file.name} is blank", distinctColours(surface) > 8)
         }
         // The classic look of the same states, to compare what each one shows.
-        for (shot in SHOTS.filter { it.everywhere }) for (display in listOf(DISPLAYS[0], DISPLAYS[4])) {
+        for (shot in SHOTS.filter { it.everywhere }) for (display in if (shot.id.startsWith("cursor-")) DISPLAYS else listOf(DISPLAYS[0], DISPLAYS[4])) {
             if (only != null && only.none { shot.id.contains(it) }) continue
             val surface = render(shot, display, Palette.SLATE)
             println("ui-shot ${surface.writePng(File(dir, "ymclassic-${shot.id}-${display.id}.png")).path}")
@@ -177,6 +177,14 @@ class YmCartShotsTest {
             Shot("pcm-adv-name", true, 0, 11, slot = KIT, channel = PCM_1) { pane, _ -> pane.state.dpcmSample = 0; pane.state.textPos = 4 },
             Shot("pcm-adv-add", true, 0, 12, slot = KIT, channel = PCM_1),
             Shot("pcm-adv-empty-song", true, 0, 5, slot = EMPTY, channel = PCM_1, song = { YmSystem.demo() }),
+            // Where the D-pad's cursor stands on the bands it can now reach: the strip, the page tabs, the grids, the steps.
+            Shot("cursor-fm-sound-strip", false, 0, -3, slot = BELL, everywhere = true),
+            Shot("cursor-psg-sound-strip", false, 0, -3, slot = PSG_LEAD, channel = PSG_1, everywhere = true),
+            Shot("cursor-fm-adv-strip", true, 0, 0, slot = BELL, everywhere = true),
+            Shot("cursor-fm-adv-page-tabs", true, 1, 4, slot = BELL, everywhere = true),
+            Shot("cursor-fm-adv-grid-op3", true, 1, 11, slot = BELL, operator = 2, everywhere = true),
+            Shot("cursor-psg-adv-steps", true, 0, 9, slot = PSG_LEAD, operator = 3, channel = PSG_1, everywhere = true),
+            Shot("cursor-pcm-adv-key", true, 0, 6, slot = KIT, channel = PCM_1, everywhere = true) { pane, _ -> pane.state.dpcmKey = YmPcmKit.SNARE_KEY },
         )
     }
 }

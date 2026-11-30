@@ -39,18 +39,22 @@ class GbPulseSoundViewTest {
         val export = GbSystem.exports.first { it.extension == "uge" }
         val bytes = export.export(before)
         assertTrue(GbSoundView.friendly(v.state))
-        v.tap(Action.LEFT)
+        repeat(3) { v.tap(Action.UP) } // bank tabs, strip, then the header's name above the first control
         assertEquals(1, v.state.instField)
-        v.tap(Action.LEFT)
+        v.tap(Action.RIGHT)
         assertEquals(-1, v.state.instField)
-        v.tap(Action.RIGHT) // Bare Left/Right leave Sound's mode row through the ring; they never switch mode.
+        v.tap(Action.RIGHT) // Bare Left/Right move the cursor along the header; they never switch mode.
         assertFalse(v.state.gbPanel.advanced)
-        assertEquals(1, v.state.instField)
+        assertEquals(-1, v.state.instField)
         v.tap(Action.LEFT)
+        assertEquals(1, v.state.instField)
+        v.tap(Action.RIGHT)
         v.press(Action.EDIT); v.tap(Action.RIGHT); v.release(Action.EDIT)
         assertTrue(v.state.gbPanel.advanced)
         assertEquals(-1, v.state.instField)
-        v.tap(Action.LEFT) // Advanced keeps its precise mode row: bare Left returns to Sound.
+        v.tap(Action.LEFT) // Advanced's header holds only the mode tab: bare Left stays.
+        assertTrue(v.state.gbPanel.advanced)
+        v.press(Action.EDIT); v.tap(Action.LEFT); v.release(Action.EDIT)
         assertFalse(v.state.gbPanel.advanced)
         assertEquals(-1, v.state.instField)
         v.tap(Action.EDIT)
@@ -180,7 +184,8 @@ class GbPulseSoundViewTest {
         val p = panel()
         val before = session.song
         for (kind in listOf(GbBank.WAVE, GbBank.NOISE)) {
-            p.pane.controller.tap(Action.NEXT_CHANNEL)
+            p.state.instField = GbSoundView.BANK_FIELD
+            p.pane.controller.tap(Action.RIGHT)
             assertEquals(kind.ordinal, p.state.bank)
             assertTrue(GbSoundView.friendly(p.state))
             p.draw()
@@ -191,7 +196,9 @@ class GbPulseSoundViewTest {
             assertNotNull(p.painter.rowRect(1))
             p.tap(p.painter.modeRect(false))
         }
-        p.pane.controller.tap(Action.NEXT_CHANNEL)
+        p.state.instField = GbSoundView.BANK_FIELD
+        p.pane.controller.tap(Action.LEFT)
+        assertEquals(GbBank.WAVE.ordinal, p.state.bank)
         assertTrue(GbSoundView.friendly(p.state))
         assertSame(before, session.song)
         assertFalse(session.canUndo)
@@ -301,35 +308,39 @@ class GbPulseSoundViewTest {
     }
 
     @Test
-    fun soundUpDownChooseSlotsAndLeftRightRingModeNameAndControlsInEveryBank() {
+    fun soundMovesAsTheScreenIsLaidOutAndShouldersPickTheSlotInEveryBank() {
         val before = session.song
         for (kind in GbBank.entries) {
             val v = ViewController(session, ViewState(kind = ViewKind.INSTRUMENT, bank = kind.ordinal, instField = 3))
             assertTrue(GbSoundView.friendly(v.state))
-            v.tap(Action.DOWN); v.tap(Action.DOWN)
+            v.tap(Action.NEXT_CHANNEL); v.tap(Action.NEXT_CHANNEL)
             assertEquals(3, v.state.instrument)
             assertEquals("$kind: choosing a slot keeps the focused control", 3, v.state.instField)
-            v.tap(Action.UP)
+            v.tap(Action.PREV_CHANNEL)
             assertEquals(2, v.state.instrument)
             val last = GbMusicalMacros.count(kind) + 1
-            for (field in (4..last) + listOf(-1, 1, 2, 3)) {
-                v.tap(Action.RIGHT)
-                assertEquals("$kind ring forward", field, v.state.instField)
-            }
-            for (field in listOf(2, 1, -1) + (last downTo 3)) {
-                v.tap(Action.LEFT)
-                assertEquals("$kind ring back", field, v.state.instField)
-            }
-            repeat(3) { v.tap(Action.LEFT) }
-            assertEquals(-1, v.state.instField)
-            v.tap(Action.DOWN) // The mode row keeps its focus while Up/Down choose the slot.
+            for (field in 4..last) { v.tap(Action.RIGHT); assertEquals("$kind controls forward", field, v.state.instField) }
+            v.tap(Action.RIGHT)
+            assertEquals("$kind: the last control is the row's end", last, v.state.instField)
+            for (field in last - 1 downTo 2) { v.tap(Action.LEFT); assertEquals("$kind controls back", field, v.state.instField) }
+            v.tap(Action.LEFT)
+            assertEquals(2, v.state.instField)
+            v.tap(Action.DOWN)
+            assertEquals("$kind: nothing below the controls", 2, v.state.instField)
+            v.tap(Action.UP)
+            assertEquals(GbSoundView.BANK_FIELD, v.state.instField)
+            v.tap(Action.UP)
+            assertEquals(GbSoundView.STRIP_FIELD, v.state.instField)
+            v.tap(Action.RIGHT) // On the strip Left/Right pick the slot.
             assertEquals(3, v.state.instrument)
-            repeat(4) { v.tap(Action.UP) }
-            assertEquals(1, v.state.instrument)
-            assertEquals(-1, v.state.instField)
+            v.tap(Action.UP)
+            assertEquals(1, v.state.instField)
+            v.tap(Action.UP)
+            assertEquals("$kind: nothing above the header", 1, v.state.instField)
+            v.tap(Action.DOWN); v.tap(Action.DOWN); v.tap(Action.DOWN)
+            assertEquals("$kind: back on the control it left", 2, v.state.instField)
+            assertEquals(kind.ordinal, v.state.bank)
             assertTrue(GbSoundView.friendly(v.state))
-            v.tap(Action.NEXT_CHANNEL) // L1/R1 still choose the bank.
-            assertEquals((kind.ordinal + 1) % GbBank.entries.size, v.state.bank)
         }
         assertSame(before, session.song)
         assertFalse(session.canUndo)
@@ -348,6 +359,7 @@ class GbPulseSoundViewTest {
         v.tap(Action.NEXT_CHANNEL)
         v.tap(Action.DOWN)
         assertEquals(2, v.state.instField)
+        assertEquals("L1/R1 choose the sound", 2, v.state.instrument)
         val edited = session.song
         // Advanced keeps its slot field: a fresh precise pane's Edit+Right still chooses the next slot.
         val precise = ViewController(session, ViewState(kind = ViewKind.INSTRUMENT).apply { gbPanel.advanced = true })
@@ -368,35 +380,38 @@ class GbPulseSoundViewTest {
     }
 
     @Test
-    fun soundNameEditsLettersWithEditLeftRightAndMovesTheClampedCaretWithEditUpDown() {
+    fun soundNameMovesTheClampedCaretWithEditLeftRightAndChangesLettersWithEditUpDown() {
         session.setInstrument(GbBank.PULSE, 1, session.song.gb.pulse[0].copy(name = "Lead"))
         val v = controller(1)
         v.press(Action.EDIT)
-        repeat(4) { v.tap(Action.DOWN) }
+        repeat(4) { v.tap(Action.RIGHT) }
         assertEquals(4, v.state.textPos)
-        assertEquals("Edit+Down moves the caret, not the slot", 1, v.state.instrument)
-        v.tap(Action.RIGHT); v.tap(Action.RIGHT)
+        assertEquals("Edit+Right moves the caret, not the slot", 1, v.state.instrument)
+        v.tap(Action.UP); v.tap(Action.UP)
         v.release(Action.EDIT)
         assertEquals("LeadB", session.song.gb.pulse[0].name)
         v.tap(Action.CLEAR)
         assertEquals("Lead", session.song.gb.pulse[0].name)
         v.press(Action.EDIT)
-        repeat(40) { v.tap(Action.DOWN) }
+        repeat(40) { v.tap(Action.RIGHT) }
         assertEquals(EditorSession.MAX_NAME - 1, v.state.textPos)
-        v.tap(Action.UP)
+        v.tap(Action.LEFT)
         assertEquals(EditorSession.MAX_NAME - 2, v.state.textPos)
-        repeat(40) { v.tap(Action.UP) }
+        repeat(40) { v.tap(Action.LEFT) }
         assertEquals(0, v.state.textPos)
+        v.tap(Action.DOWN) // The letter before A wraps to the last one; Up brings it back.
+        v.tap(Action.UP)
         v.release(Action.EDIT)
         assertEquals("Lead", session.song.gb.pulse[0].name)
         assertTrue(heard.isEmpty())
-        v.tap(Action.RIGHT) // Bare Left/Right leave the name through the ring.
-        assertEquals(2, v.state.instField)
+        v.tap(Action.RIGHT) // Bare Left/Right move along the header.
+        assertEquals(-1, v.state.instField)
         assertEquals(0, v.state.textPos)
         val hints = ArrayList<org.thortracker.editor.Hint>()
         v.state.instField = 1
         GbSoundView.hints(v, hints)
-        assertTrue(hints.any { it.text.startsWith("Move letter cursor") })
+        assertTrue(hints.any { it.text == "Change letter" })
+        assertTrue(hints.any { it.text == "Letter cursor" })
     }
 
     @Test
@@ -416,7 +431,7 @@ class GbPulseSoundViewTest {
     }
 
     @Test
-    fun advancedKeepsItsPreciseVerticalFieldsAndHorizontalSlots() {
+    fun advancedMovesDownItsListAndSidewaysToTheBankTabsBesideIt() {
         val v = controller(2)
         val before = session.song
         GbSoundView.setAdvanced(v, true)
@@ -424,18 +439,27 @@ class GbPulseSoundViewTest {
         v.tap(Action.DOWN)
         assertEquals(3, v.state.instField)
         assertEquals(1, v.state.instrument)
-        v.tap(Action.RIGHT)
+        v.tap(Action.NEXT_CHANNEL)
         assertEquals(2, v.state.instrument)
         assertEquals(3, v.state.instField)
-        repeat(3) { v.tap(Action.UP) }
+        v.tap(Action.LEFT) // Beside the list: the screen, whose bank tabs take the cursor.
+        assertEquals(GbSoundView.BANK_FIELD, v.state.instField)
+        v.tap(Action.RIGHT); v.tap(Action.RIGHT) // Wave, then Noise.
+        assertEquals(GbBank.NOISE.ordinal, v.state.bank)
+        v.tap(Action.RIGHT) // Past the last tab: the list beside them, at its top.
+        assertEquals(1, v.state.instField)
+        v.tap(Action.UP)
         assertEquals(0, v.state.instField)
+        v.tap(Action.RIGHT)
+        assertEquals(3, v.state.instrument)
         v.tap(Action.UP)
         assertEquals(-1, v.state.instField)
         v.tap(Action.DOWN); v.tap(Action.DOWN)
         assertEquals(1, v.state.instField)
-        v.tap(Action.RIGHT) // Advanced's name keeps Left/Right as its letter cursor.
-        assertEquals(1, v.state.textPos)
-        assertEquals(2, v.state.instrument)
+        v.tap(Action.RIGHT) // The name's caret is Edit+Left/Right now; bare Right is the edge.
+        assertEquals(0, v.state.textPos)
+        assertEquals(1, v.state.instField)
+        assertEquals(3, v.state.instrument)
         assertTrue(v.state.gbPanel.advanced)
         assertSame(before, session.song)
     }

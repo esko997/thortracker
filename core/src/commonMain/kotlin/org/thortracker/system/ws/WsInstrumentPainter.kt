@@ -44,7 +44,7 @@ internal class WsInstrumentPainter(v: PaneView) : FmInstrumentPainter(v) {
         val page = WsInstrumentView.page(s, st)
         val listen = WsInstrumentView.listenChannel(s, st, ins)
         val col = ink.palette.channel(listen)
-        val left = drawSidebar(c, area, col, WsInstrumentView.row(s, st) == Row.SLOT)
+        val left = drawSidebar(c, area, col, st.instField == 0)
         val top = left.top
         val row = WsInstrumentView.row(s, st)
         val allRows = WsInstrumentView.rows(s, st)

@@ -65,7 +65,7 @@ internal class SaaSoundPainter(v: PaneView) : Painter(v) {
         if (emptySlot != st.instrument) { emptySlot = st.instrument; empty = defaultSaaInstrument(st.instrument) }
         val ins = actual ?: empty!!
         val list = SaaSoundControl.entries
-        val bank = advanced.drawSidebar(c, body, p.channel(st.listenChannel), false)
+        val bank = advanced.drawSidebar(c, body, p.channel(st.listenChannel), st.instField == SaaSoundFace.STRIP)
         val pad = ink.dp(8f)
         val left = bank.right + pad
         val right = area.right - pad

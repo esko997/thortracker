@@ -57,7 +57,7 @@ internal class GbaSoundPainter(v: PaneView) : FmInstrumentPainter(v) {
         val advanced = GbaSoundView.advanced(st)
         val top = header(c, area, "Sound ${org.thortracker.editor.EditorSession.hex2(st.instrument)}",
             "GBA sampler · ${usageText(st.instrument)}")
-        val left = drawBank(c, area, top, GbaSound.SLOTS, ink.palette.channel(st.listenChannel), false) { slot ->
+        val left = drawBank(c, area, top, GbaSound.SLOTS, ink.palette.channel(st.listenChannel), GbaSoundView.onStrip(st)) { slot ->
             song.gba.instrument(slot)?.let { if ((it.name.isEmpty() || it.name == "Empty") && it.keymap.all { key -> key < 0 }) null else it.name.ifEmpty { "(unnamed)" } }
         }
         val pad = ink.unit * 0.65f
@@ -74,7 +74,7 @@ internal class GbaSoundPainter(v: PaneView) : FmInstrumentPainter(v) {
             ink.label(c, if (i == 0) "Sound" else "Advanced", r.centerX(), r.top, modeH,
                 if (on) ink.palette.TEXT else ink.palette.DIM, on, ink.unit, Align.CENTER)
             c.line(r.left, r.bottom, r.right, r.bottom, if (on) indigo else ink.palette.RULE, ink.dp(if (on) 3f else 1f))
-            if (GbaSoundView.row(st) == Row.MODE && on) ink.outline(c, r, cursorColor(), ink.dp(2f))
+            if (st.instField == 0 && on) ink.outline(c, r, cursorColor(), ink.dp(2f))
         }
         val footerH = ink.unit * 1.65f
         val available = (body.height() - modeH - footerH).coerceAtLeast(0f)

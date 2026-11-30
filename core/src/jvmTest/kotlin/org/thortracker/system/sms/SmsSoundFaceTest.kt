@@ -111,13 +111,14 @@ class SmsSoundFaceTest {
                 v.normalise(); assertEquals(2, v.state.instField)
                 repeat(3) { SmsSoundFace.selectMode(v, true); v.normalise(); SmsSoundFace.selectMode(v, false); v.normalise() }
                 v.tap(Action.RIGHT); assertEquals(3, v.state.instField)
-                v.tap(Action.DOWN); assertEquals(2, v.state.instrument)
-                v.tap(Action.UP); assertEquals(1, v.state.instrument)
+                // L1/R1 choose the sound from anywhere; the D-pad follows the screen.
+                v.tap(Action.NEXT_CHANNEL); assertEquals(2, v.state.instrument)
+                v.tap(Action.PREV_CHANNEL); assertEquals(1, v.state.instrument)
                 v.state.instField = 1
                 v.press(Action.EDIT)
-                repeat(80) { v.tap(Action.DOWN) }
+                repeat(80) { v.tap(Action.RIGHT) }
                 assertEquals(SmsInstrumentView.NAME_MAX - 1, v.state.textPos)
-                repeat(80) { v.tap(Action.UP) }
+                repeat(80) { v.tap(Action.LEFT) }
                 assertEquals(0, v.state.textPos)
                 v.release(Action.EDIT)
                 assertSame(before, s.song)
@@ -153,7 +154,9 @@ class SmsSoundFaceTest {
         for (target in listOf(0, SmsLayout.FIRST_FM, SmsLayout.FIRST_FM + s.song.sms.layout.fmChannels)) {
             s.setSmsInstrument(60, null, "Empty fixture")
             v.state.listenChannel = 0
-            repeat(target) { v.tap(Action.NEXT_CHANNEL) }
+            // The Listen plate: Edit+Right steps the channel, which on an empty slot chooses the kind.
+            v.state.instField = SmsSoundFace.LISTEN
+            v.press(Action.EDIT); repeat(target) { v.tap(Action.RIGHT) }; v.release(Action.EDIT)
             assertNull(s.song.smsInstrument(60))
             assertEquals(target, v.state.listenChannel)
             val kind = s.song.sms.layout.instrumentKind(target)

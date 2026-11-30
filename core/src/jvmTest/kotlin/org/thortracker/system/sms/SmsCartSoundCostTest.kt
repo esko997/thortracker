@@ -94,8 +94,9 @@ class SmsCartSoundCostTest {
     fun aSettledFrameAllocatesNothing() {
         val bean = java.lang.management.ManagementFactory.getThreadMXBean() as? com.sun.management.ThreadMXBean ?: return
         val thread = Thread.currentThread().id
-        for ((slot, listen, pages) in SOUNDS) for (page in listOf<Int?>(null) + (0 until pages)) for (field in listOf(3, 6)) {
-            val r = Rig().show(page, slot, if (page == null) minOf(field, 3) else field, listen)
+        for ((slot, listen, pages) in SOUNDS) for (page in listOf<Int?>(null) + (0 until pages)) for (field in listOf(3, 6, 0)) {
+            // On the Sound face 6 stands for the Listen plate and 0 for the strip, where the D-pad can put the cursor.
+            val r = Rig().show(page, slot, if (page == null) (when (field) { 6 -> SmsSoundFace.LISTEN; 0 -> SmsSoundFace.STRIP; else -> 3 }) else field, listen)
             r.now = 60_000
             r.draw()
             val perFrame = least(bean, thread) { r.painter.draw(r.px, r.bottom) }

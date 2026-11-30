@@ -3,6 +3,7 @@ package org.thortracker.system.ws
 import org.thortracker.system.panel.PanelDrag
 import org.thortracker.system.panel.PanelWidgets
 import org.thortracker.system.panel.PixelLabels
+import org.thortracker.system.panel.SoundFaceBinding
 import org.thortracker.ui.Align
 import org.thortracker.ui.Painter
 import org.thortracker.ui.PaneView
@@ -96,7 +97,8 @@ internal class WsSoundPainter(v: PaneView) : Painter(v) {
         if (empty == null || emptySlot != st.instrument) { empty = defaultWsInstrument(st.instrument); emptySlot = st.instrument }
         val ins = actual ?: empty!!
         val lane = WsInstrumentView.listenChannel(song, st, ins)
-        val bank = advanced.drawSidebar(c, body, p.channel(lane), false)
+        // The bank of slots is the Sound face's strip: it shows the cursor when the strip has it.
+        val bank = advanced.drawSidebar(c, body, p.channel(lane), st.instField == SoundFaceBinding.STRIP)
         val left = bank.right + ink.dp(8f)
         val right = area.right - ink.dp(8f)
         nextSlot.set(right - touch, bank.top, right, bank.top + touch)

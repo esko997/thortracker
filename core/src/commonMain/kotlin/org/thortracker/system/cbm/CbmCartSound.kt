@@ -42,11 +42,12 @@ import org.thortracker.ui.cart.Px
  * under it for where that run stands. A slot's picture is the first ticks of its gate (pinstriped for noise, a
  * recording for a sample sound); one that takes the master volume stands under a caution bracket.
  *
- * Sound face: the deck takes the room the instrument list used to, with the musical controls in one row under it,
- * left to right in the order Left and Right walk them. Advanced face: the settings list on the left, top to bottom
- * in the order Up and Down walk it, and the screen on the right with the page tabs on the machine's case and the
- * page under them: an envelope's steps, or the Sample page with the song's samples under the selected one's
- * recording. Extra room goes to the screen: more ticks across and taller tracks. A canvas tall enough to leave
+ * Sound face: the deck takes the room the instrument list used to, with the musical controls in one row under it.
+ * Advanced face: the settings list on the left, and the screen on the right with the page tabs on the machine's case
+ * and the page under them: an envelope's steps, or the Sample page with the song's samples under the selected one's
+ * recording. The D-pad moves the cursor as these stand ([CbmSoundFace]'s and [CbmInstrumentView]'s focus maps follow
+ * this layout): the header, the strip (whose caps show Left and Right while it is focused, L1 and R1 otherwise), then
+ * the controls or the list. Extra room goes to the screen: more ticks across and taller tracks. A canvas tall enough to leave
  * room under the list shows a small deck there as well.
  *
  * Everything the screen says is read from the sound once, when it changes, and kept as numbers and strings; a
@@ -210,7 +211,6 @@ internal class CbmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
 
     private var listenKeys = "X"
     private var upKeys = "↑"
-    private var downKeys = "↓"
     private var leftKeys = "←"
     private var rightKeys = "→"
     private var editKeys = "A"
@@ -325,14 +325,10 @@ internal class CbmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         )
 
         // The strip shows a run of the 64 slots that follows the selection; the bar under it says where the run stands.
-        val previous = if (friendly) upKeys else leftKeys
-        val next = if (friendly) downKeys else rightKeys
-        // Sound steps through the slots with Up and Down from any field; Advanced with Left and Right from the slot
-        // and the settings, while the mode row, the names, Listen on, the page, the steps and the sample list use
-        // those two themselves.
-        val stepsSlots = friendly || st.instField == 0 || (st.instField > 0 && row != Row.NAME && row != Row.LISTEN && row != Row.PAGE &&
-            row != Row.STEPS && row != Row.SAMPLES && row != Row.SAMPLE_NAME)
-        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
+        // Left and Right step through the slots while the strip has the cursor; from anywhere else L1 and R1 do,
+        // and the caps at the strip's ends say which.
+        val strip = CbmSoundFace.onStrip(ctl)
+        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, leftKeys, rightKeys, strip, strip, held)
 
         val sounding = if (friendly) st.instField >= 2 else st.instField >= 1 && soundRow(row)
         val listening = ctl.auditionHeld || (ctl.editHeld && sounding && !panel.editBlocked && actual != null)
@@ -367,9 +363,10 @@ internal class CbmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
             mKeys = ctl.keys
             listenKeys = ctl.k(Action.AUDITION).uppercase()
             upKeys = ctl.k(Action.UP).uppercase()
-            downKeys = ctl.k(Action.DOWN).uppercase()
             leftKeys = ctl.k(Action.LEFT).uppercase()
             rightKeys = ctl.k(Action.RIGHT).uppercase()
+            chrome.idlePreviousKeys = ctl.k(Action.PREV_CHANNEL).uppercase()
+            chrome.idleNextKeys = ctl.k(Action.NEXT_CHANNEL).uppercase()
             editKeys = ctl.k(Action.EDIT)
             clearKeys = ctl.k(Action.CLEAR)
             editLr = ctl.editLr()
@@ -662,6 +659,7 @@ internal class CbmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         val chip = sound.chip
         if (friendly) {
             if (st.instField == 1) return CartWords.NAME
+            if (st.instField == CbmSoundFace.STRIP_FIELD) return CartWords.slot(editKeys)
             val i = (st.instField - 2).coerceIn(0, controls.size - 1)
             return CbmCartWords.control(controls[i], sound, ins, macroIndex[i])
         }

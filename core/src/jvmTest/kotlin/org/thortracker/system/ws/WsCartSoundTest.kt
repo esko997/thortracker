@@ -334,7 +334,8 @@ class WsCartSoundTest {
     fun theStripShowsARunOfTheSixtyFourSlotsThatFollowsTheSelection() {
         val s = session()
         val r = rig(s)
-        assertEquals(14, r.painter.slotCount)
+        // The caps at the strip's ends make room for L1 and R1 as well as the arrows: one slot fewer than before.
+        assertEquals(13, r.painter.slotCount)
         assertEquals(0, r.painter.slotScroll)
         for (slot in listOf(1, 14, 15, 40, 64, 63, 51, 50, 2, 1)) {
             r.state.instrument = slot

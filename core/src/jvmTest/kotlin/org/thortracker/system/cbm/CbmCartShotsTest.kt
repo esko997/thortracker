@@ -52,10 +52,10 @@ class CbmCartShotsTest {
             assertTrue("${file.name} is blank", distinctColours(surface) > 8)
         }
         // The classic look of the same states, to compare what each one shows.
-        for (shot in SHOTS) {
+        for (shot in SHOTS) for (display in if (shot.id.contains("-cursor-")) DISPLAYS else listOf(DISPLAYS[0])) {
             if (only != null && only.none { shot.id.contains(it) }) continue
-            val surface = render(shot, DISPLAYS[0], Palette.SLATE)
-            println("ui-shot ${surface.writePng(File(dir, "cbmclassic-${shot.id}-${DISPLAYS[0].id}.png")).path}")
+            val surface = render(shot, display, Palette.SLATE)
+            println("ui-shot ${surface.writePng(File(dir, "cbmclassic-${shot.id}-${display.id}.png")).path}")
         }
     }
 
@@ -141,6 +141,10 @@ class CbmCartShotsTest {
         )
 
         val SHOTS: List<Shot> =
+            // Where the D-pad's cursor stands on the band it can now reach: the strip, on both faces.
+            both("cursor-sound-strip", false, 2, 2, field = CbmSoundFace.STRIP_FIELD, everywhere = true) +
+            both("cursor-sound-strip-empty", false, 40, 40, field = CbmSoundFace.STRIP_FIELD) +
+            both("cursor-adv-strip", true, 2, 2, field = 0, page = Page.ARPEGGIO, everywhere = true) { _, s -> custom(s) } +
             // Sound face: a plain gated tone, a sound that takes the master volume, noise, and every control.
             both("sound-gate", false, 2, 2, field = 2, everywhere = true) +
             both("sound-master", false, 4, 6, field = 3, everywhere = true) +

@@ -45,13 +45,19 @@ class ModularUiTest {
         fun point(label: String): Pair<Float,Float> = canvas.labels[label] ?: canvas.labels.entries.first { it.key.startsWith("$label /") }.value
         fun tap(label: String) { draw(); val (x,y)=point(label); assertTrue(label,pane.touchDown(x,y)); pane.touchUp(x,y) }
         fun key(action: Action) { pane.press(action); pane.release(action) }
-        fun field(key: Int) {
-            // Take the same horizontal navigation path as a controller. No field pokes or direct editor calls.
+        fun field(key: Int) = to(ModularControls.fields(st).indexOf(key)+2)
+        fun to(goal: Int) {
+            // Take a shortest D-pad path, as a player would on the face as it is laid out. No field pokes or direct
+            // editor calls.
+            val trail=StringBuilder()
             repeat(16) {
-                if (ModularControls.fields(st).getOrNull(st.instField-2)==key) return
-                this.key(Action.RIGHT)
+                if (st.instField==goal) return
+                val map=StudioSoundFocus.map(StudioSoundView.patch(session.song,st),st)
+                val press=StudioFocusWalk.first(map,StudioSoundView.panel(st),st.instField,goal) ?: error("Field $goal not reachable from ${st.instField}: $trail")
+                trail.append("${st.instField} $press, ")
+                this.key(press)
             }
-            error("Field $key not reachable")
+            error("Field $goal not reached: $trail")
         }
         fun open(key: Int) { field(key); this.key(Action.EDIT) }
         fun adjust(direction: Action) { pane.press(Action.EDIT); key(direction); pane.release(Action.EDIT) }
@@ -101,7 +107,7 @@ class ModularUiTest {
                 "undo" -> back.key(Action.UNDO) // Also when the new project has no history entries yet.
                 "resize" -> back.pane.draw(360,640)
                 "sibling" -> { front.field(0); front.adjust(Action.RIGHT); assertEquals(1,s.patch().value(0)) }
-                "slot" -> back.key(Action.DOWN)
+                "slot" -> back.key(Action.NEXT_CHANNEL)
             }
             val accepted=s.song; back.pane.touchUp(dx,dy)
             assertSame(event,accepted,s.song); assertTrue(s.patch().graph.connections.isEmpty()); assertFalse(s.inGesture)
@@ -134,16 +140,17 @@ class ModularUiTest {
     }
     @Test fun addAndEditANewModuleAndWriteTheNamedMacroThroughExistingPatternLetter() {
         val s=session(); val ui=Display(s); val popup=Popup(); s.onMenuRequest={ it(popup) }
-        // Both face changes here use A on the face selector (no touch).
-        ui.key(Action.LEFT); ui.key(Action.LEFT); ui.key(Action.EDIT)
+        // Both face changes here use A on the face selector (no touch): up from the first macro past the strip to the
+        // name, and right to the tabs.
+        ui.key(Action.UP); ui.key(Action.UP); ui.key(Action.RIGHT); assertEquals(StudioSoundView.MODE,ui.st.instField); ui.key(Action.EDIT)
         assertTrue(StudioSoundView.panel(ui.st).advanced)
         ui.open(ModularControls.OVERVIEW); popup.pick("Add module"); popup.pick("Filter")
         ui.open(ModularControls.PARAMETER); popup.pick("Cutoff"); popup.accept("5300")
         ui.adjust(Action.RIGHT); assertEquals(5301,s.patch().graph.nodes.last().value(0))
-        ui.field(ModularControls.LIBRARY); ui.key(Action.RIGHT); ui.key(Action.EDIT)
+        ui.field(ModularControls.LIBRARY); ui.to(StudioSoundView.MODE); ui.key(Action.EDIT)
         assertFalse(StudioSoundView.panel(ui.st).advanced)
         ui.open(0); popup.pick("Write automation"); popup.pick("Enter another"); val stale=popup.accept
-        ui.key(Action.DOWN); stale("7F"); assertTrue(s.song.studio.tracks[0].bindings.isEmpty()); ui.key(Action.UP)
+        ui.key(Action.NEXT_CHANNEL); stale("7F"); assertTrue(s.song.studio.tracks[0].bindings.isEmpty()); ui.key(Action.PREV_CHANNEL)
         ui.open(0); popup.pick("Write automation"); popup.pick("Enter another"); popup.accept("7F")
         assertEquals(StudioBinding(0,StudioKind.MODULAR,0),s.song.studio.tracks[0].bindings[14])
         assertEquals(0x7f,s.song.cellAt(0,0,0).effectParam(0)); assertEquals(0,s.patch().value(0))

@@ -45,7 +45,7 @@ class OpmCartShotsTest {
             assertTrue("${file.name} is blank", distinctColours(surface) > 8)
         }
         // The classic look of the same states, to compare what each one shows.
-        for (shot in SHOTS.filter { it.everywhere }) for (display in listOf(DISPLAYS[0], DISPLAYS[4])) {
+        for (shot in SHOTS.filter { it.everywhere }) for (display in if (shot.id.startsWith("cursor-")) DISPLAYS else listOf(DISPLAYS[0], DISPLAYS[4])) {
             if (only != null && only.none { shot.id.contains(it) }) continue
             val surface = render(shot, display, Palette.SLATE)
             println("ui-shot ${surface.writePng(File(dir, "opmclassic-${shot.id}-${display.id}.png")).path}")
@@ -124,6 +124,11 @@ class OpmCartShotsTest {
             Shot("adv-drum-noise", true, 2, 6, slot = HAT),
             Shot("adv-drum-none", true, 2, 4, slot = 1),
             Shot("adv-empty", true, 0, 6, slot = EMPTY),
+            // Where the D-pad's cursor stands on the bands it can now reach: the strip, the page tabs, the grid.
+            Shot("cursor-sound-strip", false, 0, -3, slot = 3, everywhere = true),
+            Shot("cursor-adv-strip", true, 1, 0, slot = 3, everywhere = true),
+            Shot("cursor-adv-page-tabs", true, 2, 3, slot = KICK, everywhere = true),
+            Shot("cursor-adv-grid-op3", true, 1, 13, slot = 3, operator = 2, everywhere = true),
         )
     }
 }

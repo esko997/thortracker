@@ -49,6 +49,7 @@ class StudioSystem(private val state: StudioSound) : TrackSystem(state.tracks.ma
     override val help = object : SystemHelp by trackHelp {
         override val tonalChannels = "Studio tracks"
         override val sketchChannels = tonalChannels
+        override fun viewSections(keys: org.thortracker.input.Keymap) = studioHelp(keys)
     }
     override fun effectsFor(channel: Int) = laneEffects[channel]
     override fun describeEffect(song: Song, channel: Int, effect: Int, param: Int): String {
@@ -142,4 +143,32 @@ class StudioSystem(private val state: StudioSound) : TrackSystem(state.tracks.ma
         ViewKind.INSTRUMENT -> StudioSoundView; ViewKind.STUDIO_STRIP -> StudioStripView; else -> null
     }
     companion object { const val ID = "studio-mono" }
+}
+
+/** The Help pages' sections for the Studio's instrument editor and Track strip. */
+internal fun studioHelp(keys: org.thortracker.input.Keymap): List<Pair<String, List<Pair<String, String>>>> {
+    val edit = keys.label(org.thortracker.editor.Action.EDIT)
+    val lr = keys.pair(org.thortracker.editor.Action.LEFT, org.thortracker.editor.Action.RIGHT)
+    val ud = keys.pair(org.thortracker.editor.Action.UP, org.thortracker.editor.Action.DOWN)
+    val channels = keys.pair(org.thortracker.editor.Action.PREV_CHANNEL, org.thortracker.editor.Action.NEXT_CHANNEL)
+    val editDpad = keys.held(org.thortracker.editor.Action.EDIT, keys.dpad())
+    return listOf(
+        "Sounds" to listOf(
+            keys.dpad() to "Move the cursor the way you press, as the page is laid out: $ud between the header, the sound strip, " +
+                "the display's page tabs and Presets, and the rows of controls (on Advanced, the list), $lr along a row",
+            lr to "On the sound strip: choose the sound. On a sampler's or wavetable's page tabs: the page",
+            channels to "Previous / next sound, from anywhere on the page",
+            editDpad to "Change the focused control ($lr fine, $ud coarse); holding $edit plays it and each change, and one hold is one Undo. " +
+                "On the name: $lr moves the letter cursor, $ud changes the letter",
+            "Sound / Advanced" to "Both edit the same patch (Performance / Build on a modular patch). Tap a tab, or move up to the tabs and tap $edit",
+            "Build" to "Patch sockets by dragging between them, or with the controller through Cables and Patch map",
+        ),
+        "Track strip" to listOf(
+            keys.dpad() to "$ud between the strip's name, the tiles (the source and the four sockets), each fader and the automation row; " +
+                "$lr along the tiles. On a pedal: Back and its switch, the knobs, then Pedal options",
+            "$edit tap" to "Open what is focused: the route menu, a pedal, a new pedal for an empty socket, or the exact value",
+            editDpad to "Change the focused value: $lr by one, $ud by ten",
+            channels to "Previous / next track",
+        ),
+    )
 }

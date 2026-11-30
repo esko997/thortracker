@@ -33,11 +33,31 @@ internal abstract class SoundFaceBinding<P : Any>(val family: String, val nameLi
     abstract fun set(patch: P, control: Int, value: Int): P
     open fun coarse(patch: P, control: Int): Int = if (maximum(patch, control) > 31) 8 else 1
 
+    /**
+     * A family whose D-pad follows the screen ([SoundFocus]) returns its Sound face's map: fields -1 the mode tab,
+     * [STRIP] the slot strip, 1 the name and 2+ the controls. Null (the default) keeps the older ring: Up and Down
+     * choose the slot, Left and Right walk mode, name and controls, L1/R1 too.
+     */
+    open fun soundMap(v: ViewController): FocusMap? = null
+
+    /** Whether the family's Advanced face follows the screen too, in which case it handles every direction itself. */
+    open val followsScreen: Boolean get() = false
+
+    /** Slots Edit+Up/Down steps on the strip of a face that follows the screen (0: none). */
+    open val coarseSlots: Int get() = 0
+
+    /** Edit tapped on the strip of a face that follows the screen: the slot is for entry. */
+    open fun stripTap(v: ViewController) = publish(v)
+
+    /** Clear tapped on the strip of a face that follows the screen. */
+    open fun stripClear(v: ViewController) {}
+
     fun normalise(v: ViewController, advancedLast: Int) {
         val st = v.state
         val p = panel(v)
-        st.instField = st.instField.coerceIn(-1, if (p.advanced) advancedLast else controlCount(v) + 1)
+        st.instField = st.instField.coerceIn(if (followsScreen) STRIP else -1, if (p.advanced) advancedLast else controlCount(v) + 1)
         if (!p.advanced && st.instField == 0) st.instField = 2
+        if (p.advanced && st.instField == STRIP) st.instField = 0
         st.textPos = st.textPos.coerceIn(0, nameLimit - 1)
     }
     fun selectMode(v: ViewController, advanced: Boolean, keepFocus: Boolean = false) {
@@ -57,6 +77,10 @@ internal abstract class SoundFaceBinding<P : Any>(val family: String, val nameLi
         val p = panel(v)
         val st = v.state
         if (p.editBlocked && v.editHeld) { v.useEdit(); return true }
+        if (followsScreen) {
+            if (p.advanced) return false
+            soundMap(v)?.let { return screenDirection(v, it, dx, dy) }
+        }
         if (p.advanced) {
             if (st.instField == 0 && dy > 0 && !v.editHeld) { st.instField = -1; return true }
             if (st.instField != -1) return false
@@ -76,19 +100,56 @@ internal abstract class SoundFaceBinding<P : Any>(val family: String, val nameLi
                 val patch = current(v) ?: empty(v)
                 store(v, named(patch, NameEdit.edit(name(patch), st.textPos, dx, nameLimit)), "Rename sound")
             } else st.textPos = (st.textPos - dy).coerceIn(0, nameLimit - 1)
-            else -> {
-                val patch = current(v) ?: empty(v)
-                val i = st.instField - 2
-                if (i in 0 until count(patch) && enabled(patch, i)) {
-                    val delta = dx + dy * coarse(patch, i)
-                    if (delta != 0) {
-                        val n = ((value(patch, i) ?: if (delta > 0) -1 else maximum(patch, i) + 1) + delta).coerceIn(0, maximum(patch, i))
-                        if (store(v, set(patch, i, n), "Set ${label(patch, i)}")) heard(v)
-                    }
-                }
-            }
+            else -> shape(v, dx, dy)
         }
         return true
+    }
+    /**
+     * The Sound face of a family that follows the screen: bare directions move the cursor as [map] lays the face
+     * out, and pick the slot on the strip; Edit+direction switches the mode, moves the letter cursor (Left/Right)
+     * or changes the letter (Up/Down) on the name, steps the slot on the strip, or shapes the control.
+     */
+    private fun screenDirection(v: ViewController, map: FocusMap, dx: Int, dy: Int): Boolean {
+        val st = v.state
+        if (v.editHeld) {
+            v.useEdit()
+            when (st.instField) {
+                -1 -> if (dx != 0) selectMode(v, dx > 0, true)
+                STRIP -> { val d = dx + dy * coarseSlots; if (d != 0) stepSlot(v, d) }
+                1 -> if (dx != 0) st.textPos = (st.textPos + dx).coerceIn(0, nameLimit - 1) else {
+                    val patch = current(v) ?: empty(v)
+                    store(v, named(patch, NameEdit.edit(name(patch), st.textPos, dy, nameLimit)), "Rename sound")
+                }
+                else -> shape(v, dx, dy)
+            }
+            return true
+        }
+        if (dx != 0 && st.instField == STRIP) { stepSlot(v, dx); return true }
+        val next = SoundFocus.move(map, panel(v), SoundFocus.key(st.instField), dx, dy)
+        if (next != SoundFocus.NONE) {
+            st.instField = SoundFocus.field(next)
+            st.textPos = 0
+        }
+        return true
+    }
+    /** The strip's own slot step: navigation, so a held Edit goes on stepping rather than being used up. */
+    private fun stepSlot(v: ViewController, delta: Int) {
+        panel(v).invalidate()
+        val field = v.state.instField
+        move(v, delta)
+        v.state.instField = field
+        normalise(v, Int.MAX_VALUE)
+    }
+    private fun shape(v: ViewController, dx: Int, dy: Int) {
+        val patch = current(v) ?: empty(v)
+        val i = v.state.instField - 2
+        if (i in 0 until count(patch) && enabled(patch, i)) {
+            val delta = dx + dy * coarse(patch, i)
+            if (delta != 0) {
+                val n = ((value(patch, i) ?: if (delta > 0) -1 else maximum(patch, i) + 1) + delta).coerceIn(0, maximum(patch, i))
+                if (store(v, set(patch, i, n), "Set ${label(patch, i)}")) heard(v)
+            }
+        }
     }
     fun editPress(v: ViewController): Boolean {
         panel(v).editBlocked = false
@@ -100,6 +161,10 @@ internal abstract class SoundFaceBinding<P : Any>(val family: String, val nameLi
     fun editRelease(v: ViewController, tap: Boolean): Boolean {
         val p = panel(v)
         if (p.editBlocked) { p.editBlocked = false; return true }
+        if (v.state.instField == STRIP) {
+            if (tap) stripTap(v)
+            return true
+        }
         if (v.state.instField < 0) {
             if (tap) selectMode(v, !p.advanced, true)
             return true
@@ -110,6 +175,7 @@ internal abstract class SoundFaceBinding<P : Any>(val family: String, val nameLi
     }
     fun clear(v: ViewController): Boolean {
         if (panel(v).editBlocked && v.editHeld) { v.useEdit(); v.useClear(); return true }
+        if (v.state.instField == STRIP) { stripClear(v); return true }
         if (v.state.instField < 0) return true
         if (panel(v).advanced) return false
         if (v.state.instField == 1) current(v)?.let {
@@ -124,7 +190,10 @@ internal abstract class SoundFaceBinding<P : Any>(val family: String, val nameLi
             p.invalidate()
             if (v.editHeld) { v.useEdit(); p.editBlocked = true }
         }
-        if (p.advanced || (action != Action.PREV_CHANNEL && action != Action.NEXT_CHANNEL)) return false
+        if (action != Action.PREV_CHANNEL && action != Action.NEXT_CHANNEL) return false
+        // A family that follows the screen picks the previous or next sound with L1/R1 from anywhere, both faces.
+        if (followsScreen) { moveSlot(v, if (action == Action.NEXT_CHANNEL) 1 else -1); return true }
+        if (p.advanced) return false
         p.invalidate()
         if (v.editHeld) { v.useEdit(); p.editBlocked = true }
         MusicalPanelMode.cycleSoundField(v, p, controlCount(v), if (action == Action.NEXT_CHANNEL) 1 else -1)
@@ -134,6 +203,11 @@ internal abstract class SoundFaceBinding<P : Any>(val family: String, val nameLi
         if (v.auditionHeld || (v.editHeld && !panel(v).editBlocked && v.state.instField >= 2)) audition(v)
     }
     fun hints(v: ViewController, hints: MutableList<Hint>): Boolean {
+        if (followsScreen) {
+            if (panel(v).advanced) return false
+            screenHints(v, hints)
+            return true
+        }
         if (panel(v).advanced && v.state.instField >= 0) return false
         hints += Hint(v.lr(), "Parameter")
         hints += Hint(v.ud(), "Sound slot")
@@ -143,6 +217,40 @@ internal abstract class SoundFaceBinding<P : Any>(val family: String, val nameLi
         hints += Hint(v.octaves(), "Listen pitch")
         hints += Hint(v.copyPaste(), "Copy/paste sound")
         return true
+    }
+    /** Most important first, for a footer with room for three or four: move, change, the sound, Listen. */
+    private fun screenHints(v: ViewController, hints: MutableList<Hint>) {
+        when (v.state.instField) {
+            STRIP -> {
+                hints += Hint(v.lr(), "Sound")
+                hints += Hint(v.ud(), "Move")
+                hints += Hint(v.k(Action.EDIT), "Use for entry")
+            }
+            -1 -> {
+                hints += Hint(v.keys.dpad(), "Move")
+                hints += Hint(v.editLr(), "Sound / Advanced")
+                hints += Hint(v.channels(), "Sound")
+            }
+            1 -> {
+                hints += Hint(v.keys.dpad(), "Move")
+                hints += Hint(v.editUd(), "Change letter")
+                hints += Hint(v.editLr(), "Letter cursor")
+                hints += Hint(v.k(Action.CLEAR), "Delete letter")
+            }
+            else -> {
+                hints += Hint(v.keys.dpad(), "Move")
+                hints += Hint(v.keys.held(Action.EDIT, v.keys.dpad()), "Shape sound")
+                hints += Hint(v.channels(), "Sound")
+            }
+        }
+        hints += Hint(v.k(Action.AUDITION), "Listen")
+        hints += Hint(v.octaves(), "Listen pitch")
+        hints += Hint(v.copyPaste(), "Copy/paste sound")
+    }
+
+    companion object {
+        /** The slot strip's field on the Sound face of a family that follows the screen. */
+        const val STRIP = -3
     }
 }
 

@@ -53,10 +53,10 @@ class PokeyCartShotsTest {
             assertTrue("${file.name} is blank", distinctColours(surface) > 8)
         }
         // The classic look of the same states, to compare what each one shows.
-        for (shot in SHOTS) {
+        for (shot in SHOTS) for (display in if (shot.id.startsWith("cursor-")) DISPLAYS else listOf(DISPLAYS[0])) {
             if (only != null && only.none { shot.id.contains(it) }) continue
-            val surface = render(shot, DISPLAYS[0], Palette.SLATE)
-            println("ui-shot ${surface.writePng(File(dir, "pokeyclassic-${shot.id}-${DISPLAYS[0].id}.png")).path}")
+            val surface = render(shot, display, Palette.SLATE)
+            println("ui-shot ${surface.writePng(File(dir, "pokeyclassic-${shot.id}-${display.id}.png")).path}")
         }
     }
 
@@ -199,6 +199,13 @@ class PokeyCartShotsTest {
             Shot("adv-empty", true, slot = EMPTY, row = Row.KIND),
             Shot("adv-empty-volume", true, slot = EMPTY, row = Row.STEPS, page = Page.VOLUME),
             Shot("adv-mode-row", true, slot = 2, field = -1),
+            // Where the D-pad's cursor stands on the places it can now reach: the strip, the page tabs, the steps.
+            Shot("cursor-sound-strip", false, slot = LEAD, field = PokeySoundFace.STRIP, everywhere = true),
+            Shot("cursor-sound-strip-held", false, slot = LEAD, field = PokeySoundFace.STRIP) { pane, _ -> pane.controller.press(Action.EDIT) },
+            Shot("cursor-adv-strip", true, slot = BASS16, field = 0, everywhere = true),
+            Shot("cursor-adv-page-tabs", true, slot = 20, row = Row.PAGE, page = Page.VOLUME, everywhere = true) { _, s -> custom(s) },
+            Shot("cursor-adv-steps", true, slot = 20, row = Row.STEPS, page = Page.ARPEGGIO, step = 3, everywhere = true) { _, s -> custom(s) },
+            Shot("cursor-adv-sound-page-tabs", true, slot = PHASING, row = Row.PAGE, everywhere = true),
         )
     }
 }

@@ -65,11 +65,11 @@ class SccEditorTest {
         v.tap(Action.CLEAR)
         assertEquals(defaultSccInstrument(emptySlot), sound(emptySlot))
         assertEquals("Sound ${EditorSession.hex2(emptySlot)}", sound(emptySlot)!!.name)
-        // Slot row: ←→ one slot, Edit+↓ eight; Edit on an empty slot makes a sound, Clear empties it.
+        // Slot row: ←→ one slot, Edit+↑ eight; Edit on an empty slot makes a sound, Clear empties it.
         v.goTo(Row.SLOT)
         v.tap(Action.RIGHT)
         assertEquals(emptySlot + 1, v.state.instrument)
-        v.hold(Action.EDIT, Action.DOWN)
+        v.hold(Action.EDIT, Action.UP)
         val far = emptySlot + 1 + SccInstrumentView.COARSE
         assertEquals(far, v.state.instrument)
         assertEquals(far, session.selection.instrument)
@@ -136,12 +136,13 @@ class SccEditorTest {
         v.tap(Action.CLEAR)
         assertEquals(-1, sound(slot)!!.volume.release)
 
-        // Arpeggio has no release row; pitch has the mode row and stops at -64.
-        v.tap(Action.NEXT_CHANNEL)
+        // Arpeggio has no release row; pitch has the mode row and stops at -64. The page tabs choose the page.
+        v.goTo(Row.PAGE)
+        v.tap(Action.RIGHT)
         assertEquals(SccEnvelopeKind.ARPEGGIO, SccInstrumentView.kind(v.state))
         assertFalse(Row.RELEASE in SccInstrumentView.rows(v.state))
         assertFalse(Row.MODE in SccInstrumentView.rows(v.state))
-        v.tap(Action.NEXT_CHANNEL)
+        v.tap(Action.RIGHT)
         assertEquals(SccEnvelopeKind.PITCH, SccInstrumentView.kind(v.state))
         v.goTo(Row.MODE)
         v.tap(Action.EDIT)
@@ -151,7 +152,8 @@ class SccEditorTest {
         assertEquals(listOf(-64), sound(slot)!!.pitch.values)
         assertEquals(-1, sound(slot)!!.pitch.release)
         // Length on an empty envelope grows from the default value; Clear on Length empties it again.
-        v.tap(Action.PREV_CHANNEL)
+        v.goTo(Row.PAGE)
+        v.tap(Action.LEFT)
         v.goTo(Row.LENGTH)
         v.hold(Action.EDIT, Action.RIGHT, Action.RIGHT)
         assertEquals(listOf(0, 0), sound(slot)!!.arpeggio.values)
@@ -291,7 +293,8 @@ class SccEditorTest {
         v.tap(Action.COPY)
         assertTrue(session.clipboard is SccClip.Envelope)
         v.state.instrument = emptySlot
-        v.tap(Action.NEXT_CHANNEL)
+        v.goTo(Row.PAGE)
+        v.tap(Action.RIGHT)
         v.goTo(Row.STEPS)
         v.tap(Action.PASTE)
         assertEquals(NesEnvelope(listOf(15, 9, 4), 0, -1), sound(emptySlot)!!.arpeggio)
@@ -316,7 +319,7 @@ class SccEditorTest {
     fun theSccsSharedWaveIsExplainedAndTheSccPlusHasNone() {
         val v = view(ViewKind.INSTRUMENT) { instrument = 1 }
         v.goTo(Row.LISTEN)
-        repeat(3) { v.tap(Action.RIGHT) }
+        v.hold(Action.EDIT, Action.RIGHT, Action.RIGHT, Action.RIGHT)
         assertEquals(3, v.state.listenChannel)
         assertTrue(session.message!!.contains("share one wave RAM"))
         v.tap(Action.AUDITION)
@@ -332,7 +335,7 @@ class SccEditorTest {
         val plus = EditorSession(SccPlusSystem.blank())
         val w = ViewController(plus, ViewState(kind = ViewKind.INSTRUMENT).apply { instrument = 1; soundPanel("scc").advanced = true })
         w.state.instField = SccInstrumentView.rows(w.state).indexOf(Row.LISTEN)
-        repeat(3) { w.tap(Action.RIGHT) }
+        w.press(Action.EDIT); repeat(3) { w.tap(Action.RIGHT) }; w.release(Action.EDIT)
         assertNull(SccInstrumentView.channelNote(plus.song, w.state.listenChannel))
         plus.setCell(0, 3, 0, Cell(note = 48, instrument = 1))
         assertTrue(SccWaveView.sharedWaves(plus.song).isEmpty())

@@ -7,11 +7,56 @@ import org.thortracker.editor.NameEdit
 import org.thortracker.editor.ViewController
 import org.thortracker.editor.ViewState
 import org.thortracker.model.Song
+import org.thortracker.system.panel.FocusMap
 import org.thortracker.system.panel.MusicalPanelMode
+import org.thortracker.system.panel.SoundFaceBinding
+import org.thortracker.system.panel.SoundFocus
 
+/**
+ * The NES Sound face's controller. Fields: -1 the mode tab, [STRIP] the slot strip, 1 the name, 2+ the voice's
+ * controls. The D-pad follows the screen ([SoundFocus]): Up and Down move between the header, the strip and the
+ * controls (in one row, or in rows of [MusicalPanelState.across] as the face last stood them), Left and Right along
+ * a row and, on the strip, pick the sound. L1/R1 pick the previous or next sound from anywhere, on both faces.
+ * Edit+direction changes the focused value; on the name Edit+Left/Right moves the letter cursor and Edit+Up/Down
+ * changes the letter.
+ */
 internal object NesSoundFace {
+    /** The slot strip's field on the Sound face (Advanced keeps field 0, its Slot row). */
+    const val STRIP = SoundFaceBinding.STRIP
+
+    /** Slots Edit+Up/Down steps on the strip. */
+    const val COARSE_SLOTS = 8
+
     fun panel(st: ViewState) = st.soundPanel("nes")
     fun friendly(st: ViewState) = !panel(st).advanced
+
+    /** Whether the cursor is on the slot strip, on either face. */
+    fun onStrip(st: ViewState) = if (friendly(st)) st.instField == STRIP else st.instField == 0
+
+    /**
+     * The Sound face for [n] controls standing [across] to a row ([n] for one row): the name and the mode tab across
+     * the header, the strip, then the controls in rows, as wide as each other.
+     */
+    private fun grid(n: Int, across: Int): FocusMap {
+        val b = FocusMap.Builder()
+            .at(SoundFocus.key(1), 0, 0, 70).at(SoundFocus.key(-1), 0, 70, FocusMap.WIDTH)
+            .at(SoundFocus.key(STRIP), 1, 0, FocusMap.WIDTH, selector = true)
+        for (i in 0 until n) {
+            val c = i % across
+            b.at(SoundFocus.key(2 + i), 2 + i / across, c * FocusMap.WIDTH / across, (c + 1) * FocusMap.WIDTH / across)
+        }
+        return b.build()
+    }
+
+    /** [MAPS] n across: every count of controls a voice has (1 to 6) by every row width. */
+    private val MAPS = Array(NesCartSoundPainter.CONTROLS + 1) { n -> Array(NesCartSoundPainter.CONTROLS + 1) { a -> grid(maxOf(n, 1), maxOf(1, if (a == 0) n else a)) } }
+
+    /** The Sound face as it last stood: its controls in one row, or wrapped [MusicalPanelState.across] to a row. */
+    internal fun soundMap(song: Song, st: ViewState): FocusMap {
+        val n = controls(song, st).size.coerceIn(1, NesCartSoundPainter.CONTROLS)
+        val a = panel(st).across
+        return MAPS[n][if (a in 1 until n) a else 0]
+    }
     fun voice(song: Song, st: ViewState): NesVoice = NesVoice.of(song.nes.expansion, st.listenChannel, NesInstrumentView.chip(song, st))
     fun controls(song: Song, st: ViewState) = NesSoundMacros.controls(voice(song, st))
     fun control(song: Song, st: ViewState) = controls(song, st).getOrNull(st.instField - 2)
@@ -22,7 +67,8 @@ internal object NesSoundFace {
         if (NesRules.chip(song.nes.expansion, st.listenChannel) != chip)
             st.listenChannel = song.system.channels.indices.firstOrNull { NesRules.chip(song.nes.expansion, it) == chip } ?: 0
         if (st.instField == 0) st.instField = 2
-        st.instField = st.instField.coerceIn(-1, controls(song, st).size + 1)
+        st.instField = st.instField.coerceIn(STRIP, controls(song, st).size + 1)
+        if (st.instField == -2) st.instField = -1
         st.dpcmKey = st.dpcmKey.coerceIn(NesSystem.noteRange)
         st.textPos = st.textPos.coerceIn(0, EditorSession.MAX_NAME - 1)
     }
@@ -32,12 +78,13 @@ internal object NesSoundFace {
         settle(v.session.song, v.state)
     }
 
-    fun moveSlot(v: ViewController, delta: Int) {
+    /** Another slot, keeping the focused field; a held Edit is used up and blocked ([block]) unless the step is the strip's own navigation. */
+    fun moveSlot(v: ViewController, delta: Int, block: Boolean = true) {
         val field = v.state.instField
         NesInstrumentView.moveSlot(v, delta)
         v.state.instField = field
         settle(v.session.song, v.state)
-        if (v.editHeld) { v.useEdit(); panel(v.state).editBlocked = true }
+        if (block && v.editHeld) { v.useEdit(); panel(v.state).editBlocked = true }
     }
 
     fun chooseSlot(v: ViewController, slot: Int) {
@@ -101,28 +148,36 @@ internal object NesSoundFace {
         }
     }
 
+    /**
+     * The Sound face's directions (Advanced handles its own, so this returns false there unless a blocked Edit is to
+     * be used up): bare directions move the cursor as the face stands, and pick the slot on the strip; Edit+direction
+     * switches the mode on the mode tab, steps the slot on the strip (Up/Down by [COARSE_SLOTS]), moves the letter
+     * cursor (Left/Right) or changes the letter (Up/Down) on the name, or shapes the control.
+     */
     fun direction(v: ViewController, dx: Int, dy: Int): Boolean {
         val st = v.state
         val p = panel(st)
         if (p.editBlocked && v.editHeld) { v.useEdit(); return true }
-        if (p.advanced) {
-            if (st.instField != -1) return false
-            if (v.editHeld) v.useEdit()
-            if (dx != 0) selectMode(v, dx > 0, true) else if (dy < 0) st.instField = 0
-            return true
-        }
+        if (p.advanced) return false
         val song = v.session.song
         settle(song, st)
         if (!v.editHeld) {
-            if (dy != 0) moveSlot(v, -dy) else MusicalPanelMode.cycleSoundField(v, p, controls(song, st).size, dx)
+            if (dx != 0 && st.instField == STRIP) { moveSlot(v, dx, block = false); return true }
+            val next = SoundFocus.move(soundMap(song, st), p, SoundFocus.key(st.instField), dx, dy)
+            if (next != SoundFocus.NONE) {
+                st.instField = SoundFocus.field(next)
+                st.textPos = 0
+            }
             return true
         }
         v.useEdit()
         when (st.instField) {
             -1 -> if (dx != 0) selectMode(v, dx > 0, true)
-            1 -> if (dx != 0) v.session.editNesInstrument(st.instrument, "Rename sound") {
-                it.copy(name = NameEdit.edit(it.name, st.textPos, dx, EditorSession.MAX_NAME))
-            } else st.textPos = (st.textPos - dy).coerceIn(0, EditorSession.MAX_NAME - 1)
+            STRIP -> { val d = dx + dy * COARSE_SLOTS; if (d != 0) moveSlot(v, d, block = false) }
+            1 -> if (dx != 0) st.textPos = (st.textPos + dx).coerceIn(0, EditorSession.MAX_NAME - 1)
+                else v.session.editNesInstrument(st.instrument, "Rename sound") {
+                    it.copy(name = NameEdit.edit(it.name, st.textPos, dy, EditorSession.MAX_NAME))
+                }
             else -> control(song, st)?.let { c ->
                 val ins = NesInstrumentView.sound(song, st) ?: return true
                 val delta = dx + dy * if (c == NesSoundControl.SPEED) 64 else if (maximum(c, song, st) > 31) 8 else 1
@@ -145,11 +200,8 @@ internal object NesSoundFace {
         val st = v.state
         val s = v.session
         when (a) {
-            Action.PREV_CHANNEL, Action.NEXT_CHANNEL -> {
-                panel(st).invalidate()
-                if (v.editHeld) { v.useEdit(); panel(st).editBlocked = true }
-                st.instField = 2 + ((st.instField - 2).coerceAtLeast(0) + if (a == Action.NEXT_CHANNEL) 1 else -1).mod(controls(s.song, st).size)
-            }
+            // L1/R1 pick the previous or next sound from anywhere, as they pick the channel in the Pattern view.
+            Action.PREV_CHANNEL, Action.NEXT_CHANNEL -> moveSlot(v, if (a == Action.NEXT_CHANNEL) 1 else -1)
             Action.COPY -> s.copyNesInstrument(st.instrument)
             Action.PASTE -> {
                 panel(st).invalidate()
@@ -177,11 +229,32 @@ internal object NesSoundFace {
         return true
     }
 
+    /** Most important first, for a footer with room for three or four: move, change, the sound, Listen. */
     fun hints(v: ViewController, h: MutableList<Hint>) {
-        h += Hint(v.ud(), "Sound slot")
-        h += Hint(v.lr(), "Parameter")
-        h += Hint(v.editLr(), if (v.state.instField == -1) "Sound / Advanced" else if (v.state.instField == 1) "Change letter" else "Shape sound")
-        if (v.state.instField == 1) h += Hint(v.editUd(), "Previous / next letter")
+        when (v.state.instField) {
+            STRIP -> {
+                h += Hint(v.lr(), "Sound")
+                h += Hint(v.ud(), "Move")
+                h += Hint(v.k(Action.EDIT), "Use for entry")
+                h += Hint(v.k(Action.CLEAR), "Reset sound")
+            }
+            -1 -> {
+                h += Hint(v.keys.dpad(), "Move")
+                h += Hint(v.editLr(), "Sound / Advanced")
+                h += Hint(v.channels(), "Sound")
+            }
+            1 -> {
+                h += Hint(v.keys.dpad(), "Move")
+                h += Hint(v.editUd(), "Change letter")
+                h += Hint(v.editLr(), "Letter cursor")
+                h += Hint(v.k(Action.CLEAR), "Delete letter")
+            }
+            else -> {
+                h += Hint(v.keys.dpad(), "Move")
+                h += Hint(v.keys.held(Action.EDIT, v.keys.dpad()), "Shape sound")
+                h += Hint(v.channels(), "Sound")
+            }
+        }
         h += Hint(v.k(Action.AUDITION), "Listen")
         h += Hint(v.octaves(), "Listen pitch")
         h += Hint(v.copyPaste(), "Copy/paste sound")

@@ -98,6 +98,7 @@ internal class SidSoundPainter(v: PaneView, private val bank: SidBankPainter) : 
     private val slotNext = Rect()
     private val nameRect = Rect()
     private val listen = Rect()
+    private val voiceOutline = Rect()
     private val screen = Rect()
     private val deck = Rect()
     private val caret = Rect()
@@ -166,7 +167,8 @@ internal class SidSoundPainter(v: PaneView, private val bank: SidBankPainter) : 
         val beige = if (contrast) p.LANE else BEIGE
         val touch = ink.dp(48f)
         val gap = ink.dp(8f)
-        bank.draw(c, area, false) // Sound has no slot field: the selected row's fill is its whole cursor.
+        // The bank is the strip of the Cartridge look: outlined while it holds the cursor (Left/Right pick the sound).
+        bank.draw(c, area, st.instField == SidSoundFace.STRIP_FIELD)
         deck.set(bank.content.left + gap, bank.content.top, area.right, area.bottom)
         ink.rect(c, deck, blue)
         // Title row: slot steps (every slot reachable by touch at touch size), name, and the voice Listen plays on.
@@ -181,6 +183,10 @@ internal class SidSoundPainter(v: PaneView, private val bank: SidBankPainter) : 
         ink.label(c, name, nameRect.left, nameRect.top, nameRect.height(), signal, true, size = ink.unit * 0.9f)
         ink.label(c, VOICES[st.listenChannel.coerceIn(0, 2)], listen.centerX(), listen.top, listen.height(), signal, align = Align.CENTER, size = ink.unit * 0.8f)
         if (st.instField == 1) drawNameFocus(c, ins.name, p.FOCUS)
+        if (st.instField == SidSoundFace.VOICE_FIELD) {
+            voiceOutline.set(listen.left + ink.dp(2f), listen.top + ink.dp(4f), listen.right - ink.dp(4f), listen.bottom - ink.dp(4f))
+            ink.outline(c, voiceOutline, bank.cursorColor(), ink.dp(2f), ink.dp(3f))
+        }
         compact = deck.height() < touch * 6.4f || deck.width() < ink.dp(340f)
         for (r in controls) r.set(0f, 0f, 0f, 0f)
         previous.set(0f, 0f, 0f, 0f); next.set(0f, 0f, 0f, 0f)

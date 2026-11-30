@@ -16,6 +16,7 @@ import org.thortracker.editor.ViewKind
 import org.thortracker.editor.ViewState
 import org.thortracker.model.Song
 import org.thortracker.system.nes.NesEnvelope
+import org.thortracker.system.panel.SoundFaceBinding
 import org.thortracker.system.scc.SccInstrumentView.Row
 import org.thortracker.ui.Align
 import org.thortracker.ui.Face
@@ -322,7 +323,8 @@ class SccCartSoundTest {
     @Test
     fun theStripShowsARunOfTheSixtyFourSlotsThatFollowsTheSelection() {
         val r = rig()
-        assertEquals(14, r.painter.slotCount)
+        // The caps at the strip's ends make room for L1 and R1 as well as the arrows: one slot fewer than before.
+        assertEquals(13, r.painter.slotCount)
         assertEquals(0, r.painter.slotScroll)
         for (slot in listOf(1, 14, 15, 40, 64, 63, 51, 50, 2, 1)) {
             r.state.instrument = slot
@@ -1152,7 +1154,8 @@ class SccCartSoundTest {
         for ((w, h, zoom) in listOf(displays[0], displays[4])) for (slot in listOf(14, 6, 40)) for (page in faces) {
             val r = Rig(w, h, zoom, Palette.CARTRIDGE, slot)
             r.state.listenChannel = if (slot == 6) 3 else 0
-            if (page == null) { r.state.instField = 3; r.draw() } else r.advanced(page, Row.STEPS)
+            // Slot 14's Sound face with the cursor on the strip, whose caps then name Left and Right.
+            if (page == null) { r.state.instField = if (slot == 14) SoundFaceBinding.STRIP else 3; r.draw() } else r.advanced(page, Row.STEPS)
             r.now = 60_000
             r.draw()
             repeat(300) { r.painter.draw(r.px, r.bottom) }

@@ -151,6 +151,9 @@ class StudioCartStripShotsTest {
             Shot("track-trace", 0, StudioStripView.GAIN, settleMs = 130L, act = { pane, _ -> StudioStripView.route(pane.controller, 2, -1); pane.state.stripField = StudioStripView.GAIN }),
             Shot("track-listening", 2, StudioStripView.SEND_A, settleMs = 250L) { pane, _ -> pane.controller.press(Action.AUDITION) },
             Shot("track-unfocused", 2, StudioStripView.FIRST_SLOT) { pane, _ -> pane.controllerFocused = false },
+            // The bar's caps: Left and Right along the tiles, Up and Down down the faders and the automation row.
+            Shot("cursor-track-slot", 1, StudioStripView.FIRST_SLOT + 1, everywhere = true),
+            Shot("cursor-track-write", 5, StudioStripView.WRITE, everywhere = true),
 
             Shot("pedal-delay-feedback", 1, 0, everywhere = true) { pane, session -> full(session); open(pane, session, 1, 4) },
             Shot("pedal-delay-clock", 1, 0) { pane, session -> open(pane, session, 1, 2) },

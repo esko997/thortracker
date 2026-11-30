@@ -15,6 +15,8 @@ import org.thortracker.system.fm.FmControls
 import org.thortracker.system.nes.NesEnvelope
 import org.thortracker.system.nes.NesEnvelopeKind
 import org.thortracker.system.nes.NesEnvelopes
+import org.thortracker.system.panel.FocusMap
+import org.thortracker.system.panel.SoundFocus
 import org.thortracker.ui.PaneView
 import org.thortracker.ui.Painter
 
@@ -25,6 +27,12 @@ import org.thortracker.ui.Painter
  * OPLL built-in/custom Voice register grid plus volume and arpeggio; and note-following or fixed rhythm-kit pitches.
  * State: [ViewState.instrument], [ViewState.instField] (a [Row] of [rows]), [ViewState.envelope] (the page index),
  * [ViewState.envStep] (Voice grid: the operator 0 modulator / 1 carrier; envelopes: the step), [ViewState.listenChannel].
+ *
+ * The D-pad follows the Cartridge layout ([ADVANCED_MAPS]; the Sound face's are [SmsSoundFace]'s): the mode tab, the
+ * slot strip, then two columns, the name, Listen channel, type and page tabs on the left beside the page's settings
+ * on the right; the Voice grid moves as a grid (rows the registers, columns modulator and carrier). Left and Right pick
+ * the slot on the strip, the page on the tabs and the step on the steps; L1/R1 pick the previous or next sound from
+ * anywhere; Edit+direction changes the focused value.
  */
 object SmsInstrumentView : SystemView() {
     enum class Page(val label: String, val envelope: NesEnvelopeKind? = null) {
@@ -75,6 +83,42 @@ object SmsInstrumentView : SystemView() {
 
     private const val COARSE = FmControls.COARSE
     const val NAME_MAX = FmControls.NAME_MAX
+
+    /** The page tabs' field (a [Row.PAGE]) on every page. */
+    private const val PAGE_FIELD = 4
+
+    /**
+     * The Advanced face as the Cartridge draws it, one map per page: the mode tab at the header's right, the strip,
+     * then the left column (name, Listen channel, type, and the page tabs over the display, beside the rest of the
+     * list) and the page's settings down the right column; on Voice the grid's cells side by side, modulator then
+     * carrier, under the grid's header.
+     */
+    private val ADVANCED_MAPS = Array(Page.entries.size) { pageIndex ->
+        val rows = rowsOf(Page.entries[pageIndex])
+        val split = 51
+        val map = FocusMap.Builder()
+            .at(SoundFocus.key(-1), 0, 70, FocusMap.WIDTH)
+            .at(SoundFocus.key(0), 1, 0, FocusMap.WIDTH, selector = true)
+            .at(SoundFocus.key(1), 2, 0, split).at(SoundFocus.key(2), 3, 0, split).at(SoundFocus.key(3), 4, 0, split)
+        var line = 2
+        for (f in HEAD.size until rows.size) {
+            val r = rows[f]
+            if (r in GRID) {
+                // The grid's header (the operators' names) takes the row above the first register.
+                if (r == GRID[0]) line++
+                map.at(SoundFocus.key(f, 0), line, split, 76).at(SoundFocus.key(f, 1), line, 76, FocusMap.WIDTH)
+            } else map.at(SoundFocus.key(f), line, split, FocusMap.WIDTH, selector = r == Row.STEPS)
+            line++
+        }
+        map.at(SoundFocus.key(PAGE_FIELD), 5, 0, split, rows = maxOf(1, line - 5), selector = true)
+        map.build()
+    }
+
+    internal fun advancedMap(song: Song, st: ViewState): FocusMap = ADVANCED_MAPS[page(song, st).ordinal]
+
+    /** The focus key of the cursor on the Advanced face. */
+    private fun advancedKey(song: Song, st: ViewState): Int =
+        if (st.instField >= 0 && row(song, st) in GRID) SoundFocus.key(st.instField, operator(st)) else SoundFocus.key(st.instField)
 
     fun layout(song: Song): SmsLayout = song.sms.layout
 
@@ -144,7 +188,8 @@ object SmsInstrumentView : SystemView() {
         st.instrument = st.instrument.coerceIn(1, SmsSystem.SLOTS)
         st.listenChannel = st.listenChannel.coerceIn(0, song.system.channels.size - 1)
         st.envelope = st.envelope.coerceIn(0, pages(song, st).size - 1)
-        st.instField = st.instField.coerceIn(-1, if (SmsSoundFace.friendly(st)) SmsSoundFace.controls(song, st).size + 1 else rows(song, st).size - 1)
+        st.instField = if (SmsSoundFace.friendly(st)) st.instField.coerceIn(SmsSoundFace.LISTEN, SmsSoundFace.controls(song, st).size + 1)
+            else if (st.instField < -1) 0 else st.instField.coerceIn(-1, rows(song, st).size - 1)
         SmsSoundFace.settle(song, st)
         when {
             page(song, st) == Page.VOICE -> st.envStep = st.envStep.coerceIn(0, 1)
@@ -206,27 +251,32 @@ object SmsInstrumentView : SystemView() {
         publish(v)
     }
 
+    /**
+     * Advanced: bare directions move the cursor as the screen is laid out; on the strip Left and Right pick the slot,
+     * on the page tabs the page and on the steps the step (and past the last tab or the first step go on to what
+     * stands beside them). Edit+direction switches the mode on the mode tab and otherwise changes the focused value.
+     */
     override fun direction(v: ViewController, dx: Int, dy: Int) {
         if (SmsSoundFace.direction(v, dx, dy)) return
         val st = v.state
         val song = v.session.song
-        val rows = rows(song, st)
+        val on = st.instField >= 0
         val row = row(song, st)
         val e = envelope(song, st)
-        when {
-            v.editHeld -> { v.useEdit(); adjust(v, dx, dy) }
-            row == Row.STEPS && v.clearHeld -> { v.useClear(); if (e != null) st.envStep = (st.envStep + COARSE * dx).coerceIn(0, lastStep(e)) }
-            dy != 0 -> {
-                st.instField = (st.instField - dy).coerceIn(-1, rows.size - 1)
-                st.textPos = 0
-            }
-            row == Row.NAME -> st.textPos = (st.textPos + dx).coerceIn(0, NAME_MAX - 1)
-            row == Row.LISTEN -> { st.listenChannel = (st.listenChannel + dx).mod(song.system.channels.size); keepPage(v, row) }
-            row == Row.PAGE -> showPage(v, st.envelope + dx)
-            row in GRID -> st.envStep = (st.envStep + dx).coerceIn(0, 1)
-            row == Row.STEPS -> if (e != null) st.envStep = (st.envStep + dx).coerceIn(0, lastStep(e))
-            else -> moveSlot(v, dx)
+        if (v.editHeld) {
+            v.useEdit()
+            if (st.instField == -1) { if (dx != 0) SmsSoundFace.selectMode(v, dx > 0, true) } else adjust(v, dx, dy)
+            return
         }
+        if (on && row == Row.STEPS && v.clearHeld) { v.useClear(); if (e != null) st.envStep = (st.envStep + COARSE * dx).coerceIn(0, lastStep(e)); return }
+        if (dx != 0 && st.instField == 0) { moveSlot(v, dx); return }
+        if (dx != 0 && on && row == Row.PAGE && st.envelope + dx in pages(song, st).indices) { showPage(v, st.envelope + dx); return }
+        if (dx != 0 && on && row == Row.STEPS && e != null && st.envStep + dx in 0..lastStep(e)) { st.envStep += dx; return }
+        val next = SoundFocus.move(advancedMap(song, st), st.soundPanel("sms"), advancedKey(song, st), dx, dy)
+        if (next == SoundFocus.NONE) return
+        st.instField = SoundFocus.field(next)
+        if (st.instField >= 0 && row(song, st) in GRID) st.envStep = SoundFocus.sub(next)
+        st.textPos = 0
     }
 
     private fun adjust(v: ViewController, dx: Int, dy: Int) {
@@ -237,13 +287,13 @@ object SmsInstrumentView : SystemView() {
         val row = row(session.song, st)
         val kind = kind(session.song, st)
         val changed = when (row) {
-            Row.SLOT -> { moveSlot(v, dx - COARSE * dy); false }
-            Row.NAME -> {
+            Row.SLOT -> { moveSlot(v, dx + COARSE * dy); false }
+            Row.NAME -> if (dx != 0) { st.textPos = (st.textPos + dx).coerceIn(0, NAME_MAX - 1); false } else {
                 val cur = sound(session.song, st) ?: defaultSmsInstrument(slot, kind)
-                session.setSmsInstrument(slot, cur.named(NameEdit.edit(cur.name, st.textPos, dx + 26 * dy, NAME_MAX)), "Rename sound")
+                session.setSmsInstrument(slot, cur.named(NameEdit.edit(cur.name, st.textPos, dy, NAME_MAX)), "Rename sound")
             }
             Row.LISTEN -> { st.listenChannel = (st.listenChannel + d).mod(session.song.system.channels.size); keepPage(v, row); false }
-            Row.PAGE -> { showPage(v, st.envelope + d); false }
+            Row.PAGE -> { showPage(v, (st.envelope + d).coerceIn(0, pages(session.song, st).size - 1)); false }
             Row.TYPE -> switchType(v, d)
             Row.PRESET -> applyPreset(v, d)
             Row.STEPS -> adjustSteps(v, dx, dy)
@@ -403,6 +453,8 @@ object SmsInstrumentView : SystemView() {
     override fun editRelease(v: ViewController, tap: Boolean) {
         val panel = v.state.soundPanel("sms")
         if (panel.editBlocked) { panel.editBlocked = false; if (!v.auditionHeld) v.session.releaseAudition(); return }
+        if (v.state.instField == SmsSoundFace.STRIP) { if (tap) SmsSoundFace.stripTap(v); return }
+        if (v.state.instField == SmsSoundFace.LISTEN) return
         if (v.state.instField < 0) {
             if (tap) SmsSoundFace.selectMode(v, !panel.advanced, true)
             return
@@ -417,12 +469,7 @@ object SmsInstrumentView : SystemView() {
         val empty = sound(session.song, st) == null
         val kind = kind(session.song, st)
         val changed = when {
-            row == Row.SLOT -> {
-                if (empty) session.setSmsInstrument(slot, defaultSmsInstrument(slot, kind), "New sound").also {
-                    session.note("Sound ${EditorSession.hex2(slot)}: ${typeText(kind)} to start from")
-                }
-                else { publish(v); session.note("Sound ${EditorSession.hex2(slot)} selected for entry"); false }
-            }
+            row == Row.SLOT -> { SmsSoundFace.stripTap(v); empty }
             row == Row.TYPE -> switchType(v, 1)
             row == Row.PRESET -> applyPreset(v, 1)
             row in TOGGLES -> session.editSms<SmsFmInstrument>(slot, SmsInstrumentKind.FM, "Set ${row.label}") { step(it, row, operator(st), 1, 0) }
@@ -444,7 +491,9 @@ object SmsInstrumentView : SystemView() {
     }
 
     override fun clear(v: ViewController) {
-        if (v.state.instField < 0 || (v.state.soundPanel("sms").editBlocked && v.editHeld)) return
+        if (v.state.soundPanel("sms").editBlocked && v.editHeld) return
+        if (v.state.instField == SmsSoundFace.STRIP) { SmsSoundFace.stripClear(v); return }
+        if (v.state.instField < 0) return
         if (SmsSoundFace.friendly(v.state) && v.state.instField >= 2) return
         val st = v.state
         val session = v.session
@@ -453,7 +502,7 @@ object SmsInstrumentView : SystemView() {
         val row = row(song, st)
         val kind = kind(song, st)
         when (row) {
-            Row.SLOT -> session.setSmsInstrument(slot, null, "Empty sound").also { session.note("Sound ${EditorSession.hex2(slot)} is empty: notes naming it are refused") }
+            Row.SLOT -> SmsSoundFace.stripClear(v)
             Row.PRESET -> session.setSmsInstrument(slot, defaultSmsInstrument(slot, kind), "Reset sound")
             Row.NAME -> session.renameSms(slot) { ViewController.deleteChar(it, st.textPos) }
             Row.PATCH -> session.editSms<SmsFmInstrument>(slot, SmsInstrumentKind.FM, "Reset instrument") { it.copy(patch = 1) }
@@ -520,10 +569,6 @@ object SmsInstrumentView : SystemView() {
         val env = envelopeKind(song, st)
         val onEnvelope = env != null && row !in HEAD
         when (a) {
-            Action.PREV_CHANNEL, Action.NEXT_CHANNEL -> {
-                val d = if (a == Action.NEXT_CHANNEL) 1 else -1
-                if (row in GRID) st.envStep = (st.envStep + d).coerceIn(0, 1) else showPage(v, st.envelope + d)
-            }
             Action.COPY -> if (onEnvelope) session.copySmsEnvelope(slot, env!!) else session.copySmsInstrument(slot)
             Action.PASTE -> { session.pasteSms(slot, env); keepPage(v, row) }
             Action.CUT -> if (onEnvelope) {
@@ -546,43 +591,58 @@ object SmsInstrumentView : SystemView() {
         return true
     }
 
+    /** Most important first, for a footer with room for three or four: move, change, the sound, Listen. */
     override fun hints(v: ViewController, h: MutableList<Hint>) {
-        if (SmsSoundFace.friendly(v.state) || v.state.instField < 0) { SmsSoundFace.hints(v, h); return }
+        if (SmsSoundFace.friendly(v.state)) { SmsSoundFace.hints(v, h); return }
         val st = v.state
         val song = v.session.song
         val row = row(song, st)
         val ins = sound(song, st)
         when {
+            st.instField == -1 -> { h += Hint(v.keys.dpad(), "Move"); h += Hint(v.editLr(), "Sound / Advanced"); h += Hint(v.channels(), "Sound") }
             row == Row.SLOT -> {
-                h += Hint(v.lr(), "Sound slot"); h += Hint(v.editUd(), "$COARSE slots")
+                h += Hint(v.lr(), "Sound"); h += Hint(v.ud(), "Move")
                 h += Hint(v.k(Action.EDIT), if (ins == null) "Make a sound here" else "Use for entry")
+                h += Hint(v.editUd(), "$COARSE slots")
                 h += Hint(v.k(Action.CLEAR), "Empty the slot")
             }
-            row == Row.NAME -> { h += Hint(v.lr(), "Letter position"); h += Hint(v.editLr(), "Change letter"); h += Hint(v.k(Action.CLEAR), "Delete letter") }
-            row == Row.LISTEN -> h += Hint(v.lr(), "Channel Listen plays on")
-            row == Row.PAGE -> h += Hint(v.lr(), "Page")
-            row == Row.TYPE -> h += Hint(v.k(Action.EDIT), "Next kind of sound")
-            row == Row.PRESET -> { h += Hint(v.editLr(), "Start from a preset"); h += Hint(v.k(Action.CLEAR), "Default sound") }
-            row == Row.PATCH -> { h += Hint(v.editLr(), "Built-in instrument or custom"); h += Hint(v.k(Action.CLEAR), "Violin") }
-            row in GRID -> {
-                h += Hint(v.lr(), "Modulator / carrier"); h += Hint(v.channels(), "Modulator / carrier")
-                if (row in TOGGLES) h += Hint(v.k(Action.EDIT), "Switch ${row.label}") else h += Hint(v.editLr(), "${row.label} ±1")
-                h += Hint(v.k(Action.CLEAR), "Default")
-            }
+            row == Row.PAGE -> { h += Hint(v.lr(), "Page"); h += Hint(v.ud(), "Move"); h += Hint(v.channels(), "Sound") }
             row == Row.STEPS -> {
-                h += Hint(v.lr(), "Step"); h += Hint(v.editUd(), "Value"); h += Hint(v.editLr(), "Draw value along")
-                h += Hint(v.k(Action.CLEAR), "Delete step")
+                h += Hint(v.lr(), "Step"); h += Hint(v.editUd(), "Value"); h += Hint(v.channels(), "Sound")
+                h += Hint(v.editLr(), "Draw value along"); h += Hint(v.k(Action.CLEAR), "Delete step")
             }
-            row == Row.LENGTH -> { h += Hint(v.editLr(), "Steps ±1 (${v.ud()} ±$COARSE)"); h += Hint(v.k(Action.CLEAR), "Empty envelope") }
-            row == Row.LOOP -> { h += Hint(v.editLr(), "Loop start"); h += Hint(v.k(Action.CLEAR), "No loop") }
-            row == Row.ENV_RELEASE -> { h += Hint(v.editLr(), "Release step"); h += Hint(v.k(Action.CLEAR), "No release") }
-            row == Row.KIT_MODE -> h += Hint(v.k(Action.EDIT), "Pitched by notes / fixed")
-            row in KIT_PITCHES -> { h += Hint(v.editLr(), "Semitone (${v.ud()} octave)"); h += Hint(v.k(Action.CLEAR), "Default") }
-            else -> { h += Hint(v.editLr(), "±1 (${v.ud()} coarse)"); h += Hint(v.k(Action.CLEAR), "Default") }
+            row == Row.NAME -> {
+                h += Hint(v.keys.dpad(), "Move"); h += Hint(v.editUd(), "Change letter"); h += Hint(v.editLr(), "Letter cursor")
+                h += Hint(v.k(Action.CLEAR), "Delete letter")
+            }
+            row == Row.LISTEN -> { h += Hint(v.keys.dpad(), "Move"); h += Hint(v.editLr(), "Channel Listen plays on"); h += Hint(v.channels(), "Sound") }
+            else -> {
+                h += Hint(v.keys.dpad(), "Move")
+                when {
+                    row == Row.TYPE -> h += Hint(v.k(Action.EDIT), "Next kind of sound")
+                    row == Row.PRESET -> h += Hint(v.editLr(), "Start from a preset")
+                    row == Row.PATCH -> h += Hint(v.editLr(), "Built-in instrument or custom")
+                    row in GRID -> if (row in TOGGLES) h += Hint(v.k(Action.EDIT), "Switch ${if (operator(st) == 0) "modulator" else "carrier"} ${row.label}")
+                        else h += Hint(v.editLr(), "${if (operator(st) == 0) "Modulator" else "Carrier"} ${row.label} ±1")
+                    row == Row.LENGTH -> h += Hint(v.editLr(), "Steps ±1 (${v.ud()} ±$COARSE)")
+                    row == Row.LOOP -> h += Hint(v.editLr(), "Loop start")
+                    row == Row.ENV_RELEASE -> h += Hint(v.editLr(), "Release step")
+                    row == Row.KIT_MODE -> h += Hint(v.k(Action.EDIT), "Pitched by notes / fixed")
+                    row in KIT_PITCHES -> h += Hint(v.editLr(), "Semitone (${v.ud()} octave)")
+                    else -> h += Hint(v.editLr(), "±1 (${v.ud()} coarse)")
+                }
+                h += Hint(v.channels(), "Sound")
+            }
         }
-        if (row !in HEAD && row !in GRID && row != Row.STEPS) h += Hint(v.lr(), "Sound slot")
-        if (row !in GRID) h += Hint(v.channels(), "Page")
         h += Hint(v.k(Action.AUDITION), "Listen on ${song.system.channels.getOrNull(listenChannel(song, st, ins))?.name ?: ""}")
+        if (st.instField > PAGE_FIELD && row != Row.STEPS) h += Hint(v.k(Action.CLEAR), when (row) {
+            Row.PRESET -> "Default sound"
+            Row.PATCH -> "Violin"
+            Row.LENGTH -> "Empty envelope"
+            Row.LOOP -> "No loop"
+            Row.ENV_RELEASE -> "No release"
+            else -> "Default"
+        })
         h += Hint(v.octaves(), "Listen at ${song.system.noteName(v.defaultNote())}")
         h += Hint(v.copyPaste(), if (envelopeKind(song, st) != null && row !in HEAD) "Copy/paste envelope" else "Copy/paste sound")
     }
@@ -595,11 +655,16 @@ object SmsInstrumentView : SystemView() {
         val ud = keys.pair(Action.UP, Action.DOWN)
         val channels = keys.pair(Action.PREV_CHANNEL, Action.NEXT_CHANNEL)
         val editLr = keys.held(Action.EDIT, lr)
+        val dpad = keys.dpad()
         return listOf(
             "Sound face" to listOf(
-                ud to "Select sound slot; $lr cycles musical controls, Name and Sound/Advanced",
-                editLr to "Shape the selected sound control; on Name change a letter, Edit+Up/Down moves the caret",
-                channels to "Choose the audition channel; on empty slots this also chooses PSG, FM or kit. $listen listens, octave shortcuts change pitch",
+                dpad to "Move the cursor the way you press, as the page is laid out: $ud between the header (name and Sound / Advanced), " +
+                    "the sound strip, the Listen plate and the controls, $lr along a row",
+                lr to "On the sound strip: choose the sound",
+                channels to "Previous / next sound, from anywhere on the page, on both faces",
+                keys.held(Action.EDIT, dpad) to "Shape the focused control; on the name $lr moves the letter cursor and $ud changes the letter; " +
+                    "$edit on the mode tab switches Sound / Advanced without changing the patch",
+                "Listen plate" to "$editLr chooses the channel $listen plays on; on an empty slot this also chooses PSG, FM or kit. Octave shortcuts change pitch",
                 "Touch" to "Drag a control; compact panes have < > paging. + / - selects slots, Listen cycles channels. Sound/Advanced never changes the patch",
                 "PSG" to "Contour chooses Held, Pluck or Swell, Chord an arpeggio, Grain a noise recipe. Complex programs stay Custom until explicitly replaced; Grain is unavailable when a pitch macro occupies the extra envelope",
                 "Game Gear" to "Stereo belongs to pattern pan effects, not instruments; the Sound face never invents a patch pan",
@@ -608,13 +673,15 @@ object SmsInstrumentView : SystemView() {
                 "Advanced" to "The original pages below retain all registers, macros, presets and PSG/FM/kit Type creation",
             ),
             "Instruments" to listOf(
-                ud to "Sound slot, name, Listen channel, type, page, then the page's settings",
-                lr to "On settings: the sound slot; on the voice grid: modulator or carrier; on envelope steps: the step",
-                channels to "Pages. PSG sounds: Volume, Arpeggio, Pitch, Noise. FM voices: Voice, Volume, Arpeggio. Drum kits: Kit",
-                "Listen on" to "The channel $listen plays the sound on (each channel plays its own kind). Holding $edit on a setting sounds it",
+                dpad to "Advanced moves the same way: the strip, then the name, Listen channel, type and page tabs on the left beside the " +
+                    "page's settings on the right; the Voice grid moves as a grid, $ud through the registers and $lr between modulator and carrier",
+                lr to "On the page tabs: the page (PSG sounds: Volume, Arpeggio, Pitch, Noise. FM voices: Voice, Volume, Arpeggio. Drum kits: Kit); " +
+                    "on envelope steps: the step",
+                "Listen on" to "The channel $listen plays the sound on (each channel plays its own kind; $editLr changes it). Holding $edit on a setting sounds it",
                 "Type" to "PSG sound, FM voice or drum kit (with the FM unit); $edit switches, giving the slot that kind's starting sound",
-                editLr to "Change the value (${keys.held(Action.EDIT, ud)} in bigger steps); lists step through their choices",
-                "$clear tap" to "The setting's default; on Slot: empty the slot (notes naming it are refused)",
+                editLr to "Change the value (${keys.held(Action.EDIT, ud)} in bigger steps, ${COARSE} slots on the strip); lists step through their choices",
+                "$clear tap" to "The setting's default; on the sound strip: empty the slot (notes naming it are refused)",
+                "$edit on the strip" to "An empty slot gets its kind's starting sound; a sound is chosen for note entry",
             ),
             "PSG sounds" to listOf(
                 "Volume" to "Level 0-15 per tick (Banjo's volume macro), loop and release: after OFF the loop runs out into the release part",

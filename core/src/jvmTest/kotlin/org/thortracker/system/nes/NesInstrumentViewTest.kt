@@ -42,6 +42,17 @@ class NesInstrumentViewTest {
         state.instField = NesInstrumentView.rows(state, session.song).indexOf(row)
     }
 
+    /**
+     * Shows the page [dx] tabs over, as the D-pad does on the page tabs (they no longer wrap, and L1/R1 now pick the
+     * sound), then puts the cursor back on the row it was on where the new page has it.
+     */
+    private fun ViewController.tabs(dx: Int) {
+        val row = NesInstrumentView.row(state, session.song)
+        goTo(Row.ENVELOPE)
+        repeat(kotlin.math.abs(dx)) { tap(if (dx > 0) Action.RIGHT else Action.LEFT) }
+        NesInstrumentView.rows(state, session.song).indexOf(row).let { if (it >= 0) state.instField = it }
+    }
+
     private val sound get() = session.song.nes.instruments[0]
 
     @Test
@@ -124,11 +135,11 @@ class NesInstrumentViewTest {
         assertFalse(Row.SAW in NesInstrumentView.rows(v.state, mmc5.song))
         // Listen steps from DPCM onto the MMC5 pulses, then the PCM lane.
         v.state.instField = NesInstrumentView.rows(v.state, mmc5.song).indexOf(Row.LISTEN)
-        v.tap(Action.RIGHT)
+        v.hold(Action.EDIT, Action.RIGHT)
         assertEquals(NesRules.MMC5_PULSE1, v.state.listenChannel)
-        v.tap(Action.RIGHT)
+        v.hold(Action.EDIT, Action.RIGHT)
         assertEquals(NesRules.MMC5_PULSE2, v.state.listenChannel)
-        v.tap(Action.RIGHT)
+        v.hold(Action.EDIT, Action.RIGHT)
         assertEquals(NesRules.MMC5_PCM, v.state.listenChannel)
         // Their envelopes all apply, like a 2A03 pulse's.
         val chip = NesRules.chip(NesExpansion.MMC5, NesRules.MMC5_PULSE1)
@@ -284,11 +295,11 @@ class NesInstrumentViewTest {
         v.goTo(Row.STEPS)
         v.hold(Action.EDIT, *Array(10) { Action.UP })
         assertEquals(listOf(3), session.song.nes.instruments[1].duty.values)
-        v.tap(Action.NEXT_CHANNEL) // the DPCM page
+        v.tabs(1) // the DPCM page
         assertTrue(NesInstrumentView.dpcmPage(session.song, v.state))
-        v.tap(Action.NEXT_CHANNEL) // to volume (wraps)
+        v.tabs(-4) // back to volume
         assertEquals(NesEnvelopeKind.VOLUME, NesInstrumentView.kind(session.song, v.state))
-        v.tap(Action.PREV_CHANNEL); v.tap(Action.PREV_CHANNEL); v.tap(Action.PREV_CHANNEL) // DPCM, duty, pitch
+        v.tabs(2) // arpeggio, pitch
         assertEquals(NesEnvelopeKind.PITCH, NesInstrumentView.kind(session.song, v.state))
         v.goTo(Row.STEPS)
         v.hold(Action.EDIT, *Array(80) { Action.DOWN })
@@ -333,7 +344,7 @@ class NesInstrumentViewTest {
     fun listenPlaysTheChosenChannelAndSlot() {
         val v = view { instrument = 5 }
         v.goTo(Row.LISTEN)
-        v.tap(Action.RIGHT); v.tap(Action.RIGHT)
+        v.hold(Action.EDIT, Action.RIGHT, Action.RIGHT)
         v.press(Action.AUDITION)
         assertEquals(2, auditions.last().first)
         assertEquals(5, auditions.last().third)
@@ -347,8 +358,7 @@ class NesInstrumentViewTest {
         v.hold(Action.EDIT, *Array(20) { Action.UP }, Action.RIGHT)
         assertEquals(listOf(20, 20), sound.arpeggio.values)
         v.tap(Action.COPY)
-        v.tap(Action.NEXT_CHANNEL) // pitch
-        v.tap(Action.NEXT_CHANNEL) // duty
+        v.tabs(2) // pitch, duty
         v.tap(Action.PASTE)
         assertEquals("clamped into duty's range", listOf(3, 3), sound.duty.values)
         v.goTo(Row.SLOT)
@@ -386,8 +396,9 @@ class NesInstrumentViewTest {
     @Test
     fun switchingSystemsKeepsSelectionBankInRange() {
         val gb = EditorSession(GbSystem.blank())
-        val sounds = ViewController(gb, ViewState(kind = ViewKind.INSTRUMENT))
-        sounds.tap(Action.NEXT_CHANNEL); sounds.tap(Action.NEXT_CHANNEL) // GB noise bank
+        // The Game Boy's bank tabs: Right steps the bank (L1/R1 now pick the sound).
+        val sounds = ViewController(gb, ViewState(kind = ViewKind.INSTRUMENT, instField = org.thortracker.system.gb.GbSoundView.BANK_FIELD))
+        sounds.tap(Action.RIGHT); sounds.tap(Action.RIGHT) // GB noise bank
         assertEquals(2, gb.selection.bank)
         gb.replaceSong(NesSystem.blank())
         assertEquals("the NES has one bank", 0, gb.selection.bank)
@@ -449,8 +460,8 @@ class NesInstrumentViewTest {
         session.addDpcmSamples(listOf(sample("Hat")), "Add")
         val v = dpcmView()
         v.goTo(Row.SAMPLE_NAME)
-        v.tap(Action.RIGHT); v.tap(Action.RIGHT); v.tap(Action.RIGHT)
-        v.hold(Action.EDIT, Action.RIGHT)
+        // Edit+Left/Right moves the letter cursor, Edit+Up changes the letter under it.
+        v.hold(Action.EDIT, Action.RIGHT, Action.RIGHT, Action.RIGHT, Action.UP)
         assertEquals("HatA", session.song.nes.samples[0].name)
         v.goTo(Row.SAMPLE_LEVEL)
         v.hold(Action.EDIT, Action.DOWN)
@@ -576,12 +587,12 @@ class NesInstrumentViewTest {
         v.tap(Action.AUDITION)
         assertEquals(NesRules.N163_FIRST, auditions.last().first)
         assertEquals(1, auditions.last().third)
-        // The pages wrap: volume, arpeggio, pitch, Waves.
-        v.tap(Action.NEXT_CHANNEL)
+        // The pages: volume, arpeggio, pitch, Waves.
+        v.tabs(-3)
         assertEquals(NesEnvelopeKind.VOLUME, NesInstrumentView.kind(s.song, v.state))
         assertEquals(listOf(Row.SLOT, Row.NAME, Row.CHIP, Row.LISTEN, Row.ENVELOPE, Row.LENGTH, Row.LOOP, Row.RELEASE, Row.STEPS), rows())
         assertEquals(Row.CHIP, NesInstrumentView.row(v.state, s.song))
-        v.tap(Action.PREV_CHANNEL)
+        v.tabs(3)
         assertTrue(NesInstrumentView.wavePage(s.song, v.state))
         // What the N163's channels do with the envelopes.
         assertEquals("N163: 4-bit linear volume", NesInstrumentView.channelNote(NesEnvelopeKind.VOLUME, ChannelKind.WAVE, NesChip.N163))
@@ -597,7 +608,7 @@ class NesInstrumentViewTest {
         v.tap(Action.CLEAR)
         assertEquals(NesChip.APU, ins().chip)
         assertEquals(N163Wave.DEFAULT, ins().wave)
-        v.tap(Action.NEXT_CHANNEL) // from the duty page (the Waves page's place) to the DPCM page again
+        v.tabs(1) // from the duty page (the Waves page's place) to the DPCM page again
         assertTrue(NesInstrumentView.dpcmPage(s.song, v.state))
         // Help describes the Waves page with the variant's RAM.
         val help = NesInstrumentView.helpSections(Keymap.DEFAULT, NesExpansion.N163_4).single { it.first == "N163 sounds" }.second.toMap()
@@ -884,18 +895,18 @@ class NesInstrumentViewTest {
         assertEquals(NesRules.FDS, auditions.last().first)
         assertEquals(1, auditions.last().third)
         // The fifth page is Modulation, not DPCM.
-        v.tap(Action.NEXT_CHANNEL)
+        v.tabs(1)
         assertTrue(NesInstrumentView.modPage(s.song, v.state))
         assertFalse(NesInstrumentView.dpcmPage(s.song, v.state))
         assertEquals(NesInstrumentView.MOD_ROWS, rows())
         assertEquals(Row.CHIP, NesInstrumentView.row(v.state, s.song))
-        // The pages wrap: volume, arpeggio, pitch, Waves, Modulation.
-        v.tap(Action.NEXT_CHANNEL)
+        // The pages: volume, arpeggio, pitch, Waves, Modulation.
+        v.tabs(-4)
         assertEquals(NesEnvelopeKind.VOLUME, NesInstrumentView.kind(s.song, v.state))
         assertEquals(listOf(Row.SLOT, Row.NAME, Row.CHIP, Row.LISTEN, Row.ENVELOPE, Row.LENGTH, Row.LOOP, Row.RELEASE, Row.STEPS), rows())
-        v.tap(Action.PREV_CHANNEL)
+        v.tabs(4)
         assertTrue(NesInstrumentView.modPage(s.song, v.state))
-        v.tap(Action.PREV_CHANNEL)
+        v.tabs(-1)
         assertTrue(NesInstrumentView.fdsWavePage(s.song, v.state))
         // What the FDS channel does with the envelopes; the N163's texts are unchanged.
         assertEquals("FDS: volume 0-15 sets the gain 0-30 (× 2)", NesInstrumentView.channelNote(NesEnvelopeKind.VOLUME, ChannelKind.WAVE, NesChip.FDS))
@@ -1277,10 +1288,10 @@ class NesInstrumentViewTest {
         val v = fds(NesInstrumentView.MOD_PAGE)
         assertTrue(v.session.setNesChip(2, NesChip.FDS))
         v.goTo(Row.MOD_PRESET)
-        v.tap(Action.RIGHT)
+        v.tap(Action.NEXT_CHANNEL)
         assertEquals(2, v.state.instrument)
         assertTrue(NesInstrumentView.modPage(v.session.song, v.state))
-        v.tap(Action.RIGHT) // slot 3: a 2A03 sound
+        v.tap(Action.NEXT_CHANNEL) // slot 3: a 2A03 sound
         assertEquals(3, v.state.instrument)
         assertEquals(0, v.state.envelope)
         assertFalse(NesInstrumentView.dpcmPage(v.session.song, v.state))
@@ -1325,7 +1336,7 @@ class NesInstrumentViewTest {
         assertEquals(listOf(31), ins().noise.values)
 
         // Page 5: the SSG hardware envelope (the 5B's page, the shared `s5b` settings); Listen moves to an SSG channel.
-        v.tap(Action.NEXT_CHANNEL)
+        goTo(Row.ENVELOPE); v.tap(Action.RIGHT)
         assertEquals(NesInstrumentView.S5B_ENV_PAGE, v.state.envelope)
         assertTrue(NesInstrumentView.s5bEnvPage(epsm.song, v.state))
         assertNull(NesInstrumentView.epsmPage(epsm.song, v.state))
@@ -1345,7 +1356,7 @@ class NesInstrumentViewTest {
         assertEquals(S5bEnvelope.EPSM_DEFAULT.period, ins().s5b.period)
 
         // Page 6: the FM patch's curated rows; Listen moves to FM 1.
-        v.tap(Action.NEXT_CHANNEL)
+        goTo(Row.ENVELOPE); v.tap(Action.RIGHT)
         assertEquals(NesInstrumentView.EPSM_FM_PAGE, NesInstrumentView.epsmPage(epsm.song, v.state))
         assertEquals(NesRules.EPSM_FM1, v.state.listenChannel)
         val before = ins().epsm
@@ -1371,7 +1382,7 @@ class NesInstrumentViewTest {
         assertEquals(EpsmPatch.DEFAULT.copy(right = false), ins().epsm)
 
         // Page 7: every register; the operator column moves with left/right, edits land in that operator's registers.
-        v.tap(Action.NEXT_CHANNEL)
+        goTo(Row.ENVELOPE); v.tap(Action.RIGHT)
         assertEquals(NesInstrumentView.EPSM_EXPERT_PAGE, NesInstrumentView.epsmPage(epsm.song, v.state))
         goTo(Row.OPN_OP_TL)
         v.tap(Action.RIGHT)
@@ -1398,7 +1409,7 @@ class NesInstrumentViewTest {
         assertEquals(EpsmPatch.DEFAULT.operators[2].tl, ins().epsm.operators[2].tl)
 
         // Page 8: the rhythm drums play one fixed ROM sound each; the level is the volume envelope's first step.
-        v.tap(Action.NEXT_CHANNEL)
+        goTo(Row.ENVELOPE); v.tap(Action.RIGHT)
         assertEquals(NesInstrumentView.EPSM_RHYTHM_PAGE, NesInstrumentView.epsmPage(epsm.song, v.state))
         assertEquals(NesRules.EPSM_RHYTHM1, v.state.listenChannel)
         goTo(Row.RHYTHM_LEVEL)

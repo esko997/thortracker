@@ -44,7 +44,7 @@ internal class ModularPainter(v: PaneView) : FmInstrumentPainter(v) {
     override fun draw(c: Surface, area: Rect) {
         val patch = StudioSoundView.patch(song, st) as? ModularPatch ?: return
         val top = header(c, area, "Sound", "Modular")
-        val bank = drawBank(c, area, top, StudioSound.SLOTS, ink.palette.channel(st.listenChannel), false) { song.studio.patch(it)?.name?.ifEmpty { "(unnamed)" } }
+        val bank = drawBank(c, area, top, StudioSound.SLOTS, ink.palette.channel(st.listenChannel), StudioSoundView.onStrip(st)) { song.studio.patch(it)?.name?.ifEmpty { "(unnamed)" } }
         val u = ink.unit; val gap = u * .38f
         val outerPad = u * .44f
         plateRect.set(bank.right + outerPad, top + outerPad * .5f, area.right - outerPad, area.bottom - outerPad)
@@ -96,7 +96,8 @@ internal class ModularPainter(v: PaneView) : FmInstrumentPainter(v) {
         val columns = if (w < u * 25 && foot - t > u * 22) 1 else 2
         val rows = 8 / columns; val cw = (w - gap * (columns - 1)) / columns; val rh = (foot - gap - t) / rows
         for (i in ribbons.indices) {
-            val col = i / rows; val row = i % rows; val x = l + col * (cw + gap); val y = t + row * rh
+            // Two to a row, as the Cartridge face stands them: the D-pad moves the same way on both.
+            val col = i % columns; val row = i / columns; val x = l + col * (cw + gap); val y = t + row * rh
             val a = ribbons[i]; a.set(x, y, x + cw, y + rh - gap * .5f)
             val macro = g.macros[i]
             val active = macro.targets.isNotEmpty()

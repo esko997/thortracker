@@ -50,13 +50,12 @@ internal object YmPcmPage {
         v.session.song.ymPcmMapping(v.state.instrument, v.state.dpcmKey)?.let { v.state.dpcmSample = it.sample }
     }
 
-    /** Plain ←→ on rows that move within the page; false lets the view handle it (the slot). */
+    /** Plain ←→ on the rows that pick within the page (the key, the sample list); false for every other row. */
     fun direction(v: ViewController, row: Row, dx: Int): Boolean {
         val st = v.state
         when (row) {
             Row.PCM_KEY -> { st.dpcmKey = (st.dpcmKey + dx).coerceIn(YmRules.NOTES); followSample(v) }
             Row.PCM_SAMPLES -> st.dpcmSample = (st.dpcmSample + dx).coerceIn(0, maxOf(0, v.session.song.ym.pcmSamples.size - 1))
-            Row.PCM_NAME -> st.textPos = (st.textPos + dx).coerceIn(0, YmPcm.MAX_NAME - 1)
             else -> return false
         }
         return true
@@ -99,8 +98,10 @@ internal object YmPcmPage {
                 it.copy(pitch = (it.pitch + dx + OCTAVE * dy).coerceIn(YmPcm.PITCH))
             }
             Row.PCM_SAMPLES -> { st.dpcmSample = (st.dpcmSample + dx + dy).coerceIn(0, maxOf(0, samples.size - 1)); false }
+            // Edit+←→ moves the letter cursor, Edit+↑↓ changes the letter, as on every name.
             Row.PCM_NAME -> {
-                session.editYmPcmSample(st.dpcmSample, "Rename PCM sample") { it.copy(name = NameEdit.edit(it.name, st.textPos, dx + 26 * dy, YmPcm.MAX_NAME)) }
+                if (dx != 0) st.textPos = (st.textPos + dx).coerceIn(0, YmPcm.MAX_NAME - 1)
+                else session.editYmPcmSample(st.dpcmSample, "Rename PCM sample") { it.copy(name = NameEdit.edit(it.name, st.textPos, dy, YmPcm.MAX_NAME)) }
                 false
             }
             else -> false
@@ -167,21 +168,22 @@ internal object YmPcmPage {
         v.session.note(ymPcmMappingText(song, st.dpcmKey, m))
     }
 
+    /** The PCM page's footer for [row], most important first: the row's own Left/Right or Move, then its change. */
     fun hints(v: ViewController, row: Row, h: MutableList<Hint>) {
         val clear = v.k(Action.CLEAR)
         val edit = v.k(Action.EDIT)
+        val move = v.keys.dpad()
         when (row) {
-            Row.PCM_LEVEL -> { h += Hint(v.editLr(), "Level ±1 (${v.ud()} ±4)"); h += Hint(clear, "Full level") }
+            Row.PCM_LEVEL -> { h += Hint(move, "Move"); h += Hint(v.editLr(), "Level ±1 (${v.ud()} ±4)"); h += Hint(clear, "Full level") }
             Row.PCM_KEY -> { h += Hint(v.lr(), "Key"); h += Hint(v.editLr(), "Mapped keys"); h += Hint(v.editUd(), "Octave"); h += Hint(clear, "Unmap key") }
-            Row.PCM_SAMPLE -> { h += Hint(v.editLr(), "Sample"); h += Hint(edit, "Map listed sample"); h += Hint(clear, "Unmap key") }
-            Row.PCM_PITCH -> { h += Hint(v.editLr(), "Pitch ±1 st (${v.ud()} octave)"); h += Hint(clear, "Pitch 0") }
-            Row.PCM_SPREAD -> h += Hint(edit, "Map an octave either way")
+            Row.PCM_SAMPLE -> { h += Hint(move, "Move"); h += Hint(v.editLr(), "Sample"); h += Hint(edit, "Map listed sample"); h += Hint(clear, "Unmap key") }
+            Row.PCM_PITCH -> { h += Hint(move, "Move"); h += Hint(v.editLr(), "Pitch ±1 st (${v.ud()} octave)"); h += Hint(clear, "Pitch 0") }
+            Row.PCM_SPREAD -> { h += Hint(move, "Move"); h += Hint(edit, "Map an octave either way") }
             Row.PCM_SAMPLES -> { h += Hint(v.lr(), "Sample"); h += Hint(edit, "Map to key"); h += Hint(clear, "Delete sample") }
-            Row.PCM_NAME -> { h += Hint(v.lr(), "Letter position"); h += Hint(v.editLr(), "Change letter"); h += Hint(clear, "Delete letter") }
-            Row.PCM_ADD -> h += Hint(edit, "Import a .wav file")
+            Row.PCM_NAME -> { h += Hint(move, "Move"); h += Hint(v.editUd(), "Change letter"); h += Hint(v.editLr(), "Letter cursor"); h += Hint(clear, "Delete letter") }
+            Row.PCM_ADD -> { h += Hint(move, "Move"); h += Hint(edit, "Import a .wav file") }
             else -> Unit
         }
-        if (row == Row.PCM_LEVEL || row == Row.PCM_SAMPLE || row == Row.PCM_PITCH || row == Row.PCM_SPREAD || row == Row.PCM_ADD) h += Hint(v.lr(), "Sound slot")
     }
 
     fun helpRows(keys: Keymap): List<Pair<String, String>> {
@@ -198,7 +200,8 @@ internal object YmPcmPage {
             "Sample" to "${keys.held(Action.EDIT, lr)}: the PCM sample the key plays (or none); $edit maps the sample selected in the list",
             "Pitch" to "Semitones up or down from the sample's own rate (${YmPcm.PITCH.first}..+${YmPcm.PITCH.last}): drums keep 0, pitched sounds follow the keys",
             "Spread" to "$edit: map the shown key's sample to every free key an octave either way, each a semitone apart: one sample becomes a playable instrument",
-            "Samples" to "$lr: choose; $edit maps it to the key; $clear deletes it with the keys that played it",
+            "Samples" to "$lr: choose; $edit maps it to the key; $clear deletes it with the keys that played it. Name: " +
+                "${keys.held(Action.EDIT, lr)} moves the letter cursor, ${keys.held(Action.EDIT, ud)} changes the letter",
             "Add" to "$edit: import a .wav (mono or stereo, 8-32 bit or float). Rates up to 48 kHz are kept, higher ones converted to 48 kHz, " +
                 "stereo mixed to mono (the import says so). Samples become signed 8-bit",
             "Memory" to "Samples share ${YmPcm.kb(YmPcm.MEMORY)} (at most ${YmPcm.MAX_SAMPLES}). Every mapped key is compiled to the driver's " +

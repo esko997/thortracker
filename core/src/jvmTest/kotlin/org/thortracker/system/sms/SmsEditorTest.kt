@@ -64,9 +64,9 @@ class SmsEditorTest {
         assertEquals(0, fm.patch)
         assertEquals(OpllPatch.rom(1), fm.custom)
         assertTrue(auditions.isNotEmpty() && auditions.last().first == SmsLayout.FIRST_FM)
-        // The carrier's multiplier: R1 moves to the carrier column, Edit+→ raises it.
+        // The carrier's multiplier: → moves to the carrier column (the D-pad follows the grid), Edit+→ raises it.
         v.goTo(Row.OP_MULT)
-        v.tap(Action.NEXT_CHANNEL)
+        v.tap(Action.RIGHT)
         assertEquals(1, v.state.envStep)
         v.hold(Action.EDIT, Action.RIGHT)
         assertEquals(OpllPatch.rom(1).carrier.mult + 1, (session.song.smsInstrument(violin) as SmsFmInstrument).custom.carrier.mult)

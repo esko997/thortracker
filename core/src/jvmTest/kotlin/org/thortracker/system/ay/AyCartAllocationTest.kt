@@ -66,7 +66,8 @@ class AyCartAllocationTest {
                 val surface = Sink()
                 val pane = PaneView(s, state, 2f, surface, { now }, {}).also { it.palette = Palette.CARTRIDGE; it.controllerFocused = true }
                 val painter = AyInstrumentView.cartPainter(pane) as AyCartSoundPainter
-                if (page == null) state.instField = 3 else {
+                // On the Sound face also the strip (on the empty slot) and the channel pads (on the snare), where the D-pad can go.
+                if (page == null) state.instField = if (sound == 40) AySoundFace.STRIP else if (sound == slot("Snare")) AySoundFace.LISTEN else 3 else {
                     state.soundPanel("ay").advanced = true
                     state.envelope = page.ordinal
                     state.instField = AyInstrumentView.rows(state).indexOf(if (page.envelope != null) Row.STEPS else Row.LISTEN)

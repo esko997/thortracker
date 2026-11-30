@@ -22,6 +22,7 @@ import org.thortracker.system.nes.S5bShape
 import org.thortracker.system.opn.OpnInstrumentView.Page
 import org.thortracker.system.opn.OpnInstrumentView.Row
 import org.thortracker.system.panel.PanelDrag
+import org.thortracker.system.panel.SoundFaceBinding
 import org.thortracker.system.ym2612.YmSweep
 import org.thortracker.ui.Motion
 import org.thortracker.ui.PaneView
@@ -49,14 +50,16 @@ import org.thortracker.ui.cart.Px
  * - Sound face. An FM voice: the algorithm, the pitch a note takes, and a part monitor of its four operators with
  *   level meters. An SSG sound: the level over the first ticks, its two sources, and the chip's one envelope
  *   generator. A rhythm sound: the six drums as pads, the Listen channel's lit. An ADPCM sound: its recording, a
- *   keyboard with the root note, and the sample memory. The musical controls stand in one row underneath, left to
- *   right in the order Left and Right walk them.
- * - Advanced face. The name, the Listen channel, the type and the page tabs stand at the top left on every page, top
- *   to bottom in the order Up and Down walk them. The two FM pages that are long tables (Sound, Expert) have the
+ *   keyboard with the root note, and the sample memory. The musical controls stand in one row underneath.
+ * - Advanced face. The name, the Listen channel, the type and the page tabs stand at the top left on every page. The
+ *   two FM pages that are long tables (Sound, Expert) have the
  *   display under those and the table on the right, with the focused setting's value in full on a line across the
  *   bottom. Every other page has its few settings under the tabs and the display down the whole right side: FM 3's
  *   operators on a keyboard, the pitch sweep, a program's steps, the envelope generator's shape, the six drums, the
  *   recording with the song's samples.
+ *
+ * The D-pad moves the cursor as these stand (the focus maps of [OpnSoundFace] and [OpnInstrumentView] follow this
+ * layout); the strip's caps show Left and Right while it is focused, L1 and R1 otherwise.
  *
  * Everything the screen says is read from the sound once, when the sound, the song's chip settings, the listening
  * note or the keys change, and kept as numbers and strings; a frame that changes nothing allocates nothing. Motion
@@ -225,7 +228,6 @@ internal class OpnCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
 
     private var listenKeys = "X"
     private var upKeys = "↑"
-    private var downKeys = "↓"
     private var leftKeys = "←"
     private var rightKeys = "→"
     private var editKeys = "A"
@@ -326,17 +328,13 @@ internal class OpnCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
             if (friendly) 0 else 1, focus, st.textPos, held, if (actual == null) "EMPTY SLOT" else "(unnamed)",
         )
 
-        // Sound steps through the slots with Up and Down from any field; Advanced with Left and Right from the slot
-        // and the settings, while the rows that use those two themselves keep them.
+        // Left and Right step through the slots while the strip has the cursor; from anywhere else L1 and R1 do,
+        // and the caps at the strip's ends say which.
         val perPage = if (p.w >= 620) 32 else 16
         drawnFirst = (st.instrument - 1) / perPage * perPage
         val count = minOf(perPage, SLOTS - drawnFirst)
-        val slotKeys = friendly || st.instField == 0 || (st.instField >= 1 && !ownsLeftRight(row))
-        chrome.slots(
-            p, count, st.instrument - 1 - drawnFirst, drawnFirst + 1, this,
-            if (friendly) upKeys else leftKeys, if (friendly) downKeys else rightKeys,
-            slotKeys, !friendly && st.instField == 0, held,
-        )
+        val strip = st.instField == if (friendly) SoundFaceBinding.STRIP else 0
+        chrome.slots(p, count, st.instrument - 1 - drawnFirst, drawnFirst + 1, this, leftKeys, rightKeys, strip, strip, held)
 
         val sounding = if (friendly) st.instField >= 2 else st.instField >= 1 && soundRow(row)
         val listening = actual != null && fits && (ctl.auditionHeld || (ctl.editHeld && !panel.editBlocked && sounding))
@@ -361,10 +359,6 @@ internal class OpnCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         else -> true
     }
 
-    /** Rows where Left and Right move within the row and not to another slot, as [OpnInstrumentView] has them. */
-    private fun ownsLeftRight(row: Row) = row == Row.NAME || row == Row.SAMPLE_NAME || row == Row.LISTEN || row == Row.PAGE ||
-        row == Row.STEPS || grid(row)
-
     private fun grid(row: Row) = OpnCartFm.GRID_INDEX[row.ordinal] >= 0 || row == Row.CH3_SEMI || row == Row.CH3_FINE
 
     /** Keeps the display following the sound for as long as [moving] says it has something to show. */
@@ -380,9 +374,10 @@ internal class OpnCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
             mKeys = ctl.keys
             listenKeys = ctl.k(Action.AUDITION).uppercase()
             upKeys = ctl.k(Action.UP).uppercase()
-            downKeys = ctl.k(Action.DOWN).uppercase()
             leftKeys = ctl.k(Action.LEFT).uppercase()
             rightKeys = ctl.k(Action.RIGHT).uppercase()
+            chrome.idlePreviousKeys = ctl.k(Action.PREV_CHANNEL).uppercase()
+            chrome.idleNextKeys = ctl.k(Action.NEXT_CHANNEL).uppercase()
             editKeys = ctl.k(Action.EDIT).uppercase()
             editLr = ctl.editLr().uppercase()
             octaveKeys = ctl.octaves().uppercase()
@@ -656,6 +651,10 @@ internal class OpnCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         val field = st.instField
         val empty = actual == null
         val opna = song.opn.chip.opna
+        if (friendly && field == SoundFaceBinding.STRIP) {
+            description = if (empty) OpnCartWords.SLOT_EMPTY else if (opna) OpnCartWords.SLOT else OpnCartWords.SLOT_OPN
+            return
+        }
         if (field < 0) { description = OpnCartWords.MODE; return }
         if (friendly) {
             description = if (field == 1) OpnCartWords.NAME

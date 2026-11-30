@@ -15,6 +15,8 @@ import org.thortracker.model.Song
 import org.thortracker.system.SystemView
 import org.thortracker.system.fm.FmControls
 import org.thortracker.system.nes.NesEnvelope
+import org.thortracker.system.panel.FocusMap
+import org.thortracker.system.panel.SoundFocus
 import org.thortracker.ui.PaneView
 import org.thortracker.ui.Painter
 
@@ -27,6 +29,12 @@ import org.thortracker.ui.Painter
  * State: [ViewState.instrument], [ViewState.instField] (a [Row] of [rows]), [ViewState.envelope] (the page index in
  * [PAGES]), [ViewState.envStep] (envelope pages: the step, size = append), [ViewState.listenChannel].
  * Holding Edit on a sound row sounds the instrument and every change restarts it, so edits are heard as made.
+ *
+ * The D-pad follows the Cartridge layout ([ADVANCED_MAPS]; the Sound face's is [AySoundFace]'s): the mode tab, the
+ * slot strip, then the settings list down the left; the display beside it shows the focused row and has nothing of
+ * its own to focus. Left and Right pick the slot on the strip, the page on the Page row (the tabs on the display's
+ * title bar follow it) and the step on the Steps row; L1/R1 pick the previous or next sound from anywhere;
+ * Edit+direction changes the focused value.
  */
 object AyInstrumentView : SystemView() {
     enum class Page(val label: String, val envelope: AyEnvelopeKind? = null) {
@@ -74,6 +82,21 @@ object AyInstrumentView : SystemView() {
 
     private const val COARSE = FmControls.COARSE
     const val NAME_MAX = FmControls.NAME_MAX
+
+    /**
+     * The Advanced face as the Cartridge draws it, one map per page: the mode tab at the header's right, the strip,
+     * then the list's rows top to bottom in the left column. Page and Steps step their selection with Left and Right.
+     */
+    private val ADVANCED_MAPS = Array(PAGES.size) { pageIndex ->
+        val rows = ROWS.getValue(PAGES[pageIndex])
+        val map = FocusMap.Builder()
+            .at(SoundFocus.key(-1), 0, 70, FocusMap.WIDTH)
+            .at(SoundFocus.key(0), 1, 0, FocusMap.WIDTH, selector = true)
+        for (f in 1 until rows.size) map.at(SoundFocus.key(f), f + 1, 0, 36, selector = rows[f] == Row.PAGE || rows[f] == Row.STEPS)
+        map.build()
+    }
+
+    internal fun advancedMap(state: ViewState): FocusMap = ADVANCED_MAPS[state.envelope.coerceIn(0, PAGES.size - 1)]
 
     /** Edit+↑↓ on a 16-bit envelope period: one coarse register (R12) step. */
     const val PERIOD_COARSE = 256
@@ -262,7 +285,8 @@ object AyInstrumentView : SystemView() {
         st.instrument = st.instrument.coerceIn(1, AySystem.SLOTS)
         st.listenChannel = st.listenChannel.coerceIn(0, song.system.channels.size - 1)
         st.envelope = st.envelope.coerceIn(0, PAGES.size - 1)
-        st.instField = st.instField.coerceIn(-1, if (AySoundFace.friendly(st)) AySoundControl.entries.size + 1 else rows(st).size - 1)
+        st.instField = if (AySoundFace.friendly(st)) st.instField.coerceIn(AySoundFace.LISTEN, AySoundControl.entries.size + 1)
+            else if (st.instField < -1) 0 else st.instField.coerceIn(-1, rows(st).size - 1)
         AySoundFace.settle(st)
         if (envelopeKind(st) != null) st.envStep = st.envStep.coerceIn(0, envelope(song, st)?.let(::lastStep) ?: 0)
     }
@@ -311,26 +335,31 @@ object AyInstrumentView : SystemView() {
         publish(v)
     }
 
+    /**
+     * Advanced: bare directions move the cursor as the screen is laid out; on the strip Left and Right pick the slot,
+     * on the Page row the page and on the Steps row the step. Edit+direction switches the mode on the mode tab and
+     * otherwise changes the focused value.
+     */
     override fun direction(v: ViewController, dx: Int, dy: Int) {
         if (AySoundFace.direction(v, dx, dy)) return
         val st = v.state
         val song = v.session.song
-        val rows = rows(st)
+        val on = st.instField >= 0
         val row = row(st)
         val e = envelope(song, st)
-        when {
-            v.editHeld -> { v.useEdit(); adjust(v, dx, dy) }
-            row == Row.STEPS && v.clearHeld -> { v.useClear(); if (e != null) st.envStep = (st.envStep + COARSE * dx).coerceIn(0, lastStep(e)) }
-            dy != 0 -> {
-                st.instField = (st.instField - dy).coerceIn(-1, rows.size - 1)
-                st.textPos = 0
-            }
-            row == Row.NAME -> st.textPos = (st.textPos + dx).coerceIn(0, NAME_MAX - 1)
-            row == Row.LISTEN -> st.listenChannel = (st.listenChannel + dx).mod(song.system.channels.size)
-            row == Row.PAGE -> showPage(v, st.envelope + dx)
-            row == Row.STEPS -> if (e != null) st.envStep = (st.envStep + dx).coerceIn(0, lastStep(e))
-            else -> moveSlot(v, dx)
+        if (v.editHeld) {
+            v.useEdit()
+            if (st.instField == -1) { if (dx != 0) AySoundFace.selectMode(v, dx > 0, true) } else adjust(v, dx, dy)
+            return
         }
+        if (on && row == Row.STEPS && v.clearHeld) { v.useClear(); if (e != null) st.envStep = (st.envStep + COARSE * dx).coerceIn(0, lastStep(e)); return }
+        if (dx != 0 && st.instField == 0) { moveSlot(v, dx); return }
+        if (dx != 0 && on && row == Row.PAGE && st.envelope + dx in PAGES.indices) { showPage(v, st.envelope + dx); return }
+        if (dx != 0 && on && row == Row.STEPS && e != null && st.envStep + dx in 0..lastStep(e)) { st.envStep += dx; return }
+        val next = SoundFocus.move(advancedMap(st), st.soundPanel("ay"), SoundFocus.key(st.instField), dx, dy)
+        if (next == SoundFocus.NONE) return
+        st.instField = SoundFocus.field(next)
+        st.textPos = 0
     }
 
     private fun adjust(v: ViewController, dx: Int, dy: Int) {
@@ -340,13 +369,13 @@ object AyInstrumentView : SystemView() {
         val d = dx + dy
         val row = row(st)
         val changed = when (row) {
-            Row.SLOT -> { moveSlot(v, dx - COARSE * dy); false }
-            Row.NAME -> {
+            Row.SLOT -> { moveSlot(v, dx + COARSE * dy); false }
+            Row.NAME -> if (dx != 0) { st.textPos = (st.textPos + dx).coerceIn(0, NAME_MAX - 1); false } else {
                 val cur = sound(session.song, st) ?: defaultAyInstrument(slot)
-                session.setAyInstrument(slot, cur.copy(name = NameEdit.edit(cur.name, st.textPos, dx + 26 * dy, NAME_MAX)), "Rename sound")
+                session.setAyInstrument(slot, cur.copy(name = NameEdit.edit(cur.name, st.textPos, dy, NAME_MAX)), "Rename sound")
             }
             Row.LISTEN -> { st.listenChannel = (st.listenChannel + d).mod(session.song.system.channels.size); false }
-            Row.PAGE -> { showPage(v, st.envelope + d); false }
+            Row.PAGE -> { showPage(v, (st.envelope + d).coerceIn(0, PAGES.size - 1)); false }
             Row.PRESET -> applyPreset(v, d)
             Row.GATES -> session.editAyEnvelope(slot, AyEnvelopeKind.MIXER, "Set gates") { AyEnvelopes.constant(AyEnvelopeKind.MIXER, stepGates(it, d)) }
             Row.NOISE_PERIOD -> session.editAyEnvelope(slot, AyEnvelopeKind.NOISE, "Set noise period") {
@@ -449,6 +478,8 @@ object AyInstrumentView : SystemView() {
     override fun editRelease(v: ViewController, tap: Boolean) {
         val panel = v.state.soundPanel("ay")
         if (panel.editBlocked) { panel.editBlocked = false; if (!v.auditionHeld) v.session.releaseAudition(); return }
+        if (v.state.instField == AySoundFace.STRIP) { if (tap) AySoundFace.stripTap(v); return }
+        if (v.state.instField == AySoundFace.LISTEN) return
         if (v.state.instField < 0) {
             if (tap) AySoundFace.selectMode(v, !panel.advanced, true)
             return
@@ -462,12 +493,7 @@ object AyInstrumentView : SystemView() {
         val slot = st.instrument
         val empty = sound(session.song, st) == null
         val changed = when {
-            row == Row.SLOT -> {
-                if (empty) session.setAyInstrument(slot, defaultAyInstrument(slot), "New sound").also {
-                    session.note("Sound ${EditorSession.hex2(slot)}: a new sound ($AY_STARTING_PRESET) to start from")
-                }
-                else { publish(v); session.note("Sound ${EditorSession.hex2(slot)} selected for entry"); false }
-            }
+            row == Row.SLOT -> { AySoundFace.stripTap(v); empty }
             row == Row.PRESET -> applyPreset(v, 1)
             row == Row.PERIOD -> session.editAyHardware(slot, "Set envelope period mode") { it.copy(auto = !it.auto) }.also { if (it) changeNote(v) }
             row in TOGGLES -> { adjust(v, 1, 0); false }
@@ -487,7 +513,9 @@ object AyInstrumentView : SystemView() {
     }
 
     override fun clear(v: ViewController) {
-        if (v.state.instField < 0 || (v.state.soundPanel("ay").editBlocked && v.editHeld)) return
+        if (v.state.soundPanel("ay").editBlocked && v.editHeld) return
+        if (v.state.instField == AySoundFace.STRIP) { AySoundFace.stripClear(v); return }
+        if (v.state.instField < 0) return
         if (AySoundFace.friendly(v.state) && v.state.instField >= 2) return
         val st = v.state
         val session = v.session
@@ -496,9 +524,7 @@ object AyInstrumentView : SystemView() {
         fun hw(label: String, f: (AyEnvelopeSettings) -> AyEnvelopeSettings) { session.editAyHardware(slot, label, f) }
         fun env(kind: AyEnvelopeKind, label: String, f: (NesEnvelope) -> NesEnvelope) { session.editAyEnvelope(slot, kind, label, f) }
         when (row(st)) {
-            Row.SLOT -> session.setAyInstrument(slot, null, "Empty sound").also {
-                session.note("Sound ${EditorSession.hex2(slot)} is empty: notes naming it are refused")
-            }
+            Row.SLOT -> AySoundFace.stripClear(v)
             Row.PRESET -> session.setAyInstrument(slot, defaultAyInstrument(slot), "Reset sound")
             Row.NAME -> session.renameAy(slot) { ViewController.deleteChar(it, st.textPos) }
             Row.GATES -> env(AyEnvelopeKind.MIXER, "Gates: tone") { NesEnvelope() }
@@ -542,7 +568,6 @@ object AyInstrumentView : SystemView() {
         val onEnvelope = kind != null && row !in HEAD
         val onHardware = row in HARDWARE_ROWS
         when (a) {
-            Action.PREV_CHANNEL, Action.NEXT_CHANNEL -> showPage(v, st.envelope + if (a == Action.NEXT_CHANNEL) 1 else -1)
             Action.COPY -> when {
                 onEnvelope -> session.copyAyEnvelope(slot, kind!!)
                 onHardware -> session.copyAyHardware(slot)
@@ -576,46 +601,65 @@ object AyInstrumentView : SystemView() {
         return true
     }
 
+    /** Most important first, for a footer with room for three or four: move, change, the sound, Listen. */
     override fun hints(v: ViewController, h: MutableList<Hint>) {
-        if (AySoundFace.friendly(v.state) || v.state.instField < 0) { AySoundFace.hints(v, h); return }
+        if (AySoundFace.friendly(v.state)) { AySoundFace.hints(v, h); return }
         val st = v.state
         val song = v.session.song
         val row = row(st)
         val ins = sound(song, st)
         val auto = (ins ?: defaultAyInstrument(st.instrument)).envelope.auto
         when {
+            st.instField == -1 -> { h += Hint(v.keys.dpad(), "Move"); h += Hint(v.editLr(), "Sound / Advanced"); h += Hint(v.channels(), "Sound") }
             row == Row.SLOT -> {
-                h += Hint(v.lr(), "Sound slot"); h += Hint(v.editUd(), "$COARSE slots")
+                h += Hint(v.lr(), "Sound"); h += Hint(v.ud(), "Move")
                 h += Hint(v.k(Action.EDIT), if (ins == null) "Make a sound here" else "Use for entry")
+                h += Hint(v.editUd(), "$COARSE slots")
                 h += Hint(v.k(Action.CLEAR), "Empty the slot")
             }
-            row == Row.NAME -> { h += Hint(v.lr(), "Letter position"); h += Hint(v.editLr(), "Change letter"); h += Hint(v.k(Action.CLEAR), "Delete letter") }
-            row == Row.LISTEN -> h += Hint(v.lr(), "Channel Listen plays on")
-            row == Row.PAGE -> h += Hint(v.lr(), "Page")
-            row == Row.PRESET -> { h += Hint(v.editLr(), "Start from a preset"); h += Hint(v.k(Action.CLEAR), "Default sound") }
+            row == Row.PAGE -> { h += Hint(v.lr(), "Page"); h += Hint(v.ud(), "Move"); h += Hint(v.channels(), "Sound") }
             row == Row.STEPS -> {
-                h += Hint(v.lr(), "Step"); h += Hint(v.editUd(), "Value"); h += Hint(v.editLr(), "Draw value along")
-                h += Hint(v.k(Action.CLEAR), "Delete step")
+                h += Hint(v.lr(), "Step"); h += Hint(v.editUd(), "Value"); h += Hint(v.channels(), "Sound")
+                h += Hint(v.editLr(), "Draw value along"); h += Hint(v.k(Action.CLEAR), "Delete step")
             }
-            row == Row.LENGTH -> { h += Hint(v.editLr(), "Steps ±1 (${v.ud()} ±$COARSE)"); h += Hint(v.k(Action.CLEAR), "Empty envelope") }
-            row == Row.LOOP -> { h += Hint(v.editLr(), "Loop start"); h += Hint(v.k(Action.CLEAR), "No loop") }
-            row == Row.ENV_RELEASE -> { h += Hint(v.editLr(), "Release step"); h += Hint(v.k(Action.CLEAR), "No release") }
-            row == Row.MODE -> h += Hint(v.k(Action.EDIT), "Relative / absolute")
-            row == Row.PERIOD -> {
-                h += Hint(v.k(Action.EDIT), if (auto) "Manual period" else "Auto period")
-                h += Hint(v.editLr(), if (auto) "Octave" else "Period ±1 (${v.ud()} ±$PERIOD_COARSE)")
-                h += Hint(v.k(Action.CLEAR), "Auto J+0")
+            row == Row.NAME -> {
+                h += Hint(v.keys.dpad(), "Move"); h += Hint(v.editUd(), "Change letter"); h += Hint(v.editLr(), "Letter cursor")
+                h += Hint(v.k(Action.CLEAR), "Delete letter")
             }
-            row == Row.RAW_PERIOD -> { h += Hint(v.editLr(), "Fine ±1 (${v.ud()} coarse ±$PERIOD_COARSE)"); h += Hint(v.k(Action.CLEAR), "0") }
-            row == Row.NOISE_PERIOD -> { h += Hint(v.editLr(), "Period (${v.ud()} ±$NOISE_COARSE)"); h += Hint(v.k(Action.CLEAR), "None") }
-            row == Row.SYNC -> { h += Hint(v.k(Action.EDIT), "Sync on / off"); h += Hint(v.k(Action.CLEAR), "Off") }
-            row == Row.AUTO -> { h += Hint(v.k(Action.EDIT), "Auto / manual"); h += Hint(v.k(Action.CLEAR), "Auto") }
-            row in LISTS -> { h += Hint(v.editLr(), "Choose"); h += Hint(v.k(Action.CLEAR), "Default") }
-            else -> { h += Hint(v.editLr(), "±1 (${v.ud()} coarse)"); h += Hint(v.k(Action.CLEAR), "Default") }
+            row == Row.LISTEN -> { h += Hint(v.keys.dpad(), "Move"); h += Hint(v.editLr(), "Channel Listen plays on"); h += Hint(v.channels(), "Sound") }
+            else -> {
+                h += Hint(v.keys.dpad(), "Move")
+                when {
+                    row == Row.PRESET -> h += Hint(v.editLr(), "Start from a preset")
+                    row == Row.LENGTH -> h += Hint(v.editLr(), "Steps ±1 (${v.ud()} ±$COARSE)")
+                    row == Row.LOOP -> h += Hint(v.editLr(), "Loop start")
+                    row == Row.ENV_RELEASE -> h += Hint(v.editLr(), "Release step")
+                    row == Row.MODE -> h += Hint(v.k(Action.EDIT), "Relative / absolute")
+                    row == Row.PERIOD -> h += Hint(v.editLr(), if (auto) "Octave" else "Period ±1 (${v.ud()} ±$PERIOD_COARSE)")
+                    row == Row.RAW_PERIOD -> h += Hint(v.editLr(), "Fine ±1 (${v.ud()} coarse ±$PERIOD_COARSE)")
+                    row == Row.NOISE_PERIOD -> h += Hint(v.editLr(), "Period (${v.ud()} ±$NOISE_COARSE)")
+                    row == Row.SYNC -> h += Hint(v.k(Action.EDIT), "Sync on / off")
+                    row == Row.AUTO -> h += Hint(v.k(Action.EDIT), "Auto / manual")
+                    row in LISTS -> h += Hint(v.editLr(), "Choose")
+                    else -> h += Hint(v.editLr(), "±1 (${v.ud()} coarse)")
+                }
+                h += Hint(v.channels(), "Sound")
+            }
         }
-        if (row !in HEAD && row != Row.STEPS) h += Hint(v.lr(), "Sound slot")
-        h += Hint(v.channels(), "Page")
         h += Hint(v.k(Action.AUDITION), "Listen on ${song.system.channels.getOrNull(st.listenChannel)?.name ?: ""}")
+        if (row == Row.PERIOD && st.instField >= 0) h += Hint(v.k(Action.EDIT), if (auto) "Manual period" else "Auto period")
+        if (st.instField >= HEAD.size && row != Row.STEPS) h += Hint(v.k(Action.CLEAR), when (row) {
+            Row.PRESET -> "Default sound"
+            Row.LENGTH -> "Empty envelope"
+            Row.LOOP -> "No loop"
+            Row.ENV_RELEASE -> "No release"
+            Row.PERIOD -> "Auto J+0"
+            Row.RAW_PERIOD -> "0"
+            Row.NOISE_PERIOD -> "None"
+            Row.SYNC -> "Off"
+            Row.AUTO -> "Auto"
+            else -> "Default"
+        })
         h += Hint(v.octaves(), "Listen at ${song.system.noteName(v.defaultNote())}")
         h += Hint(v.copyPaste(), when {
             envelopeKind(st) != null && row !in HEAD -> "Copy/paste envelope"
@@ -634,25 +678,30 @@ object AyInstrumentView : SystemView() {
         val channels = keys.pair(Action.PREV_CHANNEL, Action.NEXT_CHANNEL)
         val editLr = keys.held(Action.EDIT, lr)
         val editUd = keys.held(Action.EDIT, ud)
+        val dpad = keys.dpad()
         return listOf(
             "Sound face" to listOf(
-                ud to "Select instrument slot; $lr cycles musical controls, Name and Sound/Advanced",
-                editLr to "Shape the selected control; on Name change a letter ($editUd moves the caret)",
-                channels to "Choose the audition channel A/B/C; $listen listens, octave shortcuts change pitch",
+                dpad to "Move the cursor the way you press, as the page is laid out: $ud between the header (name and Sound / Advanced), " +
+                    "the sound strip, the channel pads and the controls, $lr along a row",
+                lr to "On the sound strip: choose the sound",
+                channels to "Previous / next sound, from anywhere on the page, on both faces",
+                keys.held(Action.EDIT, dpad) to "Shape the focused control; on the name $lr moves the letter cursor and $ud changes the letter; " +
+                    "$edit on the mode tab switches Sound / Advanced without changing the patch",
+                "Channel pads" to "$editLr chooses the channel A/B/C $listen plays on; octave shortcuts change pitch",
                 "Touch" to "Sound/Advanced tabs preserve the patch. Drag a control; compact panes have < > paging. + / - selects slots, Listen cycles channels",
                 "Recipes" to "Source owns mixer, Contour owns software volume, Noise colour owns noise, Buzzer owns hardware shape. Custom programs are replaced only by explicitly choosing that recipe",
                 "Shared buzzer" to "Latest requesting note wins the single noise/envelope generator. Contour is unavailable with hardware envelope; Buzzer register explicitly chooses note-following tuning and preserves the inactive manual period",
                 "Advanced" to "All original precise pages and presets remain available below",
             ),
             "Instruments" to listOf(
-                ud to "Sound slot, name, Listen channel, page, then the page's settings",
-                lr to "On settings: the sound slot; on envelope steps: the step",
-                channels to "Pages: Sound (curated), Volume, Arpeggio, Pitch, Mixer, Noise (software envelopes), Envelope (the hardware envelope, expert)",
-                "Listen on" to "The channel $listen plays the sound on (Channel A-C). Holding $edit on a setting sounds the sound and every change restarts it. " +
+                dpad to "Advanced moves the same way: the strip, then the list top to bottom; the display beside it shows the focused row",
+                lr to "On Page: Sound (curated), Volume, Arpeggio, Pitch, Mixer, Noise (software envelopes), Envelope (the hardware envelope, " +
+                    "expert); on envelope steps: the step",
+                "Listen on" to "The channel $listen plays the sound on (Channel A-C, $editLr changes it). Holding $edit on a setting sounds the sound and every change restarts it. " +
                     "The ZX Spectrum 128, MSX and Atari ST are mono; the Amstrad CPC's stereo socket plays A left, B on both sides, C right",
-                editLr to "Change the value ($editUd in bigger steps); lists step through their choices",
-                "$clear tap" to "The setting's default; on Slot: empty the slot (notes naming it are refused)",
-                "$edit on Slot" to "An empty slot gets a new sound to start from ($AY_STARTING_PRESET); so does the first edit of any setting",
+                editLr to "Change the value ($editUd in bigger steps, $COARSE slots on the strip); lists step through their choices",
+                "$clear tap" to "The setting's default; on the sound strip: empty the slot (notes naming it are refused)",
+                "$edit on the strip" to "An empty slot gets a new sound to start from ($AY_STARTING_PRESET); so does the first edit of any setting",
             ),
             "Sound page" to listOf(
                 "Preset" to "Starting sounds: square lead, pluck, soft pad, arpeggio chords, buzzer bass, sync buzzer, bell, envelope tremolo, " +

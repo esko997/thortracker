@@ -135,8 +135,9 @@ class PceEditorTest {
         assertEquals(Triple(PceRules.NOISE_CHANNELS.first, v.defaultNote(), slot), auditions.last())
         assertTrue(session.message!!.contains("PSG 5-6"))
         // On PSG 6 it plays there.
+        // The D-pad follows the screen: Edit+Right changes the Listen channel, a bare Right goes on to the steps.
         v.goTo(Row.LISTEN)
-        repeat(5) { v.tap(Action.RIGHT) }
+        v.hold(Action.EDIT, *Array(5) { Action.RIGHT })
         assertEquals(5, v.state.listenChannel)
         v.tap(Action.AUDITION)
         assertEquals(5, auditions.last().first)
@@ -183,7 +184,8 @@ class PceEditorTest {
         v.tap(Action.LEFT)
         v.hold(Action.EDIT, *Array(10) { Action.UP })
         assertEquals(31, sound()!!.volume.values[3])
-        v.tap(Action.NEXT_CHANNEL); v.tap(Action.NEXT_CHANNEL) // arpeggio, pitch
+        v.goTo(Row.PAGE)
+        v.tap(Action.RIGHT); v.tap(Action.RIGHT) // the page tabs: arpeggio, pitch
         assertEquals(Page.PITCH, PceInstrumentView.page(session.song, v.state))
         v.goTo(Row.STEPS)
         v.hold(Action.EDIT, *Array(200) { Action.DOWN })
@@ -251,10 +253,11 @@ class PceEditorTest {
         v.hold(Action.EDIT, *Array(80) { Action.UP }, Action.RIGHT)
         assertEquals(listOf(63, 63), sound(slot - 1)!!.arpeggio.values)
         v.tap(Action.COPY)
-        v.tap(Action.NEXT_CHANNEL) // pitch
+        v.goTo(Row.PAGE)
+        v.tap(Action.RIGHT) // the page tabs: pitch
         v.tap(Action.PASTE)
         assertEquals(listOf(63, 63), sound(slot - 1)!!.pitch.values)
-        v.tap(Action.PREV_CHANNEL); v.tap(Action.PREV_CHANNEL) // volume
+        v.tap(Action.LEFT); v.tap(Action.LEFT) // volume
         v.tap(Action.PASTE)
         assertEquals("clamped into volume's range", listOf(31, 31), sound(slot - 1)!!.volume.values)
         v.goTo(Row.SLOT)
@@ -496,13 +499,14 @@ class PceEditorTest {
         v.hold(Action.EDIT, Action.UP, Action.UP, Action.UP, Action.UP, Action.RIGHT)
         assertEquals("clamped to the last frame of C", 59, sound()!!.loopStart)
         // Rename the listed sample.
+        // Edit+Right moves the letter cursor, Edit+Up changes the letter.
         v.goTo(Row.SAMPLE_NAME)
-        v.tap(Action.RIGHT)
-        v.hold(Action.EDIT, Action.RIGHT)
+        v.hold(Action.EDIT, Action.RIGHT, Action.UP)
         assertEquals("CA", session.song.pce.samples[2].name)
         // Delete sample B from the list: sound 63 (B) plays A, sound 64 (C) follows C down to 1.
+        // The list stands down the display: Up and Down choose in it.
         v.goTo(Row.SAMPLES)
-        v.tap(Action.LEFT)
+        v.tap(Action.UP)
         assertEquals(1, v.state.dpcmSample)
         v.tap(Action.CLEAR)
         assertEquals(listOf("A", "CA"), session.song.pce.samples.map { it.name })

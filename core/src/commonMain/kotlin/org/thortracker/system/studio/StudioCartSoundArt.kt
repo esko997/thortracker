@@ -241,7 +241,7 @@ internal object StudioCartSoundWords {
     const val MODE = "Two views of the same patch: Sound to play it, Advanced for every exact value."
     const val MONO_MODE = "Two views, one patch: Sound has the dials, Advanced every exact value."
     const val NAME = "Name this sound, up to 22 letters."
-    const val NO_FIELD = "Choose a sound slot with Up and Down."
+    const val NO_FIELD = "The 32 sound slots. Notes you enter play the chosen slot."
     const val MODULAR_MODE = "Performance plays the eight macros. Build patches the modules behind them."
     const val UNBOUND = "This macro moves nothing yet. Open it to bind a module's control."
     const val MACRO = "Open it for the exact value, pattern automation and its bindings."

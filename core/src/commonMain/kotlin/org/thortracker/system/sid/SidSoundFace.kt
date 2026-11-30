@@ -1,14 +1,50 @@
 package org.thortracker.system.sid
 
 import org.thortracker.editor.Action
+import org.thortracker.editor.EditorSession
 import org.thortracker.editor.Hint
 import org.thortracker.editor.NameEdit
 import org.thortracker.editor.ViewController
+import org.thortracker.system.panel.FocusMap
 import org.thortracker.system.panel.MusicalPanelMode
+import org.thortracker.system.panel.SoundFocus
 
-/** Controller and touch share the same musical controls and document edit path. */
+/**
+ * Controller and touch share the same musical controls and document edit path.
+ *
+ * Sound's fields: -1 the mode tab, [STRIP_FIELD] the slot strip, [VOICE_FIELD] the voice Listen plays on (the
+ * numbers at the top of the screen), 1 the name, 2.. the five controls. The D-pad follows the screen ([SOUND_MAP]):
+ * Up and Down move between the header, the strip, the voice and the controls, Left and Right along a row; on the
+ * strip they pick the sound and on the voice the voice. L1/R1 pick the previous or next sound from anywhere, on both
+ * faces. Edit+direction changes what is focused; on the name Edit+Left/Right moves the letter cursor and
+ * Edit+Up/Down changes the letter.
+ */
 internal object SidSoundFace {
+    /** The slot strip's field on the Sound face (Advanced keeps its Slot row 0, which the strip draws). */
+    const val STRIP_FIELD = -3
+
+    /** The voice Listen plays on, at the top of the Sound face's screen. */
+    const val VOICE_FIELD = -2
+
+    private const val COARSE = 8
+
     private val editLabels = Array(SidSoundControl.entries.size) { "Set SID ${SidSoundControl.entries[it].label.lowercase()}" }
+
+    /**
+     * The Sound face as the Cartridge draws it: the name and the mode tab across the header, the strip, the voice at
+     * the top left of the screen (over the oscillator), then the five controls in one row under the screen, as wide
+     * as they are drawn (Tail's slider the widest).
+     */
+    private val SOUND_MAP = FocusMap.Builder()
+        .at(SoundFocus.key(1), 0, 0, 70).at(SoundFocus.key(-1), 0, 70, FocusMap.WIDTH)
+        .at(SoundFocus.key(STRIP_FIELD), 1, 0, FocusMap.WIDTH, selector = true)
+        .at(SoundFocus.key(VOICE_FIELD), 2, 0, 37, selector = true)
+        .at(SoundFocus.key(2), 3, 0, 17).at(SoundFocus.key(3), 3, 17, 38).at(SoundFocus.key(4), 3, 38, 55)
+        .at(SoundFocus.key(5), 3, 55, 79).at(SoundFocus.key(6), 3, 79, FocusMap.WIDTH)
+        .build()
+
+    internal fun soundMap(): FocusMap = SOUND_MAP
+
     fun selectMode(v: ViewController, advanced: Boolean, keepModeFocus: Boolean = false) =
         MusicalPanelMode.select(v, v.state.sidPanel, advanced, keepModeFocus)
 
@@ -17,10 +53,14 @@ internal object SidSoundFace {
             (control != SidSoundControl.PULSE || SidSoundMacros.value(SidSoundControl.VOICE, ins) == 2)
 
     /**
-     * Sound's fields: -1 mode, 1 name, 2.. controls. It has no slot field (Up/Down choose the slot from anywhere), so
-     * Advanced's Slot row 0, including a fresh view, lands on the first control: Edit+direction always shapes sound.
+     * Sound's field for [field]: Advanced's Slot row 0, including a fresh view, lands on the first control, so
+     * Edit+direction always shapes sound; the strip and the voice have fields of their own.
      */
-    fun soundField(field: Int): Int = if (field == 0) 2 else field.coerceIn(-1, SidSoundControl.entries.size + 1)
+    fun soundField(field: Int): Int = if (field == 0) 2 else field.coerceIn(STRIP_FIELD, SidSoundControl.entries.size + 1)
+
+    /** Whether the cursor is on the slot strip, on either face. */
+    fun onStrip(v: ViewController): Boolean =
+        if (v.state.sidPanel.advanced) v.state.instField == 0 else v.state.instField == STRIP_FIELD
 
     fun set(v: ViewController, slot: Int, control: SidSoundControl, index: Int): Boolean {
         val ins = v.session.song.sidInstrument(slot) ?: return false
@@ -43,42 +83,50 @@ internal object SidSoundFace {
         set(v, v.state.instrument, control, next)
     }
 
+    /** The voice Listen plays on, [voice] (wrapping when [wrap]); a held Listen hears it there at once. */
+    internal fun listenOn(v: ViewController, voice: Int, wrap: Boolean): Boolean {
+        val st = v.state
+        val voices = v.session.song.system.channels.size
+        if (!wrap && voice !in 0 until voices) return false
+        st.listenChannel = if (wrap) voice.mod(voices) else voice
+        if (v.auditionHeld) SidInstrumentView.audition(v)
+        return true
+    }
+
     /**
-     * Handles the shared mode row in either face, and all navigation in Sound: Up/Down choose the slot wherever the
-     * cursor is, Left/Right walk mode, name and controls, and Edit+direction changes what is focused. On the name,
-     * Edit+Left/Right changes the letter and Edit+Up/Down moves between letters.
+     * The edit gesture's guard in either face, and all of Sound: bare directions move the cursor as [SOUND_MAP] lays
+     * the face out (picking the sound on the strip and the voice on the voice numbers); Edit+direction switches the
+     * mode, moves the letter cursor (Left/Right) or changes the letter (Up/Down), steps the slot (Up/Down by eight),
+     * steps the voice, or shapes the control.
      */
     fun direction(v: ViewController, dx: Int, dy: Int): Boolean {
         val st = v.state
         val panel = st.sidPanel
         panel.invalidate()
         if (panel.editBlocked && v.editHeld) { v.useEdit(); return true }
-        if (panel.advanced) {
-            if (st.instField == -1) {
-                if (v.editHeld) v.useEdit()
-                if (dx != 0) selectMode(v, dx > 0, true)
-                else if (dy < 0) st.instField = 0
-                return true
-            }
-            if (!v.editHeld && st.instField == 0 && dy > 0) { st.instField = -1; return true }
-            return false
-        }
+        if (panel.advanced) return false
         if (v.editHeld) {
             v.useEdit()
             when (st.instField) {
                 -1 -> if (dx != 0) selectMode(v, dx > 0, true)
-                1 -> if (dx != 0) {
+                STRIP_FIELD -> { val d = dx - COARSE * dy; if (d != 0) SidInstrumentView.moveSlot(v, d) }
+                VOICE_FIELD -> listenOn(v, st.listenChannel + dx + dy, wrap = true)
+                1 -> if (dx != 0) st.textPos = (st.textPos + dx).coerceIn(0, SidInstrument.NAME_MAX - 1) else {
                     v.session.editSidInstrument(st.instrument, "Rename sound") {
-                        it.copy(name = NameEdit.edit(it.name, st.textPos, dx, SidInstrument.NAME_MAX))
+                        it.copy(name = NameEdit.edit(it.name, st.textPos, dy, SidInstrument.NAME_MAX))
                     }
-                } else {
-                    st.textPos = (st.textPos - dy).coerceIn(0, SidInstrument.NAME_MAX - 1)
                 }
                 else -> step(v, dx + dy)
             }
-        } else if (dy != 0) {
-            SidInstrumentView.moveSlot(v, -dy)
-        } else MusicalPanelMode.cycleSoundField(v, panel, SidSoundControl.entries.size, dx)
+            return true
+        }
+        if (dx != 0 && st.instField == STRIP_FIELD) { SidInstrumentView.moveSlot(v, dx); return true }
+        if (dx != 0 && st.instField == VOICE_FIELD && listenOn(v, st.listenChannel + dx, wrap = false)) return true
+        val next = SoundFocus.move(SOUND_MAP, panel, SoundFocus.key(st.instField), dx, dy)
+        if (next != SoundFocus.NONE) {
+            st.instField = SoundFocus.field(next)
+            st.textPos = 0
+        }
         return true
     }
 
@@ -103,6 +151,10 @@ internal object SidSoundFace {
         }
         if (st.sidPanel.advanced) return false
         if (!v.auditionHeld) v.session.releaseAudition()
+        if (tap && st.instField == STRIP_FIELD) {
+            SidInstrumentView.publish(v)
+            v.session.note("Sound ${EditorSession.hex2(st.instrument)} selected for entry")
+        }
         return true
     }
 
@@ -110,41 +162,53 @@ internal object SidSoundFace {
         if (v.state.instField == -1) return true
         if (v.state.sidPanel.advanced) return false
         v.state.sidPanel.invalidate()
-        // A musical control never resets unrelated programs. Sound reset remains an Advanced operation.
-        if (v.state.instField == 1) v.session.editSidInstrument(v.state.instrument, "Rename sound") {
-            it.copy(name = ViewController.deleteChar(it.name, v.state.textPos))
+        val st = v.state
+        // A musical control never resets unrelated programs; the strip resets the whole sound, as Slot does in Advanced.
+        when (st.instField) {
+            1 -> v.session.editSidInstrument(st.instrument, "Rename sound") {
+                it.copy(name = ViewController.deleteChar(it.name, st.textPos))
+            }
+            STRIP_FIELD -> v.session.setSidInstrument(st.instrument, defaultSidInstrument(st.instrument), "Reset sound")
         }
         return true
     }
 
+    /** Sound's footer, most important first for one with room for three or four: move, change, the sound, Listen. */
     fun hints(v: ViewController, h: MutableList<Hint>): Boolean {
         val st = v.state
-        if (st.sidPanel.advanced) {
-            if (st.instField != -1) return false
-            h += Hint(v.lr(), "Sound / Advanced")
-            h += Hint(v.k(Action.EDIT), "Switch face")
-            return true
-        }
-        h += Hint(v.ud(), "Sound slot")
+        if (st.sidPanel.advanced) return false
         when (st.instField) {
+            STRIP_FIELD -> {
+                h += Hint(v.lr(), "Sound")
+                h += Hint(v.ud(), "Move")
+                h += Hint(v.k(Action.EDIT), "Use for entry")
+                h += Hint(v.k(Action.CLEAR), "Reset sound")
+            }
+            VOICE_FIELD -> {
+                h += Hint(v.lr(), "Voice Listen plays on")
+                h += Hint(v.ud(), "Move")
+                h += Hint(v.channels(), "Sound")
+            }
             -1 -> {
-                h += Hint(v.lr(), "Name and controls")
+                h += Hint(v.keys.dpad(), "Move")
                 h += Hint(v.editLr(), "Sound / Advanced")
-                h += Hint(v.k(Action.EDIT), "Switch face")
-                return true
+                h += Hint(v.channels(), "Sound")
             }
             1 -> {
-                h += Hint(v.lr(), "Choose control")
-                h += Hint(v.editLr(), "Change letter")
-                h += Hint(v.editUd(), "Previous / next letter")
-                return true
+                h += Hint(v.keys.dpad(), "Move")
+                h += Hint(v.editUd(), "Change letter")
+                h += Hint(v.editLr(), "Letter cursor")
+                h += Hint(v.k(Action.CLEAR), "Delete letter")
+            }
+            else -> {
+                h += Hint(v.keys.dpad(), "Move")
+                h += Hint(v.keys.held(Action.EDIT, v.keys.dpad()), "Shape sound")
+                h += Hint(v.channels(), "Sound")
             }
         }
-        h += Hint(v.lr(), "Choose control")
-        h += Hint(v.editLr(), "Shape sound")
-        h += Hint(v.channels(), "Listen voice")
         h += Hint(v.k(Action.AUDITION), "Listen")
         h += Hint(v.octaves(), "Listen pitch")
+        h += Hint(v.copyPaste(), "Copy/paste sound")
         return true
     }
 }

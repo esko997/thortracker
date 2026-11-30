@@ -295,13 +295,10 @@ internal class PokeyCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Sl
         )
 
         // The strip shows a run of the 64 slots that follows the selection; the bar under it says where the run stands.
-        val previous = if (friendly) upKeys else leftKeys
-        val next = if (friendly) downKeys else rightKeys
-        // Sound steps through the slots with Up and Down from any field; Advanced with Left and Right from the slot
-        // and the settings, while the mode row, the names, Listen on, the page, the steps and the samples use those two themselves.
-        val stepsSlots = friendly || st.instField == 0 || (st.instField > 0 && row != Row.NAME && row != Row.LISTEN && row != Row.PAGE &&
-            row != Row.STEPS && row != Row.SAMPLES && row != Row.SAMPLE_NAME)
-        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
+        // Left and Right step through the slots while the strip has the cursor; from anywhere else L1 and R1 do, and
+        // the caps at the strip's ends say which.
+        val strip = PokeySoundFace.onStrip(st)
+        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, leftKeys, rightKeys, strip, strip, held)
 
         val sounding = if (friendly) st.instField >= 2 else st.instField >= 1 && soundRow(row)
         val listening = ctl.auditionHeld || (ctl.editHeld && sounding && !panel().editBlocked && actual != null)
@@ -336,6 +333,8 @@ internal class PokeyCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Sl
             downKeys = ctl.k(Action.DOWN).uppercase()
             leftKeys = ctl.k(Action.LEFT).uppercase()
             rightKeys = ctl.k(Action.RIGHT).uppercase()
+            chrome.idlePreviousKeys = ctl.k(Action.PREV_CHANNEL).uppercase()
+            chrome.idleNextKeys = ctl.k(Action.NEXT_CHANNEL).uppercase()
             editKeys = ctl.k(Action.EDIT)
             clearKeys = ctl.k(Action.CLEAR)
             editLr = ctl.editLr()
@@ -503,6 +502,7 @@ internal class PokeyCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Sl
         if (st.instField == -1) return PokeyCartWords.MODE
         if (friendly) {
             if (st.instField == 1) return CartWords.NAME
+            if (st.instField == PokeySoundFace.STRIP) return CartWords.slot(editKeys)
             return PokeyCartWords.control(song, ins, (st.instField - 2).coerceIn(0, CONTROLS - 1), channel)
         }
         val kind = PokeyInstrumentView.envelopeKind(song, st)
@@ -553,6 +553,8 @@ internal class PokeyCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Sl
         val x = 8
         val w = p.w - 16
         val perRow = if (p.w >= ONE_ROW) CONTROLS else CONTROLS / 2
+        // The D-pad moves through the controls as they stand: one row of six, or two rows of three.
+        panel().across = if (perRow == CONTROLS) 0 else perRow
         val controlsY = chrome.bottom - CONTROL_HEIGHT * (CONTROLS / perRow)
         val h = controlsY - 3 - top
         screen(p, x, top, w, h)
@@ -737,16 +739,19 @@ internal class PokeyCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Sl
         val kind = page.envelope
 
         // The list keeps one line height on every page, fitted to the longest (the Sample page's eleven rows). Where
-        // the showing page's rows leave room under them, a second small screen stands there.
+        // the showing page's rows leave room under them, a second small screen stands there. The page and the steps
+        // are the screen's (its menu line and its plot), where the D-pad finds them, so the list leaves them out.
         val line = ((bottom - top - CartRows.PART) / LIST_ROWS).coerceIn(11, 16)
-        val spare = bottom - top - ((list.size - 1) * line + CartRows.PART)
+        var listed = 0
+        for (i in list.indices) if (list[i] != Row.SLOT && list[i] != Row.PAGE && list[i] != Row.STEPS) listed++
+        val spare = bottom - top - (listed * line + CartRows.PART)
         // An empty slot has one prompt to show, on the big screen.
         val second = spare >= 52 && actual != null
         val secondHeight = if (second) minOf(spare - 4, 104) else 0
         val listHeight = if (second) bottom - top - secondHeight - 4 else bottom - top
         rows.begin(st.instrument)
         val shown = kind?.of(ins) ?: PokeyEnvelopeKind.ARPEGGIO.default
-        for (i in list.indices) addRow(list[i], actual, ins, shown)
+        for (i in list.indices) if (list[i] != Row.PAGE && list[i] != Row.STEPS) addRow(list[i], actual, ins, shown)
         rows.draw(p, targets, ROW, 8, top, lw, listHeight, if (st.instField >= 1) row.ordinal else -1, held, lane, line)
         if (second) drawSecond(p, 8, bottom - secondHeight, lw, secondHeight, actual, page, playMs)
 

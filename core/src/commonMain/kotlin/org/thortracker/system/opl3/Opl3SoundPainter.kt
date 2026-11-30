@@ -1,5 +1,6 @@
 package org.thortracker.system.opl3
 
+import org.thortracker.system.panel.SoundFaceBinding
 import org.thortracker.system.panel.SoundFaceChrome
 import org.thortracker.ui.Palette
 import org.thortracker.ui.PaneView
@@ -11,7 +12,11 @@ internal class Opl3SoundPainter private constructor(v: PaneView, private val adv
     SoundFaceChrome<Opl3Instrument>(v, Opl3SoundFace, advanced) {
     constructor(v: PaneView) : this(v, Opl3InstrumentPainter(v))
     private val box = Rect()
-    override fun sidebar(c: Surface, area: Rect) = advanced.drawSidebar(c, area, false)
+    override fun sidebar(c: Surface, area: Rect): Rect {
+        // The classic look always stands the six controls in two rows of three: the focus map follows that.
+        Opl3SoundFace.panel(ctl).arrangement = 0
+        return advanced.drawSidebar(c, area, st.instField == SoundFaceBinding.STRIP)
+    }
     override fun slotAt(x: Float, y: Float) = advanced.slotAt(x, y)
     override fun accent() = when (ink.palette.id) {
         Palette.CONTRAST.id -> ink.palette.FOCUS

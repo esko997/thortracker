@@ -147,10 +147,11 @@ class WsSoundFaceTest {
         assertEquals(2, v.state.instField)
         v.tap(Action.RIGHT)
         assertEquals(3, v.state.instField)
-        v.tap(Action.DOWN)
+        // R1 / L1 choose the next / previous sound and keep the control.
+        v.tap(Action.NEXT_CHANNEL)
         assertEquals(2, v.state.instrument)
         assertEquals(3, v.state.instField)
-        v.tap(Action.UP)
+        v.tap(Action.PREV_CHANNEL)
         assertSame(before, s.song)
         v.state.instField = 4
         v.edit(Action.RIGHT, Action.RIGHT)
@@ -170,7 +171,7 @@ class WsSoundFaceTest {
         assertSame(before, s.song)
         v.state.instField = 1
         v.state.textPos = WsInstrumentView.NAME_MAX - 1
-        v.edit(Action.DOWN, Action.DOWN)
+        v.edit(Action.RIGHT, Action.RIGHT)
         assertEquals(WsInstrumentView.NAME_MAX - 1, v.state.textPos)
     }
 
@@ -399,7 +400,8 @@ class WsSoundFaceTest {
         assertFalse(panel.state.soundPanel("ws").advanced)
         panel.tap(panel.painter.nameTarget())
         assertEquals(1, panel.state.instField)
-        panel.pane.controller.edit(Action.RIGHT)
+        // On the name Edit+Up changes the letter (Edit+Left/Right move the letter cursor).
+        panel.pane.controller.edit(Action.UP)
         assertNotEquals(before, s.song)
         s.undo()
         assertSame(before, s.song)

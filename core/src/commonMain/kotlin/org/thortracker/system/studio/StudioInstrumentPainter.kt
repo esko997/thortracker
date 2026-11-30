@@ -111,7 +111,7 @@ internal class StudioModulePainter(v: PaneView) : FmInstrumentPainter(v) {
         val accent = StudioGraphics.color(if (patch is WavetablePatch) StudioKind.SAMPLER else kind, p)
         val u = ink.unit; val outerPad = u * .44f
         val top = header(c, area, "Sound", kind.faceName)
-        val bank = drawBank(c, area, top, StudioSound.SLOTS, p.channel(st.listenChannel), false) { id -> s.patch(id)?.name?.ifEmpty { "(unnamed)" } }
+        val bank = drawBank(c, area, top, StudioSound.SLOTS, p.channel(st.listenChannel), StudioSoundView.onStrip(st)) { id -> s.patch(id)?.name?.ifEmpty { "(unnamed)" } }
 
         plateRect.set(bank.right + outerPad, top + outerPad * .5f, area.right - outerPad, area.bottom - outerPad)
         if (plateRect.width() < u * 4f || plateRect.height() < u * 4f) return
@@ -200,7 +200,7 @@ internal class StudioModulePainter(v: PaneView) : FmInstrumentPainter(v) {
         val help = when {
             st.instField == StudioSoundView.MODE -> "Two views of the same patch."
             st.instField == StudioSoundView.NAME -> "Name this sound."
-            activeKey == null -> "Choose a sound slot with Up / Down."
+            activeKey == null -> "The 32 sound slots. Notes you enter play the chosen slot."
             else -> StudioModuleControls.help(patch, activeKey)
         }
         val gs = minOf(u * .86f, guideH * .78f)

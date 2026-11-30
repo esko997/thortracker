@@ -117,7 +117,7 @@ internal class SmsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         private val ROUTING = FmRouting.chains(listOf(listOf(0, 1)))
 
         /** The Sound face shares its row among a kind's controls in these parts of a hundred. */
-        private val WEIGHTS = arrayOf(intArrayOf(26, 37, 37), intArrayOf(22, 22, 21, 13, 22), intArrayOf(24, 25, 25, 26))
+        internal val WEIGHTS = arrayOf(intArrayOf(26, 37, 37), intArrayOf(22, 22, 21, 13, 22), intArrayOf(24, 25, 25, 26))
 
         /** Page tabs by instrument kind: the page's name, and cut down for a narrow row. */
         private val TAB_WORDS = arrayOf(arrayOf("VOLUME", "ARPEGGIO", "PITCH", "NOISE"), arrayOf("VOICE", "VOLUME", "ARPEGGIO"), arrayOf("KIT"))
@@ -219,7 +219,6 @@ internal class SmsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
 
     private var listenKeys = "X"
     private var upKeys = "↑"
-    private var downKeys = "↓"
     private var leftKeys = "←"
     private var rightKeys = "→"
     private var editKeys = "A"
@@ -334,12 +333,10 @@ internal class SmsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         )
 
         // The strip shows a run of the 64 slots that follows the selection; the bar under it says where the run stands.
-        val previous = if (friendly) upKeys else leftKeys
-        val next = if (friendly) downKeys else rightKeys
-        // Sound steps through the slots with Up and Down from any field; Advanced with Left and Right from the slot
-        // and the settings, while the name, Listen on, the page, the register grid and the steps use those two themselves.
-        val stepsSlots = friendly || (st.instField >= 0 && row != Row.NAME && row != Row.LISTEN && row != Row.PAGE && row != Row.STEPS && !grid(row))
-        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
+        // Left and Right step through the slots while the strip has the cursor; from anywhere else L1 and R1 do,
+        // and the caps at the strip's ends say which.
+        val strip = st.instField == if (friendly) SmsSoundFace.STRIP else 0
+        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, leftKeys, rightKeys, strip, strip, held)
 
         val sounding = if (friendly) st.instField >= 2 else st.instField >= 0 && row != Row.SLOT && row != Row.NAME && row != Row.LISTEN && row != Row.PAGE && row != Row.STEPS
         val listening = ctl.auditionHeld || (ctl.editHeld && sounding && !panel().editBlocked && actual != null)
@@ -379,9 +376,10 @@ internal class SmsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
             mKeys = ctl.keys
             listenKeys = ctl.k(Action.AUDITION).uppercase()
             upKeys = ctl.k(Action.UP).uppercase()
-            downKeys = ctl.k(Action.DOWN).uppercase()
             leftKeys = ctl.k(Action.LEFT).uppercase()
             rightKeys = ctl.k(Action.RIGHT).uppercase()
+            chrome.idlePreviousKeys = ctl.k(Action.PREV_CHANNEL).uppercase()
+            chrome.idleNextKeys = ctl.k(Action.NEXT_CHANNEL).uppercase()
             editKeys = ctl.k(Action.EDIT)
             emptyText = SmsCartWords.emptySlot(editKeys)
             slotText = SmsCartWords.slot(editKeys)
@@ -692,6 +690,8 @@ internal class SmsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         if (st.instField == -1) return SmsCartWords.MODE
         if (friendly) {
             if (st.instField == 1) return SmsCartWords.NAME
+            if (st.instField == SmsSoundFace.STRIP) return if (actual == null) emptyText else slotText
+            if (st.instField == SmsSoundFace.LISTEN) return listenWords(actual, ins, listen)
             val controls = SmsSoundMacros.controls(kind)
             return SmsCartWords.control(controls[(st.instField - 2).coerceIn(0, controls.size - 1)], ins)
         }
@@ -703,13 +703,7 @@ internal class SmsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         return when (row) {
             Row.SLOT -> slotText
             Row.NAME -> SmsCartWords.NAME
-            Row.LISTEN -> when {
-                actual == null -> SmsCartWords.LISTEN_EMPTY
-                ins is SmsPsgInstrument -> if (listen == SmsLayout.NOISE) SmsCartWords.LISTEN_NOISE else SmsCartWords.LISTEN_TONE
-                ins is SmsDrumKit -> SmsCartWords.LISTEN_KIT
-                custom -> SmsCartWords.LISTEN_CUSTOM
-                else -> SmsCartWords.LISTEN_FM
-            }
+            Row.LISTEN -> listenWords(actual, ins, listen)
             Row.TYPE -> if (!layout.fm) SmsCartWords.TYPE_ONLY else SmsCartWords.TYPE[kind.ordinal]
             Row.PAGE -> if (kindE != null && blocked(ins, kindE)) SmsCartWords.steps(kindE, true) else SmsCartWords.PAGES[kind.ordinal]
             Row.PRESET -> SmsCartWords.PRESET
@@ -725,6 +719,15 @@ internal class SmsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
             Row.KIT_TOM -> if (fixed) SmsCartWords.KIT_TOM else SmsCartWords.KIT_UNUSED
             else -> SmsCartWords.register(row, custom)
         }
+    }
+
+    /** What the Listen channel means for [ins]: the Listen row's and the Listen plate's sentence. */
+    private fun listenWords(actual: SmsInstrument?, ins: SmsInstrument, listen: Int): String = when {
+        actual == null -> SmsCartWords.LISTEN_EMPTY
+        ins is SmsPsgInstrument -> if (listen == SmsLayout.NOISE) SmsCartWords.LISTEN_NOISE else SmsCartWords.LISTEN_TONE
+        ins is SmsDrumKit -> SmsCartWords.LISTEN_KIT
+        ins is SmsFmInstrument && ins.isCustom -> SmsCartWords.LISTEN_CUSTOM
+        else -> SmsCartWords.LISTEN_FM
     }
 
     /** A PSG sound has one extra envelope: the pitch page is taken while the noise envelope has steps, and the other way round. */
@@ -745,6 +748,10 @@ internal class SmsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         val pw = SmsCartPaper.plateWidth(p, word)
         val px0 = x + w - 4 - pw
         SmsCartPaper.plate(p, px0, y + 2, word, SmsCartPaper.WHITE, SmsCartPaper.INK)
+        // On the Sound face the plate is where the cursor stands to choose the channel.
+        if (st.instField == SmsSoundFace.LISTEN && SmsSoundFace.friendly(st)) {
+            p.cursor(px0 - 2, y, pw + 4, SmsCartPaper.PLATE + 4, ctl.editHeld)
+        }
         targets.add(LISTEN_ON, px0 - 3, y, pw + 7, SmsCartPaper.BAND + 2)
         val room = px0 - 8 - (x + 5)
         var said = false

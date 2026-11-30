@@ -1,16 +1,57 @@
 package org.thortracker.system.ws
 
-import org.thortracker.editor.Action
-import org.thortracker.editor.Hint
 import org.thortracker.editor.NameEdit
 import org.thortracker.editor.ViewController
 import org.thortracker.editor.ViewKind
 import org.thortracker.editor.ViewState
+import org.thortracker.system.panel.FocusMap
 import org.thortracker.system.panel.MusicalPanelMode
+import org.thortracker.system.panel.SoundFaceBinding
+import org.thortracker.system.panel.SoundScreen
 
-internal object WsSoundFace {
+/**
+ * The WonderSwan's Sound face. The D-pad follows the screen ([SoundScreen]): the name and the mode tab, the strip,
+ * then the five controls in one row under the display, as wide as the Cartridge draws them (Bend the widest). The
+ * lane Listen plays on is the last control's, not the shoulders': L1/R1 pick the sound, as everywhere.
+ */
+internal object WsSoundFace : SoundScreen("ws", WsInstrumentView.NAME_MAX) {
+    private val MAP = oneRow(19, 39, 58, 81, FocusMap.WIDTH)
+
+    override fun map(v: ViewController): FocusMap = MAP
+    override fun switchFace(v: ViewController, advanced: Boolean) = selectMode(v, advanced, true)
+    override fun stepSlot(v: ViewController, delta: Int) {
+        val st = v.state
+        val field = st.instField
+        WsInstrumentView.moveSlot(v, delta, block = false)
+        st.instField = field
+        settle(st)
+    }
+    override fun shoulderSlot(v: ViewController, delta: Int) {
+        if (friendly(v.state)) { moveSlot(v, delta); return }
+        val field = v.state.instField
+        WsInstrumentView.moveSlot(v, delta)
+        // The mode tab stays focused; a setting keeps its row (the slot's kind may give it another place).
+        if (field < 0) v.state.instField = field
+    }
+    override fun changeLetter(v: ViewController, delta: Int) {
+        v.session.editWsInstrument(v.state.instrument, "Rename sound") { it.copy(name = NameEdit.edit(it.name, v.state.textPos, delta, WsInstrumentView.NAME_MAX)) }
+    }
+    override fun shape(v: ViewController, control: Int, dx: Int, dy: Int) {
+        val st = v.state
+        val i = control.coerceIn(0, WsSoundMacros.COUNT - 1)
+        val ins = WsInstrumentView.sound(v.session.song, st) ?: defaultWsInstrument(st.instrument)
+        val old = WsSoundMacros.value(i, ins, st.listenChannel)
+        val delta = dx + dy
+        if (delta != 0) set(v, i, if (old == null) (if (delta > 0) 0 else WsSoundMacros.maximum(i, ins, v.session.song.ws)) else old + delta)
+    }
+    override fun empty(v: ViewController): Boolean = WsInstrumentView.sound(v.session.song, v.state) == null
+
     fun friendly(st: ViewState) = !st.soundPanel("ws").advanced
-    fun settle(st: ViewState) { if (friendly(st) && st.instField == 0) st.instField = 2 }
+    fun settle(st: ViewState) {
+        if (friendly(st) && st.instField == 0) st.instField = 2
+        if (friendly(st) && st.instField == -2) st.instField = SoundFaceBinding.STRIP
+        if (!friendly(st) && st.instField < -1) st.instField = 0
+    }
     fun selectMode(v: ViewController, advanced: Boolean, focus: Boolean = false) {
         MusicalPanelMode.select(v, v.state.soundPanel("ws"), advanced, focus)
         settle(v.state)
@@ -81,34 +122,12 @@ internal object WsSoundFace {
             if (restart) WsInstrumentView.audition(v)
         }
     }
+    /** The Sound face's D-pad; false on Advanced, which [WsInstrumentView] moves itself. */
     fun direction(v: ViewController, dx: Int, dy: Int): Boolean {
-        val st = v.state
-        val panel = st.soundPanel("ws")
+        val panel = v.state.soundPanel("ws")
         if (panel.editBlocked && v.editHeld) { v.useEdit(); return true }
-        if (panel.advanced) {
-            if (st.instField == 0 && dy > 0 && !v.editHeld) { st.instField = -1; return true }
-            if (st.instField != -1) return false
-            if (v.editHeld) v.useEdit()
-            if (dx != 0) selectMode(v, dx > 0, true) else if (dy < 0) st.instField = 0
-            return true
-        }
-        if (!v.editHeld) {
-            if (dy != 0) moveSlot(v, -dy) else MusicalPanelMode.cycleSoundField(v, panel, WsSoundMacros.COUNT, dx)
-            return true
-        }
-        v.useEdit()
-        when (st.instField) {
-            -1 -> if (dx != 0) selectMode(v, dx > 0, true)
-            1 -> if (dx != 0) v.session.editWsInstrument(st.instrument, "Rename sound") { it.copy(name = NameEdit.edit(it.name, st.textPos, dx, WsInstrumentView.NAME_MAX)) }
-                else st.textPos = (st.textPos - dy).coerceIn(0, WsInstrumentView.NAME_MAX - 1)
-            else -> {
-                val i = (st.instField - 2).coerceIn(0, WsSoundMacros.COUNT - 1)
-                val ins = WsInstrumentView.sound(v.session.song, st) ?: defaultWsInstrument(st.instrument)
-                val old = WsSoundMacros.value(i, ins, st.listenChannel)
-                val delta = dx + dy
-                if (delta != 0) set(v, i, if (old == null) (if (delta > 0) 0 else WsSoundMacros.maximum(i, ins, v.session.song.ws)) else old + delta)
-            }
-        }
+        if (panel.advanced) return false
+        screenDirection(v, dx, dy)
         return true
     }
     fun press(v: ViewController): Boolean {
@@ -123,6 +142,7 @@ internal object WsSoundFace {
         if (panel.editBlocked) { panel.editBlocked = false; if (!v.auditionHeld) v.session.releaseAudition(); return true }
         if (v.state.instField == -1) { if (tap) selectMode(v, !panel.advanced, true); return true }
         if (!friendly(v.state)) return false
+        if (v.state.instField == SoundFaceBinding.STRIP) { if (tap) WsInstrumentView.slotTap(v); return true }
         if (!v.auditionHeld) v.session.releaseAudition()
         if (tap && v.state.instField in 2..5 && WsInstrumentView.sound(v.session.song, v.state) == null)
             v.session.setWsInstrument(v.state.instrument, defaultWsInstrument(v.state.instrument), "New sound")
@@ -131,20 +151,11 @@ internal object WsSoundFace {
     fun clear(v: ViewController): Boolean {
         if (v.state.instField == -1 || v.state.soundPanel("ws").editBlocked) return true
         if (!friendly(v.state)) return false
+        if (v.state.instField == SoundFaceBinding.STRIP) WsInstrumentView.emptySlot(v)
         if (v.state.instField == 1) v.session.editWsInstrument(v.state.instrument, "Rename sound") {
             it.copy(name = ViewController.deleteChar(it.name, v.state.textPos))
         }
         return true
     }
     fun heard(v: ViewController) { if (v.auditionHeld || v.editHeld) WsInstrumentView.audition(v) }
-    fun hints(v: ViewController, h: MutableList<Hint>) {
-        h += Hint(v.ud(), "Sound slot")
-        h += Hint(v.lr(), "Parameter / face")
-        h += Hint(v.editLr(), if (v.state.instField == 1) "Change letter" else "Shape sound")
-        h += Hint(v.editUd(), if (v.state.instField == 1) "Previous / next letter" else "Shape sound")
-        h += Hint(v.channels(), "Listen lane")
-        h += Hint(v.k(Action.AUDITION), "Listen")
-        h += Hint(v.octaves(), "Listen pitch")
-        h += Hint(v.copyPaste(), "Copy/paste sound")
-    }
 }

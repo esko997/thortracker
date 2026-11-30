@@ -234,18 +234,20 @@ object GbSystem : SoundSystem {
         override fun viewSections(keys: Keymap): List<Pair<String, List<Pair<String, String>>>> {
             val edit = keys.label(org.thortracker.editor.Action.EDIT)
             val lr = keys.pair(org.thortracker.editor.Action.LEFT, org.thortracker.editor.Action.RIGHT)
+            val ud = keys.pair(org.thortracker.editor.Action.UP, org.thortracker.editor.Action.DOWN)
             val channels = keys.pair(org.thortracker.editor.Action.PREV_CHANNEL, org.thortracker.editor.Action.NEXT_CHANNEL)
             return listOf(
                 "Sounds" to listOf(
-                    "Sound / Advanced" to "Pulse opens Sound: Character, Shape, Length and Motion. Both modes edit the same slot. " +
-                        "Use the touch tabs, or move up to the mode row and use $lr or tap $edit. Changing mode never changes the sound.",
-                    "Pulse pilot" to "Wave and Noise keep Advanced. Custom means your precise patch is preserved; " +
-                        "choosing a musical control changes only its part of the sound. Length on Custom adopts Pluck.",
+                    keys.dpad() to "Move the cursor the way you press, as the page is laid out: $ud between the header, " +
+                        "the sound strip, the bank tabs and the controls (on Advanced, the list), $lr along a row",
+                    lr to "On the sound strip: choose the sound. On the bank tabs: Pulse, Wave or Noise",
+                    channels to "Previous / next sound, from anywhere on the page",
+                    keys.held(org.thortracker.editor.Action.EDIT, keys.dpad()) to "Change the focused control; holding $edit plays it and each change. " +
+                        "One hold is one Undo. On the name: $lr moves the letter cursor, $ud changes the letter. In Advanced, $edit tap toggles on/off settings.",
+                    "Sound / Advanced" to "Both edit the same sound. Tap a tab, or move up to the tab and tap $edit. Changing mode never changes the sound.",
+                    "Custom" to "Your precise patch is preserved; choosing a musical control changes only its part of the sound. Length on Custom adopts Pluck.",
                     "Listen" to "Hold ${keys.label(org.thortracker.editor.Action.AUDITION)} while dragging to hear changes. " +
                         "Swell Length sets its rise time, then holds. Motion works on Pulse 1 only; Rising can mute high notes.",
-                    lr to "Choose the sound slot; $channels change bank",
-                    keys.held(org.thortracker.editor.Action.EDIT, lr) to "Adjust the selected control; holding $edit plays it and each change. " +
-                        "One hold is one Undo. In Advanced, $edit tap toggles on/off settings.",
                     "Touch" to "Drag straight along a Sound control, or an Advanced slider; tap Advanced choices or waves. " +
                         "Each drag is one Undo. On short panes, Previous / Next control reaches all four Sound controls.",
                     "Advanced timeline" to "The volume from the note's start at the hardware's rates (steps every pace/64 s, the length cut, " +

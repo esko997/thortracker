@@ -97,10 +97,10 @@ class YmEditorTest {
         val sr = YmCurated.controls(fm(3)).sustainRate
         v.hold(Action.EDIT, Action.RIGHT)
         assertEquals((sr + 1).coerceAtMost(31), YmCurated.controls(fm(3)).sustainRate)
-        // Expert: operator 2's detune via R1 then Edit+→, AM switches on tap
+        // Expert: operator 2's detune via → (the grid's next cell) then Edit+→, AM switches on tap
         v.state.envelope = YmInstrumentView.FM_PAGES.indexOf(Page.EXPERT)
         v.goTo(Row.OP_DT)
-        v.tap(Action.NEXT_CHANNEL)
+        v.tap(Action.RIGHT)
         assertEquals(1, v.state.envStep)
         val dt = fm(3).operators[1].dt
         v.hold(Action.EDIT, Action.RIGHT)

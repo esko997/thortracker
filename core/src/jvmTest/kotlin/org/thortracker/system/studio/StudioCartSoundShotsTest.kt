@@ -130,6 +130,12 @@ class StudioCartSoundShotsTest {
             Shot("modular-build-source", 7, advanced = true, key = ModularControls.SOURCE, everywhere = true) { pane, _ -> pane.state.modularSource = 1; pane.state.modularDestination = 6 },
             Shot("modular-build-control", 7, advanced = true, key = ModularControls.PARAMETER, everywhere = true) { pane, _ -> pane.state.modularSource = 6; pane.state.modularDestination = 7 },
             Shot("modular-build-cables", 7, advanced = true, key = ModularControls.CABLES) { pane, _ -> pane.state.modularSource = 4; pane.state.modularDestination = 5; pane.state.modularParameter = 2 },
+            // The D-pad follows the screen: the strip as a field (its caps Left and Right), and L1/R1 on its caps elsewhere.
+            Shot("cursor-mono-strip", 2, field = StudioSoundView.STRIP, everywhere = true),
+            Shot("cursor-mono-advanced-strip", 2, advanced = true, field = StudioSoundView.STRIP, everywhere = true),
+            Shot("cursor-sampler-strip", 1, field = StudioSoundView.STRIP, everywhere = true),
+            Shot("cursor-fm-presets", 3, key = StudioModuleControls.LIBRARY, everywhere = true),
+            Shot("cursor-modular-build-strip", 7, advanced = true, field = StudioSoundView.STRIP, everywhere = true) { pane, _ -> pane.state.modularSource = 1; pane.state.modularDestination = 6 },
         )
     }
 }

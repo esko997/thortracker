@@ -208,7 +208,9 @@ class PokeyCartSoundTest {
             val pages = PokeyInstrumentView.pages(session.song, r.state)
             val own = when (page) {
                 null -> (0 until PokeyCartSoundPainter.CONTROLS).map { PokeyCartSoundPainter.CONTROL + it }
-                else -> PokeyInstrumentView.rows(session.song, r.state).filter { it != Row.SLOT }.map { r.rowId(it) } + pages.indices.map { PokeyCartSoundPainter.PAGE + it } +
+                // The page and the steps are the screen's own (its menu line and its plot), not rows of the list.
+                else -> PokeyInstrumentView.rows(session.song, r.state).filter { it != Row.SLOT && it != Row.PAGE && it != Row.STEPS }.map { r.rowId(it) } +
+                    pages.indices.map { PokeyCartSoundPainter.PAGE + it } +
                     when {
                         page.envelope != null -> listOf(PokeyCartSoundPainter.PLOT)
                         page == Page.SAMPLE -> listOf(PokeyCartSoundPainter.SAMPLE_MAP, PokeyCartSoundPainter.SAMPLE_LIST)
@@ -257,11 +259,11 @@ class PokeyCartSoundTest {
             // Advanced: Up and Down walk the faces, the slot, then the settings, which stand top to bottom.
             for (page in PokeyInstrumentView.pages(session.song, r.state)) {
                 r.advanced(page)
-                val rows = PokeyInstrumentView.rows(session.song, r.state).filter { it != Row.SLOT }.map { r.box(r.rowId(it)) }
+                val rows = PokeyInstrumentView.rows(session.song, r.state).filter { it != Row.SLOT && it != Row.PAGE && it != Row.STEPS }.map { r.box(r.rowId(it)) }
                 assertTrue(r.box(CartSound.TAB).bottom <= r.box(CartSound.SLOT).top + 1)
                 assertTrue(r.box(CartSound.SLOT).bottom <= rows[0].top)
                 for (i in 1 until rows.size) assertTrue(rows[i].top >= rows[i - 1].bottom)
-                // The pages stand left to right in the order the shoulder buttons walk them, on the screen's menu line.
+                // The pages stand left to right in the order Left and Right walk them, on the screen's menu line.
                 val tabs = PokeyInstrumentView.pages(session.song, r.state).indices.map { r.box(PokeyCartSoundPainter.PAGE + it) }
                 for (i in 1 until tabs.size) assertTrue(tabs[i].left >= tabs[i - 1].right)
                 assertTrue(tabs[0].left >= rows[0].right)
@@ -304,7 +306,8 @@ class PokeyCartSoundTest {
     @Test
     fun theStripShowsARunOfTheSixtyFourSlotsThatFollowsTheSelection() {
         val r = rig()
-        assertEquals(14, r.painter.slotCount)
+        // The caps at the strip's ends keep room for L1 and R1 as well as Left and Right.
+        assertEquals(13, r.painter.slotCount)
         assertEquals(0, r.painter.slotScroll)
         for (slot in listOf(1, 14, 15, 40, 64, 63, 51, 50, 2, 1)) {
             r.state.instrument = slot
@@ -747,7 +750,7 @@ class PokeyCartSoundTest {
         for (page in PokeyInstrumentView.TONE_PAGES) {
             r.advanced(page)
             for (row in PokeyInstrumentView.rows(session.song, r.state)) {
-                if (row == Row.SLOT) continue
+                if (row == Row.SLOT || row == Row.PAGE || row == Row.STEPS) continue
                 r.state.instField = 0; r.draw()
                 val b = r.box(r.rowId(row))
                 r.tap(b.left.toInt() + 14, b.top.toInt() + 4)

@@ -102,22 +102,24 @@ class CbmSoundFaceTest {
         assertSame(before, CbmSoundMacros.set(CbmSoundControl.SAMPLE, sound.copy(samples = emptyList()), before, 1))
     }
 
-    @Test fun bareAxesAndNameCaretMatchSoundContract() {
+    @Test fun bareDirectionsFollowTheScreenAndTheNameChangesOnlyWithEdit() {
         for (system in listOf(VicSystem, TedSystem)) {
             val s = session(system)
             val v = view(s, 0)
             v.normalise()
             val before = s.song
-            v.tap(Action.DOWN); assertEquals(2, v.state.instrument); assertEquals(2, v.state.instField)
-            v.tap(Action.UP); assertEquals(1, v.state.instrument)
-            v.tap(Action.LEFT); assertEquals(1, v.state.instField)
-            v.edit(*Array(40) { Action.DOWN }); assertEquals(CbmInstrumentView.NAME_MAX - 1, v.state.textPos)
-            v.edit(*Array(40) { Action.UP }); assertEquals(0, v.state.textPos)
+            v.tap(Action.DOWN); assertEquals(1, v.state.instrument); assertEquals("nothing under the controls", 2, v.state.instField)
+            v.tap(Action.UP); assertEquals(CbmSoundFace.STRIP_FIELD, v.state.instField)
+            v.tap(Action.RIGHT); assertEquals(2, v.state.instrument)
+            v.tap(Action.LEFT); assertEquals(1, v.state.instrument)
+            v.tap(Action.UP); assertEquals(1, v.state.instField)
+            v.edit(*Array(40) { Action.RIGHT }); assertEquals(CbmInstrumentView.NAME_MAX - 1, v.state.textPos)
+            v.edit(*Array(40) { Action.LEFT }); assertEquals(0, v.state.textPos)
             assertSame(before, s.song)
-            v.edit(Action.RIGHT)
+            v.edit(Action.UP)
             assertEquals(NameEdit.edit("Keep me", 0, 1, CbmInstrumentView.NAME_MAX), s.song.cbm.instrument(1)!!.name)
             s.undo(); assertSame(before, s.song)
-            v.tap(Action.LEFT); assertEquals(-1, v.state.instField)
+            v.tap(Action.RIGHT); assertEquals(-1, v.state.instField)
             v.edit(Action.RIGHT); assertTrue(CbmSoundFace.panel(v).advanced)
             v.tap(Action.EDIT); assertFalse(CbmSoundFace.panel(v).advanced)
             assertSame(before, s.song)
@@ -363,7 +365,7 @@ class CbmSoundFaceTest {
         v.release(Action.EDIT)
     }
 
-    @Test fun heldListenFollowsLaneSetterAndChannelCommandsOnBothChips() {
+    @Test fun heldListenFollowsTheLaneSetterAndTheShouldersPickTheSoundOnBothChips() {
         for (system in listOf(VicSystem, TedSystem)) {
             val s = session(system)
             val v = view(s)
@@ -373,9 +375,14 @@ class CbmSoundFaceTest {
             val last = if (system == VicSystem) 3 else 1
             v.press(Action.AUDITION)
             CbmSoundFace.set(v, CbmSoundControl.LANE, last)
+            CbmSoundFace.set(v, CbmSoundControl.LANE, 0)
+            assertEquals(listOf(0, last, 0), heard)
+            // L1/R1 choose the sound, from anywhere on the page, as they choose the channel in the Pattern view.
             v.tap(Action.NEXT_CHANNEL)
+            assertEquals(2, v.state.instrument)
+            assertEquals(0, v.state.listenChannel)
             v.tap(Action.PREV_CHANNEL)
-            assertEquals(listOf(0, last, 0, last), heard)
+            assertEquals(1, v.state.instrument)
             assertSame(before, s.song)
             v.release(Action.AUDITION)
         }
@@ -391,8 +398,8 @@ class CbmSoundFaceTest {
         assertEquals(1, v.state.listenChannel)
         assertEquals(1, CbmSoundFace.value(v, CbmSoundControl.LANE))
         v.state.listenChannel = CbmImage.TED_DAC_CHANNEL
-        for (lane in listOf(1, 0, 1, 0)) {
-            v.tap(Action.NEXT_CHANNEL)
+        for ((move, lane) in listOf(Action.RIGHT to 1, Action.LEFT to 0, Action.RIGHT to 1, Action.LEFT to 0)) {
+            v.edit(move)
             assertEquals(lane, v.state.listenChannel)
             assertEquals(lane, CbmInstrumentView.listenChannel(s.song, v.state, s.song.cbm.instrument(1)))
         }

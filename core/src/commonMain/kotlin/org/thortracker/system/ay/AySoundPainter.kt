@@ -71,11 +71,12 @@ internal class AySoundPainter(v: PaneView) : Painter(v) {
         listen.set(area.right - touch, area.top, area.right, area.top + touch)
         ink.label(c, "Listen", listen.centerX(), listen.top, touch / 2, p.TEXT, size = ink.unit * 0.7f, align = Align.CENTER)
         ink.label(c, "${('A'.code + st.listenChannel).toChar()}", listen.centerX(), listen.top + touch / 2, touch / 2, p.channel(st.listenChannel), true, align = Align.CENTER)
+        if (st.instField == AySoundFace.LISTEN && !panel.advanced) ink.outline(c, listen, p.FOCUS, ink.dp(2f))
         body.set(area.left, area.top + touch, area.right, area.bottom)
         for (r in controls) r.set(0f, 0f, 0f, 0f)
         previous.set(0f, 0f, 0f, 0f); next.set(0f, 0f, 0f, 0f)
         if (panel.advanced) { advanced.draw(c, body); return }
-        val bank = advanced.drawSidebar(c, body, false)
+        val bank = advanced.drawSidebar(c, body, st.instField == AySoundFace.STRIP)
         val pad = ink.dp(8f)
         val left = bank.right + pad
         val right = area.right - pad

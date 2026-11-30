@@ -78,8 +78,9 @@ class VsuEditorTest {
         assertEquals(VsuRules.NOISE_LANE, v.state.listenChannel)
         assertEquals(VsuRules.NOISE_LANE, auditions.last().first)
         assertEquals(40, auditions.last().third)
-        // The Sweep/Mod page's preset row steps through Wave 5 sounds only and listens on Wave 5.
-        v.tap(Action.NEXT_CHANNEL)
+        // The Sweep/Mod page's preset row steps through Wave 5 sounds only and listens on Wave 5. The page tabs choose the page.
+        v.goTo(Row.PAGE)
+        v.tap(Action.RIGHT)
         assertEquals(Page.WAVE5, VsuInstrumentView.page(v.state))
         v.goTo(Row.FM_PRESET)
         v.hold(Action.EDIT, Action.RIGHT)
@@ -95,7 +96,8 @@ class VsuEditorTest {
         v.tap(Action.EDIT)
         assertEquals(!up, ins(40)!!.freqMod.up)
         // The Pitch sweep page: a start gives the sweep a speed.
-        v.tap(Action.NEXT_CHANNEL)
+        v.goTo(Row.PAGE)
+        v.tap(Action.RIGHT)
         v.goTo(Row.SWEEP_START)
         session.editVsuInstrument(40, "test") { it.copy(sweep = VsuSweep.NONE) }
         v.hold(Action.EDIT, Action.UP)

@@ -11,6 +11,7 @@ import org.thortracker.model.NumberText
 import org.thortracker.model.Song
 import org.thortracker.system.nes.CartEnvelopePlot
 import org.thortracker.system.panel.PanelDrag
+import org.thortracker.system.panel.SoundFaceBinding
 import org.thortracker.system.pce.PceInstrumentView.Page
 import org.thortracker.system.pce.PceInstrumentView.Row
 import org.thortracker.ui.Motion
@@ -40,10 +41,12 @@ import org.thortracker.ui.cart.Px
  * Sound face: the display takes the room the instrument list used to. On the left, what the sound is made of: a
  * tone's wave as its 32 samples of five bits, the noise generator's output with the rate the listening note clocks
  * it at, or a sample sound's recording with its loop start. On the right, how loud it is over the first half second,
- * on the same scale. Under them the six musical controls, in the order Left and Right walk them: three to a row, or
- * all six in one row where the canvas is wide enough. Advanced face: the settings list on the left, top to bottom
- * in the order Up and Down walk it, and the display on the right with the page tabs along its top and the page
- * under them: an envelope's steps, or the Sample page with the song's samples under the selected one's recording.
+ * on the same scale. Under them the six musical controls: three to a row, or all six in one row where the canvas is
+ * wide enough. Advanced face: the settings list on the left, and the display on the right with the page tabs along
+ * its top and the page under them: an envelope's steps, or the Sample page with the song's samples under the
+ * selected one's recording. The D-pad moves the cursor as these stand (the focus maps of [PceSoundFace] and
+ * [PceInstrumentView] follow this layout); the strip's caps show Left and Right while it is focused, L1 and R1
+ * otherwise.
  * Extra room goes to the display; a canvas tall enough to leave room under the list shows what the sound is made of
  * there as well.
  *
@@ -201,7 +204,6 @@ internal class PceCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
 
     private var listenKeys = "X"
     private var upKeys = "↑"
-    private var downKeys = "↓"
     private var leftKeys = "←"
     private var rightKeys = "→"
     private var editKeys = "A"
@@ -339,14 +341,10 @@ internal class PceCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         )
 
         // The strip shows a run of the 64 slots that follows the selection; the bar under it says where the run stands.
-        val previous = if (friendly) upKeys else leftKeys
-        val next = if (friendly) downKeys else rightKeys
-        // Sound steps through the slots with Up and Down from any field; Advanced with Left and Right from the slot
-        // and the settings, while the mode row, the names, Listen on, the page, the steps and the sample list use
-        // those two themselves.
-        val stepsSlots = friendly || st.instField == 0 || (st.instField > 0 && row != Row.NAME && row != Row.LISTEN && row != Row.PAGE &&
-            row != Row.STEPS && row != Row.SAMPLES && row != Row.SAMPLE_NAME)
-        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, previous, next, stepsSlots, !friendly && st.instField == 0, held)
+        // Left and Right step through the slots while the strip has the cursor; from anywhere else L1 and R1 do, and
+        // the caps at the strip's ends say which.
+        val strip = st.instField == if (friendly) SoundFaceBinding.STRIP else 0
+        chrome.windowedSlots(p, SLOTS, st.instrument - 1, 1, this, leftKeys, rightKeys, strip, strip, held)
 
         val sounding = if (friendly) st.instField >= 2 else st.instField >= 1 && soundRow(row)
         val listening = ctl.auditionHeld || (ctl.editHeld && sounding && !panel.editBlocked && actual != null)
@@ -376,9 +374,10 @@ internal class PceCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
             mKeys = ctl.keys
             listenKeys = ctl.k(Action.AUDITION).uppercase()
             upKeys = ctl.k(Action.UP).uppercase()
-            downKeys = ctl.k(Action.DOWN).uppercase()
             leftKeys = ctl.k(Action.LEFT).uppercase()
             rightKeys = ctl.k(Action.RIGHT).uppercase()
+            chrome.idlePreviousKeys = ctl.k(Action.PREV_CHANNEL).uppercase()
+            chrome.idleNextKeys = ctl.k(Action.NEXT_CHANNEL).uppercase()
             editKeys = ctl.k(Action.EDIT)
             clearKeys = ctl.k(Action.CLEAR)
             editLr = ctl.editLr()
@@ -676,6 +675,7 @@ internal class PceCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         if (st.instField == -1) return CartWords.MODE
         if (friendly) {
             if (st.instField == 1) return CartWords.NAME
+            if (st.instField == SoundFaceBinding.STRIP) return CartWords.slot(editKeys)
             return PceCartSoundWords.control((st.instField - 2).coerceIn(0, CONTROLS - 1), sound, ins)
         }
         val envKind = PceInstrumentView.envelopeKind(s, st)
@@ -855,6 +855,8 @@ internal class PceCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         singleRow = w / CONTROLS >= SINGLE_ROW
         voiceShown = false
         val cols = if (singleRow) CONTROLS else CONTROLS / 2
+        // The D-pad's Up and Down follow the rows the controls stand in ([PceSoundFace]).
+        panel().rowControls = cols
         val controlsY = chrome.bottom - CONTROLS / cols * CONTROL_HEIGHT
         val h = controlsY - 3 - top
         // The level window is as wide as its ticks; what the sound is made of has the rest.

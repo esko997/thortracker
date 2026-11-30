@@ -32,7 +32,7 @@ internal class VsuInstrumentPainter(v: PaneView) : FmInstrumentPainter(v) {
         val page = VsuInstrumentView.page(st)
         val lane = st.listenChannel.coerceIn(0, VsuPlayerImage.CHANNELS - 1)
         val col = ink.palette.channel(lane)
-        val left = drawSidebar(c, area, col, VsuInstrumentView.row(st) == Row.SLOT)
+        val left = drawSidebar(c, area, col, st.instField == 0)
         val top = left.top
         val row = VsuInstrumentView.row(st)
         val allRows = VsuInstrumentView.rows(st)
