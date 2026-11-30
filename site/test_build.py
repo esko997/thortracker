@@ -92,7 +92,7 @@ class SiteTests(unittest.TestCase):
 
     def test_animations_require_explicit_navigation(self):
         writer = Rewriter(self.builder, "docs/MANUAL.md")
-        writer.feed('<img src="media/view-chords-r2.gif" alt="View switching">')
+        writer.feed('<img src="media/views-menu.gif" alt="View switching">')
         result = "".join(writer.parts)
         self.assertNotIn("<img", result)
         self.assertIn("Open animated demonstration", result)

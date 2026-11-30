@@ -106,7 +106,9 @@ class Platform(width: Int, height: Int, fullscreen: Boolean) {
             }
         }
     }
-    companion object { const val NAME = "Brick Hammer / NextUI"; const val WIDTH = 1024; const val HEIGHT = 768; const val DENSITY = 2f }
+    companion object { const val NAME = "Brick Hammer / NextUI"; const val WIDTH = 1024; const val HEIGHT = 768; const val DENSITY = 2f
+        /** The colour theme a fresh install starts with: Cartridge basic, which draws nothing at rest. */
+        const val DEFAULT_THEME = "cartridge-basic" }
 }
 
 private object Pad {

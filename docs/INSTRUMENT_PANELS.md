@@ -9,15 +9,15 @@ It updates the normal app rather than installing another similarly named app. Th
 separate Touch Preview installation and its data are not removed or imported automatically.
 
 
-## Handheld gallery
+## Gallery
 
-Actual native editor captures, not mockups or recolored composites. The original three pilots
-below are Pocket DMG captures from 0.43.0 revision 3. The wider-family gallery uses the final
-0.44.0 candidate on Nova, DMG and Konkr; it omits Android system bars.
+Cartridge renders of each family's instrument editor at the Thor's lower display (1240×1080),
+drawn by the shared painters exactly as the devices draw them (`tools/doc-shots.sh`). The
+classic looks show the same controls with the slots as a side list.
 
 ### Game Boy
 
-![Game Boy pixel LCD instrument on DMG](media/instrument-pilots/gb-pulse-sound.png)
+![Game Boy pulse sound in Cartridge: the sound strip, bank tabs and a green LCD with the duty and envelope controls](media/instrument-pilots/gb-pulse-sound.png)
 
 [Wave](media/instrument-pilots/gb-wave-sound.png) ·
 [Noise](media/instrument-pilots/gb-noise-sound.png) ·
@@ -25,45 +25,47 @@ below are Pocket DMG captures from 0.43.0 revision 3. The wider-family gallery u
 
 ### C64 SID
 
-![SID waveform keys and faders on DMG](media/instrument-pilots/sid-mos8580-sound.png)
+![SID sound in Cartridge: waveform keys, filter and envelope controls](media/instrument-pilots/sid-mos8580-sound.png)
 
 [Advanced](media/instrument-pilots/sid-mos8580-advanced.png)
 
 ### Mega Drive YM2612
 
-![YM2612 brightness dial and four supporting controls on DMG](media/instrument-pilots/ym2612-sound.png)
+![YM2612 sound in Cartridge: the algorithm diagram, brightness and envelope controls](media/instrument-pilots/ym2612-sound.png)
 
 [Advanced](media/instrument-pilots/ym2612-advanced.png)
 
-Compact **360×270 dp native editor renders**, not physical phone captures:
-[GB](media/instrument-pilots/gb-pulse-360x270dp.png) ·
-[SID](media/instrument-pilots/sid-mos8580-360x270dp.png) ·
-[YM2612](media/instrument-pilots/ym2612-360x270dp.png).
+The same three editors on the smallest canvas, 320×240 (a 960×720 window):
+[GB](media/instrument-pilots/gb-pulse-smallest.png) ·
+[SID](media/instrument-pilots/sid-mos8580-smallest.png) ·
+[YM2612](media/instrument-pilots/ym2612-smallest.png).
 
 ### More sound machines
 
-![NES console cabinet on Nova](media/instrument-faces/nes.png)
+![NES instrument editor in Cartridge](media/instrument-faces/nes.png)
 
-![POKEY keyboard-style controls on DMG](media/instrument-faces/pokey.png)
+![POKEY instrument editor in Cartridge](media/instrument-faces/pokey.png)
 
-![TIA paddle controls on DMG](media/instrument-faces/tia.png)
+![Atari 2600 TIA instrument editor in Cartridge](media/instrument-faces/tia.png)
 
-![WonderSwan wave console on Nova](media/instrument-faces/wonderswan.png)
+![WonderSwan instrument editor in Cartridge](media/instrument-faces/wonderswan.png)
 
-Open the remaining full-size captures:
+The other families:
 
-| Family | Device |
+| Family | |
 | --- | --- |
-| [AY/YM2149](media/instrument-faces/ay.png) | Nova |
-| [Sega PSG](media/instrument-faces/sega.png) | Nova |
-| [VIC](media/instrument-faces/vic.png) | DMG |
-| [SAA1099](media/instrument-faces/saa.png) | DMG |
-| [PC Engine](media/instrument-faces/pce.png) | Konkr |
-| [SCC](media/instrument-faces/scc.png) | Nova |
-| [Virtual Boy](media/instrument-faces/vsu.png) | Konkr |
-| [OPL3](media/instrument-faces/opl3.png) | Nova |
-| [OPM](media/instrument-faces/opm.png) | Nova |
-| [OPNA ADPCM](media/instrument-faces/opna-adpcm.png) | Nova |
+| AY/YM2149 | [Sound](media/instrument-faces/ay.png) |
+| Sega PSG | [Sound](media/instrument-faces/sega.png) |
+| VIC-20 | [Sound](media/instrument-faces/vic.png) |
+| SAA1099 | [Sound](media/instrument-faces/saa.png) |
+| PC Engine | [Sound](media/instrument-faces/pce.png) |
+| SCC | [Sound](media/instrument-faces/scc.png) |
+| Virtual Boy | [Sound](media/instrument-faces/vsu.png) |
+| OPL3 | [Sound](media/instrument-faces/opl3.png) |
+| OPM (YM2151) | [Sound](media/instrument-faces/opm.png) |
+| OPNA ADPCM | [Sound](media/instrument-faces/opna-adpcm.png) |
+| GBA | [Sound](media/instrument-faces/gba.png) |
+| Studio | [Sound](media/instrument-faces/studio.png) |
 
 ## One instrument, two faces
 

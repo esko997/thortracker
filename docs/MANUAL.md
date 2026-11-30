@@ -114,21 +114,32 @@ python3 brick/tools/package-store.py dist/thor-tracker-1.0.0-brick-nextui.zip
 
 ## Colour themes
 
-**Menu → Colour theme** selects **Slate** (the unchanged original appearance), **Paper** (light),
-or **Contrast** (higher-contrast dark). The choice applies immediately to the views, menus and
-platform controls, and is remembered as a workspace preference—not part of the song. It does
-not change notes, instruments, Undo history or exports. Both displays use the same selection.
+Thor Tracker starts in **Cartridge**: a pixel-grid look with a bitmap font, framed panels and
+each sound chip's display drawn in its home console's colours. **Menu → Colour theme** also
+offers **Cartridge basic** (the same screens without motion effects; nothing is redrawn while the
+screen is still), and the classic looks **Slate**, **Paper** (light) and **Contrast**
+(higher-contrast dark). A new installation starts in Cartridge on Android and the Steam Deck, and
+in Cartridge basic on the Brick Hammer; an installation that already has a theme keeps it.
 
-<img src="media/theme-paper-nova.png" width="49%" alt="Paper theme: dark text and channel colours on a light pattern grid">
-<img src="media/theme-contrast-nova.png" width="49%" alt="Contrast theme: bright text and channel colours on a near-black pattern grid">
+The choice applies immediately to the views, menus and platform controls, and is remembered as a
+workspace preference—not part of the song. It does not change notes, instruments, Undo history or
+exports. Both displays use the same selection.
 
-*The default Slate palette retains the original colours and layout.*
+<img src="media/theme-cartridge.png" width="49%" alt="Cartridge: the Game Boy demo's Pattern view on a pixel grid, with a bitmap font, a framed order list and coloured channel lanes">
+<img src="media/theme-slate.png" width="49%" alt="Slate: the same Pattern view in the classic dark look">
+<img src="media/theme-paper.png" width="49%" alt="Paper: the same Pattern view with dark text on a light grid">
+<img src="media/theme-contrast.png" width="49%" alt="Contrast: the same Pattern view with bright text on a near-black grid">
 
 ## View zoom
 
 **Menu → Focused view zoom** changes the controller-focused view to **75%, 100%, 125% or 150%**.
-Zoom in makes its text and cells larger; zoom out fits more rows and channels. **Reset to 100%**
-restores the original size. Menus, shell buttons and their touch targets keep their normal physical size.
+**Reset to 100%** restores the original size. Menus, shell buttons and their touch targets keep
+their normal physical size.
+
+In Cartridge, every screen is drawn on a whole-pixel canvas at the largest whole-number scale that
+still leaves at least 320×240 canvas pixels. **75%** takes one step off that scale, so the view
+shows more rows and channels at a smaller pixel size; 125% and 150% draw as 100%. In the
+classic looks, zoom in makes text and cells larger and zoom out fits more rows and channels.
 
 Zoom is a workspace preference, not a song edit: it changes no notes, playback, Undo history or
 exports. Each Android view remembers its own setting; the setting follows the complete view when
@@ -139,8 +150,8 @@ remember the single view's setting. The selected pattern field stays in view as 
 no default binding, so an existing custom keymap is not overwritten. Visual column compression
 remains a separate control.
 
-<img src="media/zoom-75-nova.png" width="49%" alt="Pattern view at 75 percent zoom, showing four expanded FM channels">
-<img src="media/zoom-150-nova.png" width="49%" alt="Pattern view at 150 percent zoom, showing two larger FM channels with the last effect field visible">
+<img src="media/zoom-100.png" width="49%" alt="The OPL3 demo's Pattern view in Cartridge at 100 percent on the Thor's top display">
+<img src="media/zoom-75.png" width="49%" alt="The same Pattern view at 75 percent: a smaller pixel scale shows more channels and rows">
 
 ## A first session
 
@@ -228,7 +239,7 @@ song's loop point or exports.
 
 ### Instrument and Wave: sound design
 
-![Top screen: the Wave view editing wave 5, a 32-step V shape, with Sine, Triangle, Saw, Square, Invert, Shift and Smooth tools. Bottom screen: the Instrument view's Wave bank, with sound 01 Triangle bass using wave 5 at 100% output](media/sound-design-wave-instrument.png)
+![Top screen: the Wave view editing wave 5 with its drawing tools. Bottom screen: the Instrument view's Wave bank on sound 01 Triangle bass, its LCD showing the wave it plays](media/sound-design-wave-instrument.png)
 
 Instrument edits the selected system's native sounds through **Sound** and **Advanced**.
 For example, Game Boy has pulse, wave and noise banks, with fifteen slots in each and sixteen
@@ -676,15 +687,15 @@ A tonal sketchpad for the current key. Hear chords and scale notes, generate sho
 
 Two octaves of keys. **Listen** mode plays the selected instrument without writing anything. **Write** mode enters notes at the pattern cursor with the chosen step.
 
-### View chords: R2 + A / B / X / Y
+### Changing views: the Views menu and R2 chords
 
-<img src="media/view-chords-r2.gif" width="620" alt="One display switching through views with controller chords: Song, then Instrument (R2+B), Sketch (R2+X), Keyboard (R2+Y) and back to Song (R2+A)">
+<img src="media/views-menu.gif" width="620" alt="One display: an L2+R2 tap opens the Views menu listing each view with its chord, Instrument is chosen from it, then holding R2 shows the overlay of every R2 chord and R2+A switches to Song">
+
+**Tap L2 + R2 together** (press both, let go, nothing else) for the **Views** menu: every view this display can show, the one showing marked, each with its chord as currently bound. **A** shows the highlighted view here, **X** shows it on the other display (Thor), **B** leaves; tapping a row works too. Every footer starts with **L2+R2 Views** as a reminder. Holding a trigger instead of tapping it is unchanged: after a moment with nothing pressed, an overlay lists every chord of the held layer for the view you are in.
 
 Hold R2 and press A, B, X or Y to show Song, Instrument, Sketch or Keyboard on the focused display. Press the same chord again to go back. R3 moves controller focus between the screens, and the focused screen has an amber border.
 
 Hold **both** L2 and R2 (in either order) and press the same buttons to show that view on the **other** display while the controller stays where it is, e.g. L2 + R2 + Y puts Keyboard on the other screen beside the pattern you are editing. With one display, the view shows on it.
-
-While you learn them, **tap L2 + R2 together** (press both, let go, nothing else) for the **Views** menu: every view this display can show, the one showing marked, each with its chord as currently bound. **A** shows the highlighted view here, **X** shows it on the other display (Thor), **B** leaves; tapping a row works too. Every footer starts with **L2+R2 Views** as a reminder. Holding a trigger instead of tapping it is unchanged: after a moment with nothing pressed, an overlay lists every chord of the held layer for the view you are in.
 
 ## Instrument workflow
 
@@ -846,7 +857,7 @@ A conflicting assignment asks before unbinding the old action; D-pad, Edit and C
 remain bound. Menu/Back are fixed system keys; the tap of L2+R2 that opens the Views menu and
 the right-stick double-flick gestures are not rebindable. Hints, menus and Help show the active bindings for the focused view.
 
-![Menu → Controls: rows grouped by area such as Clipboard and rows, each naming the views it acts in, e.g. "Listening octave up (Instrument, Wave, Keyboard, Sketch)" bound to L2+→ and "Copy (Pattern, Song, Instrument, Wave)" bound to Sel+X](media/controls-remap-menu.png)
+![Menu → Controls over the Pattern view: rows grouped by area such as Move and edit and Channels and octave, each naming the button bound to it, e.g. "Previous channel / bank / page" on L1 and "Octave up (Pattern, Instrument, Wave, Keyboard, Sketch)" on Sel+R1](media/controls-remap-menu.png)
 
 Bindings survive updates. **Export keymap…** saves `thor-tracker-keymap.json`;
 **Import keymap…** restores it or transfers it to another handheld. Uninstalling or clearing
@@ -899,7 +910,7 @@ made remain in the document.
 
 Hold the modifier **before** pressing its chord button. While Select, L2, R2 or L3 is held, the focused display's hint bar shows only that modifier's chords that act in the focused view; while two are held (L2 + R2, pressed in either order), it shows that pair's own chords, or that no chord applies. With a modifier held, a button without a chord in that view does its ordinary job. With L2 and R2 both held, a button without an L2 + R2 chord does nothing if L2 or R2 alone has a chord for it, so a third-layer press never undoes or switches the view by mistake. An A press that precedes L2/R2 remains an ordinary edit; note entry is not delayed waiting for a possible chord. A button keeps the meaning it had when pressed until it is released, whatever happens to the triggers meanwhile; consumed chords suppress repeats and releases, even if a trigger is released first. Undo/redo and screen swap also work over app popups without choosing their highlighted item. Bare L3 is also unbound.
 
-![Pattern view playing with L2+Y on: the header reads "Pattern 00 Intro · Looping", the playhead row is highlighted, and the status line says "Looping pattern 00 (order 00)"](media/pattern-loop-playback.png)
+![Pattern view playing with L2+Y on: the header reads "Ord 00/04 Pat 00 Intro Looping" and the playhead row is highlighted](media/pattern-loop-playback.png)
 
 ## Pattern workflow
 
@@ -1012,7 +1023,7 @@ move to the nearest scale note, ties downward, as one Undo step. Instruments and
 stay; non-tonal channels, hidden rows and OFF are untouched. In a tuned song use
 **Menu → Tuning → Fit notes** instead. The root strip and arrows are also touchable.
 
-![The pattern panel opened with L2+Right: Pattern 00 set to root A, scale Natural minor, length 64 rows (full), with the Fit notes to A Natural minor button; the header's Scale button reads "Scale A Natural minor"](media/pattern-scale-panel.png)
+![The pattern panel opened with L2+Right: Pattern 00 set to root A, scale Natural minor, length 64 rows (full), with the Fit notes to A Natural minor button; the header reads "Scale A Natural minor"](media/pattern-scale-panel.png)
 
 Moved notes are rewritten, and each one is marked in the grid with an amber field and a ▴/▾ tick showing which way it went; the inspector reads e.g. "Note G#5 · fitted from A-5". Fitting again after choosing another scale keeps the marks relative to the notes before the first Fit, so chained Fits show their total drift; a note that lands back on its original pitch loses its mark. A mark stays while its cell holds exactly what the Fit wrote: editing that cell (note, sound or effect) removes just its mark, other marks stay, and undoing the Fit removes them all. Inserting or deleting rows clears the pattern's marks, since the notes no longer sit where they were fitted. Marks are not saved with the project. **Menu → Tuning → Fit notes** marks its moves the same way, including a note whose `40y` bend alone changed (the inspector shows e.g. "fitted from E-5+7").
 
@@ -1116,7 +1127,7 @@ Seven-note scales show their stacked-third triads; stacks that are not major, mi
 
 **Circle of fifths.** Set **Chords** to *Circle* and the chords row shows the twelve major keys clockwise by fifths (C at the top), their relative minors on the inner ring. Sketch's current key is filled; its IV and V neighbours on the same ring are marked. **Left/Right** moves the cursor by fifths, **B** switches between the major key and its relative minor, **hold A or X** hears that key's tonic triad, and **tap A** makes it Sketch's local key (Major or Natural minor). Touch works the same: hold a key to hear it, lift without sliding to choose it. A scale sits where its tonic's third puts it (D Dorian with D minor); Chromatic and scales without a major or minor third have no place. Y still returns to the pattern key.
 
-<img src="media/sketch-circle-of-fifths.png" width="620" alt="Sketch with Chords set to Circle: twelve major keys around the outer ring and relative minors inside, the current key A minor filled, its iv and v neighbours marked, and the cursor on E minor showing its relative major, tonic triad and A/B/X hints">
+<img src="media/sketch-circle-of-fifths.png" width="620" alt="Sketch with Chords set to Circle: major keys around the outer ring and relative minors inside, the current key A minor highlighted, its related keys listed beside the dial">
 
 **Phrase.** The bottom row shows a short phrase, one column per row: a note name where a note starts, a held line while it sounds on, row numbers below. Left/Right walks the controls:
 

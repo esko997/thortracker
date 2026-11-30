@@ -35,7 +35,7 @@ class ColourThemeTest {
         }
         try {
             val store = WorkspaceStore(context)
-            assertSame(Palette.SLATE, store.palette())
+            assertSame(Palette.CARTRIDGE, store.palette())
             val states = listOf(ViewState(kind = ViewKind.PATTERN, row = 17), ViewState(kind = ViewKind.HELP))
             store.save(states, 1)
             for (palette in Palette.all) {
@@ -46,7 +46,7 @@ class ColourThemeTest {
                 assertEquals(1, reopened.focused())
             }
             context.getSharedPreferences("workspace", Context.MODE_PRIVATE).edit().putString("palette", "future-palette").commit()
-            assertSame(Palette.SLATE, WorkspaceStore(context).palette())
+            assertSame(Palette.CARTRIDGE, WorkspaceStore(context).palette())
         } finally {
             base.deleteSharedPreferences("$prefix-workspace")
         }
