@@ -1,19 +1,18 @@
 # Thor Tracker
 
-A controller-first chiptune tracker for Android, Steam Deck / Linux and Brick Hammer with NextUI. Write patterns, shape instruments, arrange songs and export music for classic consoles and computers.
+A controller-first chiptune and synth tracker for Android, Steam Deck / Linux and Brick Hammer (NextUI). Write patterns, shape instruments, arrange songs and export music for classic consoles, computers or the built-in Studio suite.
 
 > **AI disclosure:** AI tools are used in the development of this project.
 
 **[Download](https://github.com/esko997/thortracker/releases/latest) · [Documentation](https://esko997.github.io/thortracker/) · [User guide](https://esko997.github.io/thortracker/getting-started/)**
 
-- **Chip-specific backends:** Game Boy, NES and expansions, C64 SID, Yamaha FM, Mega Drive, Sega PSG, wavetable systems and more. GBA/Maxmod adds eight sample voices and XM export.
-- **Built-in Studio:** Mono, sampler/slicer, FM, drums, wavetable, pluck and a patchable modular synth; per-track insert FX chains, shared sends and pattern automation. Android can combine internal Studio voices with USB MIDI output.
-- **Sound and Advanced:** musical instrument panels—themed after each system's hardware in the pixel-art *Cartridge* look—and detailed native editors share the same patch and Undo history.
-- **One screen or two:** pair independent views on dual-screen Android devices (such as Pattern + Keyboard or Pattern + Instrument), or switch views on a single display with the `L2+R2` Views menu.
-- **Controller and touch:** spatial D-pad editing, hold-chord hints, rebindable controls, direct touch editing and an Android touch controller dock.
-- **Scales and tunings:** Scala `.scl` import and a built-in tuning library, within each backend's pitch capabilities.
-- **Editable projects and exports:** save `.thor` projects, render WAV, or export the selected system's music formats.
-- **USB MIDI (Android beta):** add tracks, send notes and CC automation, and synchronize external gear with MIDI clock. See the [USB MIDI guide](docs/USB_MIDI.md).
+- **Hardware-accurate sound systems:** Game Boy, NES + expansions, C64 SID, Yamaha FM, Mega Drive, Sega PSG, AY/YM computers, wavetable systems and GBA/Maxmod (8 sample voices + `.xm`).
+- **Built-in Studio:** Mono, Sampler/Slicer, FM, Drums, Wavetable, Pluck and Modular instruments with per-track insert pedals, shared sends, pattern automation and Android [USB MIDI (beta)](docs/USB_MIDI.md).
+- **Sound and Advanced:** console-themed musical **Sound** panels (*Cartridge* look by default) and exact **Advanced** native editors share the same patch and Undo history.
+- **One screen or two:** pair views on dual-screen Android handhelds (Pattern + Keyboard / Instrument), or switch views on a single screen via the `L2+R2` **Views** menu.
+- **Controller-first, with touch:** spatial D-pad editing, hold-chord overlays, rebindable controls, direct touch and an Android touch controller dock.
+- **Scales and microtuning:** pattern scale guides, Sketch, 500 built-in tunings and Scala `.scl` import.
+- **Editable projects and exports:** `.thor` projects, offline WAV renders and native system exports.
 
 <img src="docs/media/pattern-and-keyboard-dual-screen.png" width="620" alt="Pattern and Keyboard views on two displays">
 
@@ -21,50 +20,39 @@ A controller-first chiptune tracker for Android, Steam Deck / Linux and Brick Ha
 
 ## Install
 
-Download a package from [Releases](https://github.com/esko997/thortracker/releases/latest). SHA-256 checksum files accompany the release assets.
+Download packages and `.sha256` checksums from [Releases](https://github.com/esko997/thortracker/releases/latest):
 
 | Platform | Package and installation |
 | --- | --- |
-| Android 8+ (arm64-v8a / x86_64) | Install `thor-tracker-<version>.apk`. |
-| Steam Deck / x86_64 Linux | Make `thor-tracker-<version>-x86_64.AppImage` executable and launch it. It can also be added to Steam as a non-Steam game. |
-| Brick Hammer / NextUI (`tg5040`) | Extract `thor-tracker-<version>-brick-nextui.zip` at the SD-card root, then launch ThorTracker from **Tools**. |
+| Android 8+ (`arm64-v8a` / `x86_64`) | Sideload `thor-tracker-<version>.apk`. |
+| Steam Deck / x86_64 Linux | `chmod +x thor-tracker-<version>-x86_64.AppImage` and run (or add to Steam). |
+| Brick Hammer / NextUI (`tg5040`) | Extract `thor-tracker-<version>-brick-nextui.zip` at SD-card root; launch from **Tools**. *(Pak Store `ThorTracker.pak.zip` extracts inside `Tools/tg5040/ThorTracker.pak/`.)* |
 
-The separate **`ThorTracker.pak.zip`** is the Pak Store-format archive: its contents go **inside** `Tools/tg5040/ThorTracker.pak/`, not at the SD-card root.
-
-See the [installation guide](https://esko997.github.io/thortracker/downloads/) for upgrades, Android signing compatibility, storage locations and Steam shortcut setup. A fresh install opens directly into a playable demo song—press **Start** to listen, tap **L2+R2** to browse views, and see the [first-session guide](https://esko997.github.io/thortracker/getting-started/#a-first-session) for editing, audition and arrangement.
+See [Download & install](https://esko997.github.io/thortracker/downloads/) for upgrades, signing keys and storage paths. Fresh installs open a playable demo—press **Start** to listen, tap **L2+R2** for **Views**, and see [a first session](https://esko997.github.io/thortracker/getting-started/#a-first-session).
 
 ## Build from source
 
 ### Android
 
-Requirements: **JDK 17**, **Android SDK platform 35**, Android build tools, **NDK 27.0.12077973** and **CMake 3.22.1**. The repository includes the Gradle wrapper; set `ANDROID_HOME` to your SDK location.
+Requires **JDK 17**, **Android SDK platform 35**, build tools, **NDK 27.0.12077973** and **CMake 3.22.1** (`ANDROID_HOME` set; Gradle wrapper included):
 
 ```sh
-./tools/build.sh assembleDebug
-# Output: app/build/outputs/apk/debug/app-debug.apk
-```
-
-Run the core and Android host tests with:
-
-```sh
+./tools/build.sh assembleDebug                  # app/build/outputs/apk/debug/app-debug.apk
 ./tools/build.sh :core:jvmTest testDebugUnitTest
 ```
 
-The Linux build wrapper requires a working systemd user manager and at least **8 GiB available RAM**. It bounds build resources and keeps compiler scratch on disk. See the [full build reference](docs/MANUAL.md#build-from-source) for environment options, sample generation and release builds.
+`tools/build.sh` requires a systemd user manager and ≥8 GiB available RAM on Linux. See [Build from source](docs/MANUAL.md#build-from-source) for environment options and release builds.
 
 ### Linux and NextUI
 
-GitHub Actions builds the Linux AppImage and ARM64 NextUI Pak. See the [Linux build reference](deck/README.md#build-and-run) and [build workflow](.github/workflows/build.yml) for toolchains and packaging. Prefer CI artifacts on memory-constrained machines; Kotlin/Native linking is resource-intensive.
+GitHub Actions (`.github/workflows/build.yml`) builds the Linux AppImage and ARM64 NextUI Pak. See [`deck/README.md`](deck/README.md#build-and-run) for local commands (prefer CI artifacts on memory-constrained machines).
 
 ## Documentation and support
 
-- [User guide](https://esko997.github.io/thortracker/getting-started/) — patterns, instruments, arrangement, displays and tuning.
-- [Input and controls](https://esko997.github.io/thortracker/controls/) — controller bindings and touchscreen operation.
-- [Sound systems](https://esko997.github.io/thortracker/systems/) — chip-specific capabilities and limitations.
-- [Projects and exports](https://esko997.github.io/thortracker/files/) — saving, recovery and delivery formats.
-- [Complete manual source](docs/MANUAL.md) · [audio-engine reference](docs/AUDIO_ENGINE.md) · [documentation build](site/README.md).
-- [Report a bug](https://github.com/esko997/thortracker/issues/new/choose) — include the app version, device, sound system and reproduction steps.
+- [User guide](https://esko997.github.io/thortracker/getting-started/) · [Input & controls](https://esko997.github.io/thortracker/controls/) · [Sound systems](https://esko997.github.io/thortracker/systems/) · [Projects & exports](https://esko997.github.io/thortracker/files/)
+- [Complete manual](docs/MANUAL.md) · [Audio-engine reference](docs/AUDIO_ENGINE.md) · [Site build](site/README.md)
+- [Report a bug](https://github.com/esko997/thortracker/issues/new/choose) — include version, device, sound system and repro steps.
 
 ## License
 
-Thor Tracker is free software under **[GPL-3.0-or-later](LICENSE)**. Bundled third-party components retain their own licences; see [notices and source credits](https://esko997.github.io/thortracker/licenses/).
+Free software under **[GPL-3.0-or-later](LICENSE)**. Third-party notices: [Source & licences](https://esko997.github.io/thortracker/licenses/).

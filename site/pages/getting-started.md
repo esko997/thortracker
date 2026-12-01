@@ -1,15 +1,16 @@
 # User guide
 
-Compose the same way with one display or two. Button names refer to the app's logical controls; [input and navigation](/controls/) covers physical controllers, touch input and rebinding.
+Button names match the app's logical controls; see [Input & controls](/controls/) for rebinding and touch input.
 
-Start with [a first session](#a-first-session), or go directly to:
+Jump to a section:
 
-- [Views and displays](#views-and-displays): complementary editors, selection following and controller focus.
-- [Pattern workflow](#pattern-workflow): notes, instruments, effects and phrase editing.
-- [Instrument workflow](#instrument-workflow): Sound, Advanced and shared patches.
-- [Arrangement](#song-view-arrangement-loop-point-and-parked-orders): repeat, clone, reorder, park and loop.
-- [Microtuning](#microtuning-song-tuning-from-a-scala-scl-file): Scala imports, tuning library and reachable pitches.
-- [Save and export](#save-and-export): editable projects and delivery formats.
+- [A first session](#a-first-session)
+- [Views and displays](#views-and-displays)
+- [Pattern workflow](#pattern-workflow)
+- [Instrument workflow](#instrument-workflow)
+- [Arrangement (Song view)](#song-view-arrangement-loop-point-and-parked-orders)
+- [Microtuning](#microtuning-song-tuning-from-a-scala-scl-file)
+- [Save and export](#save-and-export)
 
 <!-- include: docs/MANUAL.md :: A first session -->
 
@@ -21,12 +22,12 @@ Start with [a first session](#a-first-session), or go directly to:
 
 <!-- include: docs/MANUAL.md :: Song view: arrangement, loop point and parked orders -->
 
-For alternative note-entry tools, see [Keyboard](/manual/#keyboard-view) and [Sketch](/manual/#sketch-explore-a-key-try-phrases). For detailed pattern controls, see [scales](/manual/#pattern-scales) and [pattern length and polyrhythms](/manual/#pattern-length-and-polyrhythms).
+Also see [Keyboard](/manual/#keyboard-view), [Sketch](/manual/#sketch-explore-a-key-try-phrases), [Pattern scales](/manual/#pattern-scales) and [Pattern length and polyrhythms](/manual/#pattern-length-and-polyrhythms).
 
 <!-- include: docs/MANUAL.md :: Microtuning (song tuning from a Scala -->
 
 ## Save and export
 
-Keep a named **`.thor` project** as the editable master. [Saving and recovery](/files/#saving-and-recovery) explains external saves, automatic recovery and the single previous-project slot. [Projects & exports](/files/) lists delivery formats, conversion reports and [WAV rendering](/files/#export-to-wav).
+Keep named **`.thor` projects** as your editable master. See [Saving and recovery](/files/#saving-and-recovery) and [Projects & exports](/files/) (including [WAV rendering](/files/#export-to-wav)).
 
-For a chip's instruments, effects, shared resources and export restrictions, use the [sound-system references](/systems/). If a note is silent, check [channel and instrument compatibility](/troubleshooting/#a-note-or-channel-is-silent).
+For per-chip instruments, effects and limits, see [Sound systems](/systems/). For silent notes, see [Troubleshooting](/troubleshooting/#a-note-or-channel-is-silent).
