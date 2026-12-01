@@ -1,5 +1,10 @@
 # Thor Tracker — release and roadmap
 
+**1.3.0/code 67:** Cartridge is the fresh-install default look (Cartridge basic on Brick),
+`L2+R2` opens the Views menu with hold-chord overlays, and every chip and Studio instrument
+editor uses spatial D-pad navigation with `L1/R1` instrument stepping. See the
+[1.3.0 release notes](docs/VERIFICATION.md).
+
 **1.2.0/code 66:** Studio, the app's own multi-track synthesiser, joins the chip
 systems, and Cartridge, a pixel-art look for every screen, is offered as two colour
 themes. See the [1.2.0 release notes](docs/VERIFICATION.md).
@@ -15,7 +20,7 @@ Mono, Sampler, FM, Drums, Wavetable and Pluck share the same track strips and au
 projects can combine internal voices and USB MIDI destinations; USB output remains
 Android-only. Studio instruments are original designs, not circuit-exact emulations.
 
-### Studio modules (unreleased)
+### Studio modules (shipped in 1.2.0)
 
 Studio is the portable software-instrument workspace; these additions do not alter chip
 projects or their hardware exports. Modules are built in, not VST/AU plugins.

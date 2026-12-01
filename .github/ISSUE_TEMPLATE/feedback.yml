@@ -1,0 +1,29 @@
+name: Beta feedback or idea
+description: Share impressions, confusing workflows, or suggestions while testing Thor Tracker.
+labels: [feedback]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for trying Thor Tracker! Short impressions are completely welcome—no diagnostics needed unless you hit a bug.
+  - type: dropdown
+    id: device
+    attributes:
+      label: Device
+      options:
+        - AYN Thor
+        - Other Android handheld or phone
+        - Steam Deck
+        - Brick Hammer (NextUI)
+        - Other Linux PC
+    validations:
+      required: false
+  - type: textarea
+    id: feedback
+    attributes:
+      label: What worked well, felt confusing, or would make it better?
+      placeholder: |
+        - What were you trying to do?
+        - How did the controls / layout feel?
+    validations:
+      required: true
