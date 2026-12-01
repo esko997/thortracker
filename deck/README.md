@@ -1,31 +1,31 @@
-# Thor Tracker on Steam Deck
+# Thor Tracker on Steam Deck / Linux
 
-![The Deck build's Pattern view on a Steam Deck, drawn by the same shared code as the Thor app: the demo song's Intro pattern with an edited C#5 under the cursor, the inspector and order list on the right, and the controller hints at the bottom](deck-pattern.png)
+![Thor Tracker Pattern view running on Steam Deck](deck-pattern.png)
 
-A Kotlin/Native + SDL3 frontend for Steam Deck / desktop Linux. It shares the Android app's core and audio engine:
+Native Kotlin/Native + SDL3 build for Steam Deck and x86_64 Linux, sharing `:core` (song model, editing, exports, painters) and the native C/C++ audio engines with Android. Displays one view at a time; switch views via the **Views** menu (**L2+R2** tap) or **R2** chords.
 
-- `:core`: Kotlin Multiplatform (`jvm` for Android, `linuxX64` for Deck, `linuxArm64` for Brick). It holds the song model, validation, exports, editing rules, workspace, transport, keymap and painters.
-- `src/nativeMain/` contains the shared native application, menus, file browser, recovery, tuning services and export/audio bridges. Each target compiles those files against its concrete SDL ABI: [`Platform.kt`](src/linuxX64Main/kotlin/org/thortracker/deck/Platform.kt) handles SDL3 events/windows, and the [Brick adapter](../brick/src/linuxArm64Main/kotlin/org/thortracker/deck/Platform.kt) handles vendor SDL2.
-- `native/deck_audio.c` retains the complete shared chip-engine path, live updates and auditioning. `native/audio_output.c` supplies the SDL3 stream; the Brick's callback adapter preserves whole-tick tails across SDL2 device blocks.
-- `SdlSurface.kt` implements the shared `Surface` over `native/deck_draw.c`: SDL triangle geometry and bundled Noto fonts (`fonts/`, OFL), rasterised by `stb_truetype` into a glyph atlas. The native host uses one pane; R2 chords switch its view.
+For release installation and Steam shortcut setup, see the [manual's Steam Deck section](../docs/MANUAL.md#steam-deck).
 
 ## Menus and files
 
-The Deck uses the shared button routing (`HostInput`), popups and menus (`AppMenus`): the same main menu, Files, Views, Tuning, Controls (rebinding, keymap export/import) and Help as the Thor, plus **Quit**. Popups are drawn with the shared `Surface` (`DrawnPopup`); the platform side is `DeckShell.kt`:
+- **Menu access:** press **Select+Start** or a mapped back grip (`L4`/`R4`/`L5`/`R5` when passed through Steam Input). **B** goes back; **Quit** exits cleanly.
+- **Projects & exports:** stored in `~/ThorTracker`, browsed with the built-in D-pad file browser (no desktop file picker required in Gaming Mode). Saving defaults to the song title and confirms before overwriting.
+- **Recovery & settings:** working edits auto-save to `~/.local/share/thortracker/working.thor` (1 s debounce and on Quit). Replacing a song saves one backup at `previous.thor` (**Recover previous project**). Keymap and theme (`~/.local/share/thortracker/theme`, default **Cartridge**) live alongside it.
+- **Tuning library:** 500 bundled tunings ship in `tunings/` beside the executable. Imported `.thorscales` packs live in `~/.local/share/thortracker/tuning-packs` (removing a pack keeps tunings already applied to songs).
 
-- **Open the menu** with a back grip (L4/R4/L5/R5, if Steam Input passes them through) or **Select+Start** (the Thor's toolbar chord; the Deck has no toolbar). B goes back. While rebinding a button, Menu cancels.
-- **Files** live in `~/ThorTracker`. Open, Save as, the selected system's exports and keymap files use an in-app folder browser that works with the D-pad, so no system dialog is needed in Gaming Mode. Saving names the file after the song title and asks before replacing a file.
-- **Recovery:** the working song is written to `~/.local/share/thortracker/working.thor` a second after each change and on Quit, and reopens on the next start. "Load demo", "New blank song" and Open keep the replaced song as `previous.thor` for "Recover previous project". The keymap is saved beside it.
-- **Tuning library:** 500 licensed or independently generated entries ship in `tunings/` beside the executable. Categories, search, details and source credits use the shared controller menus; L1/R1 page long details. Optional local `.thorscales` packs import through the file browser and live in `~/.local/share/thortracker/tuning-packs`. Replacement and removal require confirmation; removing a collection keeps the song's selected tuning and attribution. Catalogue loading and pack I/O run on a lazy worker, which is drained on exit.
-- **Colour theme:** Menu → Colour theme offers Cartridge (the default on the Deck), Cartridge basic (the Brick's default), Slate, Paper and Contrast. The stable theme ID is stored in `~/.local/share/thortracker/theme`, separately from the musical document. It updates panes, drawn popups and native shell controls immediately.
+## Controls
+
+- **Gamepad:** same bindings as Android—D-pad moves, hold **A+D-pad** edits, **B** clears, **L2+A/B** undo/redo, **Start** plays/stops, **L2+Y** loops pattern, **R2+A/B/X/Y/↑/→/↓** switches views, **L2+R2** tap opens **Views**, right-stick double-flicks jump to pattern start/end or first/last channel.
+- **Keyboard:** Arrows = D-pad, `Z`/`X`/`A`/`S` = A/B/X/Y, `Space` = Start, `Tab` = Select, `F1` = Menu, `Esc` = Back.
 
 ## Packaging
 
-`tools/build-sdl3.sh` builds SDL3 3.2.18 from its release tarball into `deps/` (CI does this); `tools/package-appimage.sh <version>` puts the release executable, `fonts/`, `tunings/` and that `libSDL3.so.0` (in `lib/`, found through the executable's `$ORIGIN/lib` rpath) into `dist/thor-tracker-<version>-x86_64.AppImage`. CI's `deck` job builds it on every push, starts the AppImage offscreen and opens the menu, and uploads it; releases attach it. The executable needs only glibc 2.19 or later; the bundled SDL3 is built on Ubuntu 24.04 (glibc 2.39; SteamOS has 2.41).
+- `deck/tools/build-sdl3.sh` builds SDL3 3.2.18 into `deps/` (bundled in `lib/libSDL3.so.0` via `$ORIGIN/lib` rpath; built on Ubuntu 24.04 / glibc 2.39; SteamOS ships 2.41).
+- `deck/tools/package-appimage.sh <version>` packages the executable, `fonts/` (Noto, SIL OFL), `tunings/` and `libSDL3.so.0` into `dist/thor-tracker-<version>-x86_64.AppImage`.
 
 ## Build and run
 
-CI produces a `thor-tracker-appimage` artifact on each branch push. The build commands are:
+GitHub Actions builds and smoke-tests the `thor-tracker-appimage` artifact on every push. To build locally:
 
 ```sh
 deck/tools/build-sdl3.sh
@@ -33,16 +33,11 @@ deck/tools/build-sdl3.sh
 deck/tools/package-appimage.sh <version>
 ```
 
-The executable accepts `[song.thor]`, `seconds=N`, `script=96+22,20,108` and
-`size=1280x800@1.5` diagnostic arguments. Script steps use Android key codes, one per 150 ms;
-`rx=V` and `ry=V` set right-stick axes. Fonts and tunings are copied beside the executable
-and must be deployed with it.
-
-To install a release on the Deck, see the [manual's Steam Deck section](../docs/MANUAL.md#steam-deck). Gamepad: as on the Thor (D-pad moves, hold A + D-pad edits, B clears, L2+A / L2+B undo/redo, Start plays/stops, L2+Y loops, R2+A/B/X/Y and R2+↑/→/↓ switch views, a tap of L2+R2 together opens the Views menu that lists them, two quick right-stick flicks up/down jump Pattern to the pattern's first/last row); Select+Start or a back grip opens the menu, which has Quit. Keyboard: arrows, Z/X/A/S = A/B/X/Y, Space = Start, Tab = Select, F1 = menu, Esc = back.
+Keep `fonts/` and `tunings/` beside the executable when running directly. Diagnostic CLI arguments: `[song.thor]`, `seconds=N`, `script=96+22,20,108` (Android key codes, 150 ms/step; `rx=V`/`ry=V` set right stick), `size=1280x800@1.5`.
 
 ## Platform-specific limits
 
-- The controller-first workflow and in-app file browser work without a desktop file picker. Steam's keyboard (**Steam + X**) or letter-by-letter Song editing can enter titles.
-- The touch controller dock is available on Android.
-- SDL geometry is not anti-aliased; some circles and rounded corners have stepped edges.
-- Trackpad and back-grip mappings are configured through Steam Input.
+- Use Steam's on-screen keyboard (**Steam+X**) or letter-by-letter Song editing for titles.
+- The on-screen touch controller dock and USB MIDI playback are Android-only.
+- SDL triangle geometry is not anti-aliased (rounded corners appear stepped).
+- Back grips and trackpads are configured via Steam Input.

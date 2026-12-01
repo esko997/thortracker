@@ -1,14 +1,15 @@
 # Sound systems
 
-A song targets one system. Choose it in **Files → New blank song** or explore **Load demo**. Instruments, channel counts, effects, pitch limits and exports belong to that system; shared editing controls do not remove the hardware's limits.
+Each song targets one sound system (**Menu → Files → New blank song** or **Load demo**), with that system's real channels, instruments, effects and exports.
 
 ## Supported families
 
-The registry covers **Game Boy / Game Boy Color**, **NES** and its **VRC6, VRC7, N163 (1–8 channels), Sunsoft 5B, FDS, MMC5 and EPSM** variants; **C64 SID**; **OPL3**; **Mega Drive**; **Master System, Game Gear and the SMS FM Unit (melodic or rhythm)**; **AY/YM machines (ZX Spectrum 128, MSX, Atari ST, Amstrad CPC)**; **PC Engine**; **MSX SCC / SCC+**; **YM2151 OPM**; **PC-88/98 OPN / OPNA**; **Atari 8-bit POKEY**; **Atari 2600 TIA (NTSC / PAL)**; **VIC-20 / C16 / Plus/4**; **WonderSwan / WonderSwan Color**; **Virtual Boy**; and **SAA1099 (SAM Coupé / Creative Music System)**.
+- **Nintendo:** Game Boy / GBC, NES (+ VRC6, VRC7, N163 1–8 ch, Sunsoft 5B, FDS, MMC5, EPSM), Game Boy Advance (Maxmod, 8 sample voices + `.xm`), Virtual Boy
+- **Sega & NEC:** Mega Drive, Master System / Game Gear / SMS FM Unit (melodic & rhythm), PC Engine
+- **Home computers & FM:** C64 SID, OPL3 (YMF262), OPM (YM2151), PC-88/98 OPN & OPNA, AY/YM (ZX Spectrum 128, MSX, Atari ST, Amstrad CPC), MSX SCC / SCC+, Atari 8-bit POKEY, Atari 2600 TIA (NTSC/PAL), VIC-20, C16 / Plus/4, WonderSwan / Color, SAA1099 (SAM Coupé / CMS)
+- **Studio:** built-in modern synths, sampler/slicer, modular synth, insert pedals, sends and Android USB MIDI
 
-**Game Boy Advance / Maxmod** adds eight sample voices and `.xm` export for GBA homebrew.
-
-Start with the [instrument workflow](/getting-started/#instrument-workflow) for selecting sounds and using Sound and Advanced on the same patch. The references below describe each system's instruments, effects and export formats; the [instrument panel reference](../../docs/INSTRUMENT_PANELS.md) covers the chip-family Sound controls.
+See [Instrument workflow](/getting-started/#instrument-workflow) and the [instrument panel reference](../../docs/INSTRUMENT_PANELS.md) for Sound vs. Advanced controls.
 
 <!-- include: docs/MANUAL.md :: Studio: internal instruments -->
 
@@ -42,7 +43,7 @@ Start with the [instrument workflow](/getting-started/#instrument-workflow) for 
 
 ## OPL3 FM (YMF262)
 
-OPL3 uses Thor Tracker's player with Nuked-OPL3. It provides nine pattern tracks, up to four effect columns, two- and four-operator instruments and chords. Songs export as VGM or WAV. See the [OPL3 engine documentation](../../docs/AUDIO_ENGINE.md#opl3-thor-trackers-own-player-on-a-ymf262-opl3-fm) for voice allocation and effect details.
+9 tracks, up to 4 effect columns, 2- and 4-operator FM instruments and chord macros running on Nuked-OPL3. Exports **`.vgm`** and **`.wav`**. See [AUDIO_ENGINE.md](../../docs/AUDIO_ENGINE.md#opl3-thor-trackers-own-player-on-a-ymf262-opl3-fm).
 
 <!-- include: docs/MANUAL.md :: Mega Drive instruments -->
 
@@ -60,7 +61,7 @@ OPL3 uses Thor Tracker's player with Nuked-OPL3. It provides nine pattern tracks
 
 ## Atari 8-bit POKEY
 
-POKEY provides four channels, including paired-channel modes, filtering and samples. Songs export as VGM or WAV; XEX and SAP export are not supported. The bundled demo is **Scanline Cruise**. See the [POKEY engine documentation](../../docs/AUDIO_ENGINE.md#pokey-thor-trackers-own-player-on-the-atari-8-bit-pokey-atari-pokey) for clock and rendering details.
+4 channels with paired-channel modes, filtering and 4-bit samples (demo: **Scanline Cruise**). Exports **`.vgm`** and **`.wav`** (no XEX/SAP). See [AUDIO_ENGINE.md](../../docs/AUDIO_ENGINE.md#pokey-thor-trackers-own-player-on-the-atari-8-bit-pokey-atari-pokey).
 
 <!-- include: docs/MANUAL.md :: Atari 2600: -->
 
@@ -74,11 +75,6 @@ POKEY provides four channels, including paired-channel modes, filtering and samp
 
 ## Shared resources
 
-Hardware-shared envelopes, filters, waveform banks and master volume affect all channels that use them. Output levels differ between sound systems.
+Hardware-shared envelopes, filters, wave RAM and master volume affect every channel that uses them, and output headroom differs between chips.
 
-EPSM and OPNA rhythm drums require a **user-supplied YM2608 rhythm ROM**. See the
-[firmware requirements](../../docs/AUDIO_ENGINE.md#the-ym2608-rhythm-rom-shared-firmware)
-and in-app help.
-
-[Conversion between systems](/files/#converting-between-systems) describes how
-compatibility reports identify unsupported instruments and effects.
+EPSM and OPNA rhythm drums require a user-supplied **YM2608 rhythm ROM** (see [firmware requirements](../../docs/AUDIO_ENGINE.md#the-ym2608-rhythm-rom-shared-firmware)). For moving songs between chips, see [Converting between systems](/files/#converting-between-systems).
