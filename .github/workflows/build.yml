@@ -180,6 +180,127 @@ jobs:
             dist/thor-tracker-*-x86_64.AppImage.sha256
           if-no-files-found: error
 
+  # Native ARM64 SDL3 shared library built on GitHub's arm64 runner, consumed by the x64 Kotlin/Native cross-linker.
+  sdl3-arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Cached ARM64 SDL3
+        id: sdl3
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: linux-arm64/deps
+          key: sdl3-arm64-${{ runner.os }}-${{ hashFiles('deck/tools/build-sdl3.sh') }}
+      - name: SDL3 build dependencies
+        if: steps.sdl3.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends cmake ninja-build pkg-config \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev \
+            libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libegl1-mesa-dev libgl1-mesa-dev \
+            libgles2-mesa-dev libdrm-dev libgbm-dev libpipewire-0.3-dev libpulse-dev libasound2-dev libudev-dev libdbus-1-dev
+      - name: Build ARM64 SDL3 from source
+        if: steps.sdl3.outputs.cache-hit != 'true'
+        run: deck/tools/build-sdl3.sh ../linux-arm64
+      - name: Keep the ARM64 SDL3 build
+        if: steps.sdl3.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: linux-arm64/deps
+          key: ${{ steps.sdl3.outputs.cache-primary-key }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sdl3-linux-arm64
+          path: linux-arm64/deps
+          retention-days: 1
+          if-no-files-found: error
+
+  # Experimental ARM64 Linux (e.g. ArmadaOS) SDL3 AppImage: cross-linked with Kotlin/Native on x64, then smoke-tested natively on arm64.
+  linux-arm64:
+    needs: sdl3-arm64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Read the app version
+        id: version
+        shell: bash
+        run: echo "version=$(sed -n 's/^ *versionName = "\(.*\)"$/\1/p' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sdl3-linux-arm64
+          path: linux-arm64/deps
+      - name: Ensure libSDL3.so symlink
+        run: ln -sf libSDL3.so.0 linux-arm64/deps/lib/libSDL3.so
+      - name: Cached appimagetool and aarch64 runtime
+        id: appimagetool
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            deck/build/appimagetool-*.AppImage
+            deck/build/appimage-runtime-*
+          key: appimagetool-arm64-${{ runner.os }}-${{ hashFiles('deck/tools/package-appimage.sh') }}
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: 'platform-tools platforms;android-35'
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+      - name: Shared core and pinned ARM64 toolchain
+        run: >-
+          ./gradlew --no-daemon --console=plain --configure-on-demand --max-workers=1
+          '-Dorg.gradle.jvmargs=-Xmx2048m -XX:MaxMetaspaceSize=512m -XX:+UseSerialGC -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8'
+          :core:compileKotlinLinuxArm64
+      - name: ARM64 SDL3 release executable
+        run: >-
+          /usr/bin/time -v ./gradlew --no-daemon --console=plain --configure-on-demand --max-workers=1
+          '-Dorg.gradle.jvmargs=-Xmx2048m -XX:MaxMetaspaceSize=512m -XX:+UseSerialGC -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8'
+          :linux-arm64:linkReleaseExecutableLinuxArm64
+      - name: ARM64 AppImage
+        run: |
+          deck/tools/package-appimage.sh "${{ steps.version.outputs.version }}" aarch64
+          file "dist/thor-tracker-${{ steps.version.outputs.version }}-aarch64.AppImage"
+      - name: Keep appimagetool and aarch64 runtime
+        if: steps.appimagetool.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            deck/build/appimagetool-*.AppImage
+            deck/build/appimage-runtime-*
+          key: ${{ steps.appimagetool.outputs.cache-primary-key }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: thor-tracker-appimage-arm64
+          path: |
+            dist/thor-tracker-*-aarch64.AppImage
+            dist/thor-tracker-*-aarch64.AppImage.sha256
+          if-no-files-found: error
+
+  linux-arm64-smoke:
+    needs: linux-arm64
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: thor-tracker-appimage-arm64
+          path: dist
+      - name: The ARM64 AppImage starts, draws and opens the menu natively (offscreen video, no audio device)
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum -c thor-tracker-*-aarch64.AppImage.sha256)
+          chmod +x dist/thor-tracker-*-aarch64.AppImage
+          home=$(mktemp -d)
+          out=$(HOME="$home" APPIMAGE_EXTRACT_AND_RUN=1 SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy \
+            timeout 60 dist/thor-tracker-*-aarch64.AppImage seconds=3 script=110 2>&1)
+          echo "$out" | grep -E '^(SDL|script|frames|screenshot)'
+          grep -q 'popup=Thor Tracker' <<< "$out"
+          grep -q 'screenshot: true' <<< "$out"
+
   # Cross-build only: vendor Mali rendering and real ALSA output must be checked on the actual Brick.
   brick:
     runs-on: ubuntu-24.04
@@ -323,8 +444,8 @@ jobs:
 
   # Preserve APK-first publishing. Attach successful native builds in one job so release-note updates cannot race.
   release-native:
-    needs: [build, release, deck, brick]
-    if: always() && needs.release.result == 'success' && needs.release.outputs.published == 'true' && (needs.deck.result == 'success' || needs.brick.result == 'success')
+    needs: [build, release, deck, brick, linux-arm64-smoke]
+    if: always() && needs.release.result == 'success' && needs.release.outputs.published == 'true' && (needs.deck.result == 'success' || needs.brick.result == 'success' || needs.linux-arm64-smoke.result == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -339,6 +460,11 @@ jobs:
           name: thor-tracker-appimage
           path: dist
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.linux-arm64-smoke.result == 'success'
+        with:
+          name: thor-tracker-appimage-arm64
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: needs.brick.result == 'success'
         with:
           name: thor-tracker-brick-nextui
@@ -348,6 +474,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           DECK_RESULT: ${{ needs.deck.result }}
+          ARM64_RESULT: ${{ needs.linux-arm64-smoke.result }}
           BRICK_RESULT: ${{ needs.brick.result }}
         shell: bash
         run: |
@@ -357,6 +484,10 @@ jobs:
           if [[ $DECK_RESULT == success ]]; then
             assets+=("dist/thor-tracker-$VERSION-x86_64.AppImage" "dist/thor-tracker-$VERSION-x86_64.AppImage.sha256")
             printf '\nSteam Deck / Linux: `thor-tracker-%s-x86_64.AppImage` (see the README, "Steam Deck").\n' "$VERSION" >> "$RUNNER_TEMP/notes.md"
+          fi
+          if [[ $ARM64_RESULT == success ]]; then
+            assets+=("dist/thor-tracker-$VERSION-aarch64.AppImage" "dist/thor-tracker-$VERSION-aarch64.AppImage.sha256")
+            printf '\nARM64 Linux / ArmadaOS (experimental, single-screen): `thor-tracker-%s-aarch64.AppImage`.\n' "$VERSION" >> "$RUNNER_TEMP/notes.md"
           fi
           if [[ $BRICK_RESULT == success ]]; then
             assets+=("dist/thor-tracker-$VERSION-brick-nextui.zip" "dist/thor-tracker-$VERSION-brick-nextui.zip.sha256")

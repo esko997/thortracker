@@ -7,20 +7,24 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization") version "2.1.0" apply false
 }
 
-// Configure both native targets in the plugin's own classloader, not an isolated applied script.
+// Configure all native targets in the plugin's own classloader, not an isolated applied script.
 // The applied deck/native-build.gradle.kts retains the single C/C++ engine source list.
-listOf(project(":deck"), project(":brick")).forEach { nativeProject ->
+listOf(project(":deck"), project(":linux-arm64"), project(":brick")).forEach { nativeProject ->
     nativeProject.pluginManager.withPlugin("org.jetbrains.kotlin.multiplatform") {
         val brick = nativeProject.name == "brick"
+        val arm64 = nativeProject.name != "deck"
         val frontend = rootProject.layout.projectDirectory.dir("deck")
         val engineSrc = rootProject.layout.projectDirectory.dir("app/src/main/cpp")
         val deps = nativeProject.layout.projectDirectory.dir("deps")
         val sdlInclude = deps.dir(if (brick) "SDL2-2.30.8/include" else "SDL3-3.2.18/include")
         nativeProject.extensions.configure<KotlinMultiplatformExtension> {
-            val platform = if (brick) linuxArm64() else linuxX64()
+            val platform = if (arm64) linuxArm64() else linuxX64()
             platform.compilations.getByName("main").cinterops {
                 create(if (brick) "sdl2" else "sdl3") {
-                    definitionFile.set(nativeProject.file(if (brick) "src/nativeInterop/cinterop/sdl2.def" else "src/nativeInterop/cinterop/sdl3.def"))
+                    definitionFile.set(
+                        if (brick) nativeProject.file("src/nativeInterop/cinterop/sdl2.def")
+                        else frontend.file("src/nativeInterop/cinterop/sdl3.def").asFile
+                    )
                     includeDirs(sdlInclude)
                 }
                 create("decknative") {
@@ -42,8 +46,9 @@ listOf(project(":deck"), project(":brick")).forEach { nativeProject ->
             sourceSets.configureEach {
                 if (name == "nativeMain") kotlin.setSrcDirs(emptyList<String>())
             }
-            sourceSets.getByName(if (brick) "linuxArm64Main" else "linuxX64Main").apply {
+            sourceSets.getByName(if (arm64) "linuxArm64Main" else "linuxX64Main").apply {
                 kotlin.srcDir(frontend.dir("src/nativeMain/kotlin"))
+                if (!brick && arm64) kotlin.srcDir(frontend.dir("src/linuxX64Main/kotlin"))
                 dependencies { implementation(project(":core")) }
             }
         }

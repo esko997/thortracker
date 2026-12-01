@@ -1,8 +1,9 @@
-// Shared native frontend build: one engine/source list for SDL3 x64 and NextUI SDL2 ARM64.
+// Shared native frontend build: one engine/source list for SDL3 (x64 & arm64) and NextUI SDL2 ARM64.
 
 val brick = project.name == "brick"
-val targetName = if (brick) "LinuxArm64" else "LinuxX64"
-val triple = if (brick) "aarch64-unknown-linux-gnu" else "x86_64-unknown-linux-gnu"
+val arm64 = project.name != "deck"
+val targetName = if (arm64) "LinuxArm64" else "LinuxX64"
+val triple = if (arm64) "aarch64-unknown-linux-gnu" else "x86_64-unknown-linux-gnu"
 val frontend = rootProject.layout.projectDirectory.dir("deck")
 
 val sdlVersion = if (brick) "2.30.8" else "3.2.18"
