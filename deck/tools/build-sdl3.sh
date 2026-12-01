@@ -4,6 +4,9 @@
 # the development headers of SDL's Linux backends (see .github/workflows/build.yml for the Ubuntu package list).
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+target_dir=${1:-.}
+mkdir -p "$target_dir"
+target_dir=$(cd "$target_dir" && pwd)
 version=3.2.18
 # Built outside the repository: SDL's source includes an Android sample project (with its own Gradle wrapper).
 work=$(mktemp -d)
@@ -18,9 +21,9 @@ cmake -S "$work/SDL3-$version" -B "$work/build" -G Ninja -DCMAKE_BUILD_TYPE=Rele
 cmake --build "$work/build"
 cmake --install "$work/build"
 # Only now replace the previous build, so a failed download or build leaves it usable.
-rm -rf deps/lib "deps/SDL3-$version" && mkdir -p deps/lib "deps/SDL3-$version"
-cp -r "$work/install/include" "deps/SDL3-$version/include"
-cp "$work/SDL3-$version/LICENSE.txt" "deps/SDL3-$version/LICENSE.txt"
-cp -L "$work/install/lib/libSDL3.so.0" deps/lib/libSDL3.so.0
-ln -sf libSDL3.so.0 deps/lib/libSDL3.so
-echo "SDL3 $version built into deck/deps"
+rm -rf "$target_dir/deps/lib" "$target_dir/deps/SDL3-$version" && mkdir -p "$target_dir/deps/lib" "$target_dir/deps/SDL3-$version"
+cp -r "$work/install/include" "$target_dir/deps/SDL3-$version/include"
+cp "$work/SDL3-$version/LICENSE.txt" "$target_dir/deps/SDL3-$version/LICENSE.txt"
+cp -L "$work/install/lib/libSDL3.so.0" "$target_dir/deps/lib/libSDL3.so.0"
+ln -sf libSDL3.so.0 "$target_dir/deps/lib/libSDL3.so"
+echo "SDL3 $version built into $target_dir/deps"

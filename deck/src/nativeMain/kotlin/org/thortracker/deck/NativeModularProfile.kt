@@ -9,11 +9,14 @@ import org.thortracker.system.studio.StudioModularProfiles
 internal object NativeModularProfile {
     val current = StudioModularProfiles.linux(Platform.NAME == "Brick Hammer / NextUI", productName())
 
-    // sysfs reports a virtual file size; read its bounded line instead of seeking to the end.
-    private fun productName(): String? {
-        val file = fopen("/sys/class/dmi/id/product_name", "r") ?: return null
+    // sysfs / device-tree report virtual file sizes; read a bounded line instead of seeking to the end.
+    private fun productName(): String? =
+        readFirstLine("/sys/class/dmi/id/product_name") ?: readFirstLine("/proc/device-tree/model")
+
+    private fun readFirstLine(path: String): String? {
+        val file = fopen(path, "r") ?: return null
         return try {
-            memScoped { fgets(allocArray<ByteVar>(128), 128, file)?.toKString()?.trim() }
+            memScoped { fgets(allocArray<ByteVar>(128), 128, file)?.toKString()?.trim()?.takeIf { it.isNotEmpty() } }
         } finally { fclose(file) }
     }
 }
