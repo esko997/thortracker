@@ -6,14 +6,14 @@ A controller-first chiptune tracker for Android, Steam Deck / Linux and Brick Ha
 
 **[Download](https://github.com/esko997/thortracker/releases/latest) · [Documentation](https://esko997.github.io/thortracker/) · [User guide](https://esko997.github.io/thortracker/getting-started/)**
 
-- **Chip-specific backends:** Game Boy, NES and expansions, C64 SID, Yamaha FM, Sega PSG, wavetable systems and more. GBA/Maxmod adds eight sample voices and XM export.
-- **Sound and Advanced:** musical instrument panels and detailed native editors work on the same patch.
-- **One screen or two:** switch views on a single display, or pair independent editors on dual-screen Android devices.
-- **Controller and touch:** rebindable controls, direct touch editing and an Android controller dock.
+- **Chip-specific backends:** Game Boy, NES and expansions, C64 SID, Yamaha FM, Mega Drive, Sega PSG, wavetable systems and more. GBA/Maxmod adds eight sample voices and XM export.
+- **Built-in Studio:** Mono, sampler/slicer, FM, drums, wavetable, pluck and a patchable modular synth; per-track insert FX chains, shared sends and pattern automation. Android can combine internal Studio voices with USB MIDI output.
+- **Sound and Advanced:** musical instrument panels—themed after each system's hardware in the pixel-art *Cartridge* look—and detailed native editors share the same patch and Undo history.
+- **One screen or two:** pair independent views on dual-screen Android devices (such as Pattern + Keyboard or Pattern + Instrument), or switch views on a single display with the `L2+R2` Views menu.
+- **Controller and touch:** spatial D-pad editing, hold-chord hints, rebindable controls, direct touch editing and an Android touch controller dock.
 - **Scales and tunings:** Scala `.scl` import and a built-in tuning library, within each backend's pitch capabilities.
 - **Editable projects and exports:** save `.thor` projects, render WAV, or export the selected system's music formats.
 - **USB MIDI (Android beta):** add tracks, send notes and CC automation, and synchronize external gear with MIDI clock. See the [USB MIDI guide](docs/USB_MIDI.md).
-- **Studio modules:** Mono, sampler/slicer, FM, drums, wavetable, pluck and a patchable modular synth; per-track pedal chains, shared returns and pattern automation. Android can combine internal voices with USB MIDI destinations.
 
 <img src="docs/media/pattern-and-keyboard-dual-screen.png" width="620" alt="Pattern and Keyboard views on two displays">
 
@@ -31,7 +31,7 @@ Download a package from [Releases](https://github.com/esko997/thortracker/releas
 
 The separate **`ThorTracker.pak.zip`** is the Pak Store-format archive: its contents go **inside** `Tools/tg5040/ThorTracker.pak/`, not at the SD-card root.
 
-See the [installation guide](https://esko997.github.io/thortracker/downloads/) for upgrades, Android signing compatibility, storage locations and Steam shortcut setup. The [first-session guide](https://esko997.github.io/thortracker/getting-started/#a-first-session) covers editing, audition and arrangement.
+See the [installation guide](https://esko997.github.io/thortracker/downloads/) for upgrades, Android signing compatibility, storage locations and Steam shortcut setup. A fresh install opens directly into a playable demo song—press **Start** to listen, tap **L2+R2** to browse views, and see the [first-session guide](https://esko997.github.io/thortracker/getting-started/#a-first-session) for editing, audition and arrangement.
 
 ## Build from source
 

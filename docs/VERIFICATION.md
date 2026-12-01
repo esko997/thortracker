@@ -1,4 +1,23 @@
-# Thor Tracker verification — 2026-11-28
+# Thor Tracker verification — 2026-11-30
+
+## 1.3.0 — Cartridge default, Views menu and spatial controls
+
+- **Cartridge by default:** Fresh installs now open in the bespoke pixel-art *Cartridge*
+  look on Android and Steam Deck, and *Cartridge basic* on Brick Hammer. Existing saved
+  theme settings are preserved.
+- **Views menu and chord hints:** Tap **L2+R2** to open the Views menu with each view's
+  direct shortcut, or hold any chord modifier briefly to display an overlay of its
+  chords. The footer keeps the `L2+R2 VIEWS` hint visible across screens.
+- **Spatial D-pad controls in every instrument editor:** The D-pad moves the cursor the
+  way each editor is laid out across both **Sound** and **Advanced** faces (all chip
+  systems and Studio). **L1/R1** step through instrument slots everywhere,
+  **A+direction** adjusts values, and **X** auditions.
+- **Updated documentation and screenshots:** All documentation screenshots and
+  animations now reflect the Cartridge look and updated controls.
+- Verified across PRs [#72](https://github.com/esko997/thortracker/pull/72),
+  [#73](https://github.com/esko997/thortracker/pull/73) and
+  [#74](https://github.com/esko997/thortracker/pull/74) (core JVM/Linux tests, Android
+  unit tests, native chip tests, Linux AppImage smoke and ARM64 NextUI Pak packaging).
 
 ## 1.2.0 — Studio and the Cartridge look
 
