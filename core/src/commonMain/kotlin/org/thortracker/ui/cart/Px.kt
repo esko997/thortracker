@@ -14,35 +14,30 @@ import org.thortracker.ui.Surface
  * a channel. A chip's own display brings its home machine's colours and is the one place others appear.
  */
 internal object Cart {
-    const val INK = 0xFF0F0F1B.toInt()
-    const val NIGHT = 0xFF1A1A33.toInt()
-    const val BAND = 0xFF212244.toInt()
-    const val BAR = 0xFF2A2C58.toInt()
-    const val DUSK = 0xFF2C2F5E.toInt()
-    const val DEEP = 0xFF34376F.toInt()
-    const val SLATE = 0xFF4B5192.toInt()
-    const val FOG = 0xFF8F94C9.toInt()
-    const val BONE = 0xFFF2EFDC.toInt()
-    const val GOLD = 0xFFFFC53D.toInt()
-    const val WHITE = 0xFFFFFFFF.toInt()
-    const val ERROR = 0xFFFF7A6B.toInt()
+    const val INK = org.cartridgeui.Cart.INK
+    const val NIGHT = org.cartridgeui.Cart.NIGHT
+    const val BAND = org.cartridgeui.Cart.BAND
+    const val BAR = org.cartridgeui.Cart.BAR
+    const val DUSK = org.cartridgeui.Cart.DUSK
+    const val DEEP = org.cartridgeui.Cart.DEEP
+    const val SLATE = org.cartridgeui.Cart.SLATE
+    const val FOG = org.cartridgeui.Cart.FOG
+    const val BONE = org.cartridgeui.Cart.BONE
+    const val GOLD = org.cartridgeui.Cart.GOLD
+    const val WHITE = org.cartridgeui.Cart.WHITE
+    const val ERROR = org.cartridgeui.Cart.ERROR
 
-    private val LANES = intArrayOf(
-        0xFF5FE0B7.toInt(), 0xFF5AB6FF.toInt(), 0xFFFF6FA8.toInt(), 0xFFFF9A4D.toInt(),
-        0xFFB6E05F.toInt(), 0xFFB08CFF.toInt(), 0xFF5FD6E6.toInt(), 0xFFE0C890.toInt(),
-    )
-
-    fun lane(i: Int): Int = LANES[i.mod(LANES.size)]
+    fun lane(i: Int): Int = org.cartridgeui.Cart.lane(i)
 
     fun mix(a: Int, b: Int, t: Float): Int = Palette.mix(a, b, t)
 
     /** Rows of the header strip at the top of a view and of the footer every pane ends with. */
-    const val HEADER = 18
-    const val FOOTER = 14
+    const val HEADER = org.cartridgeui.Cart.HEADER
+    const val FOOTER = org.cartridgeui.Cart.FOOTER
 
     /** The smallest canvas a screen is designed for; [Px.begin] never picks a scale that leaves less. */
-    const val MIN_WIDTH = 320
-    const val MIN_HEIGHT = 240
+    const val MIN_WIDTH = org.cartridgeui.Cart.MIN_WIDTH
+    const val MIN_HEIGHT = org.cartridgeui.Cart.MIN_HEIGHT
 }
 
 /**

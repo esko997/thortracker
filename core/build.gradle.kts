@@ -45,7 +45,8 @@ kotlin {
         commonMain {
             kotlin.srcDir(generateBuildInfo)
             dependencies {
-                // api: @Serializable model classes expose generated serializers to frontends.
+                // api: shared Cartridge palette/font/primitives and @Serializable model classes.
+                api("org.cartridgeui:cartridge-ui:0.1.0")
                 api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
             }
         }
