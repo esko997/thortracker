@@ -30,7 +30,11 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -258,8 +262,20 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
         }
     }
 
+    private val backInvokedCallback: Any? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        OnBackInvokedCallback {
+            routeKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+            routeKey(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
+        }
+    } else null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            (backInvokedCallback as? OnBackInvokedCallback)?.let {
+                onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, it)
+            }
+        }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemBars()
         workspace = WorkspaceStore(this)
@@ -382,8 +398,17 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
     }
 
     private fun hideSystemBars() {
-        // Keep system bars outside the editor/dock; the IME resizes instead of covering controls.
-        window.decorView.systemUiVisibility = 0
+        // Keep system bars outside the editor/dock; on API 35+ edge-to-edge insets pad Host.root directly.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            window.decorView.requestApplyInsets()
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            @Suppress("DEPRECATION")
+            window.setDecorFitsSystemWindows(true)
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = 0
+        }
+        @Suppress("DEPRECATION")
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         if (::panes.isInitialized) applySystemBarIcons(window)
     }
@@ -392,7 +417,12 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
         super.onResume()
         active = true
         hideSystemBars()
-        registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val batteryFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(batteryReceiver, batteryFilter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(batteryReceiver, batteryFilter)
+        }
         syncControllers()
         updateSecondary()
         refresh()
@@ -421,6 +451,11 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
     }
 
     override fun onDestroy() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            (backInvokedCallback as? OnBackInvokedCallback)?.let {
+                onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)
+            }
+        }
         displays.unregisterDisplayListener(this)
         inputDevices.unregisterInputDeviceListener(this)
         main.removeCallbacksAndMessages(null)
@@ -826,16 +861,28 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
 
     private fun applyWindowPalette(target: android.view.Window) {
         target.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(palette.BG))
-        target.statusBarColor = palette.BG
-        target.navigationBarColor = palette.BG
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            @Suppress("DEPRECATION")
+            target.statusBarColor = palette.BG
+            @Suppress("DEPRECATION")
+            target.navigationBarColor = palette.BG
+        }
         applySystemBarIcons(target)
     }
 
     private fun applySystemBarIcons(target: android.view.Window) {
-        val light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-        target.decorView.systemUiVisibility = if (palette === Palette.PAPER)
-            target.decorView.systemUiVisibility or light
-        else target.decorView.systemUiVisibility and light.inv()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            target.insetsController?.setSystemBarsAppearance(if (palette === Palette.PAPER) mask else 0, mask)
+        } else {
+            @Suppress("DEPRECATION")
+            val light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            @Suppress("DEPRECATION")
+            target.decorView.systemUiVisibility = if (palette === Palette.PAPER)
+                target.decorView.systemUiVisibility or light
+            else target.decorView.systemUiVisibility and light.inv()
+        }
     }
 
     /**
@@ -1718,6 +1765,15 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
             root.addView(chip, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
             root.addView(toolbar, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
             root.addView(popup, FrameLayout.LayoutParams(-1, -1))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                root.setOnApplyWindowInsetsListener { v, insets ->
+                    val bars = insets.getInsets(
+                        WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()
+                    )
+                    v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                    WindowInsets.CONSUMED
+                }
+            }
             applyPalette(palette)
             (if (index == 0) window else secondary?.window)?.let(::applyWindowPalette)
             touchShell?.dockShown = !controllerConnected

@@ -18,7 +18,7 @@ android {
     defaultConfig {
         applicationId = "org.thortracker"
         minSdk = 26
-        targetSdk = 32
+        targetSdk = 35
         versionCode = 67
         versionName = "1.3.0"
         testApplicationId = "org.thortracker.test"
@@ -27,7 +27,7 @@ android {
         externalNativeBuild {
             cmake {
                 cppFlags += "-std=c++17"
-                arguments += "-DANDROID_STL=c++_static"
+                arguments += listOf("-DANDROID_STL=c++_static", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON")
             }
         }
     }
@@ -50,10 +50,6 @@ android {
         debug {
             signingConfigs.findByName("release")?.let { signingConfig = it }
         }
-    }
-    lint {
-        // Sideloaded on handhelds, not published on Google Play; targetSdk 32 is the tested runtime behaviour.
-        disable += "ExpiredTargetSdkVersion"
     }
 }
 dependencies {
