@@ -10,7 +10,7 @@ plugins {
 val signingDir = providers.gradleProperty("thortrackerSigningDir").orNull?.let(::file)
 android {
     namespace = "org.thortracker"
-    compileSdk = 35
+    compileSdk = 36
     ndkVersion = "27.0.12077973"
     externalNativeBuild {
         cmake { path = file("src/main/cpp/CMakeLists.txt") }
@@ -18,7 +18,7 @@ android {
     defaultConfig {
         applicationId = "org.thortracker"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 67
         versionName = "1.3.0"
         testApplicationId = "org.thortracker.test"

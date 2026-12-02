@@ -412,7 +412,7 @@ Projects use versioned `.thor` documents; each sound system runs its own native 
 
 ## Build from source
 
-Requires **JDK 17**, **Android SDK platform 35**, build tools, **NDK `27.0.12077973`** and **CMake `3.22.1`** (Gradle 8.9 wrapper included; set `ANDROID_HOME`).
+Requires **JDK 17**, **Android SDK platform 36**, build tools, **NDK `27.0.12077973`** and **CMake `3.22.1`** (Gradle 8.11.1 wrapper included; set `ANDROID_HOME`).
 
 ```sh
 ./tools/build.sh                    # builds app/build/outputs/apk/debug/app-debug.apk

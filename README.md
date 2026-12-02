@@ -34,7 +34,7 @@ See [Download & install](https://esko997.github.io/thortracker/downloads/) for u
 
 ### Android
 
-Requires **JDK 17**, **Android SDK platform 35**, build tools, **NDK 27.0.12077973** and **CMake 3.22.1** (`ANDROID_HOME` set; Gradle wrapper included):
+Requires **JDK 17**, **Android SDK platform 36**, build tools, **NDK 27.0.12077973** and **CMake 3.22.1** (`ANDROID_HOME` set; Gradle wrapper included):
 
 ```sh
 ./tools/build.sh assembleDebug                  # app/build/outputs/apk/debug/app-debug.apk
