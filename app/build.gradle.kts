@@ -10,7 +10,7 @@ plugins {
 val signingDir = providers.gradleProperty("thortrackerSigningDir").orNull?.let(::file)
 android {
     namespace = "org.thortracker"
-    compileSdk = 35
+    compileSdk = 36
     ndkVersion = "27.0.12077973"
     externalNativeBuild {
         cmake { path = file("src/main/cpp/CMakeLists.txt") }
@@ -18,16 +18,16 @@ android {
     defaultConfig {
         applicationId = "org.thortracker"
         minSdk = 26
-        targetSdk = 32
-        versionCode = 67
-        versionName = "1.3.0"
+        targetSdk = 36
+        versionCode = 68
+        versionName = "1.3.1"
         testApplicationId = "org.thortracker.test"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         externalNativeBuild {
             cmake {
                 cppFlags += "-std=c++17"
-                arguments += "-DANDROID_STL=c++_static"
+                arguments += listOf("-DANDROID_STL=c++_static", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON")
             }
         }
     }
@@ -50,10 +50,6 @@ android {
         debug {
             signingConfigs.findByName("release")?.let { signingConfig = it }
         }
-    }
-    lint {
-        // Sideloaded on handhelds, not published on Google Play; targetSdk 32 is the tested runtime behaviour.
-        disable += "ExpiredTargetSdkVersion"
     }
 }
 dependencies {

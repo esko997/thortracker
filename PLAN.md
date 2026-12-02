@@ -1,5 +1,10 @@
 # Thor Tracker — release and roadmap
 
+**1.3.1/code 68:** Targets Android 16 (`compileSdk`/`targetSdk` 36) with 16 KB native
+ELF page alignment, API 35+ edge-to-edge insets, predictive back support, and an
+experimental `aarch64` Linux AppImage alongside tightened user documentation. See the
+[1.3.1 release notes](docs/VERIFICATION.md).
+
 **1.3.0/code 67:** Cartridge is the fresh-install default look (Cartridge basic on Brick),
 `L2+R2` opens the Views menu with hold-chord overlays, and every chip and Studio instrument
 editor uses spatial D-pad navigation with `L1/R1` instrument stepping. See the

@@ -1,4 +1,19 @@
-# Thor Tracker verification — 2026-11-30
+# Thor Tracker verification — 2026-12-02
+
+## 1.3.1 — Android 16 (SDK 36) support and experimental ARM64 Linux build
+
+- **Android 16 (API 36) target and 16 KB page alignment:** Updates `compileSdk` and
+  `targetSdk` from 32 to **36** with NDK 16 KB ELF page alignment (`0x4000`) to clear
+  modern Android install warnings and meet Google Play requirements.
+- **Edge-to-edge and predictive back:** Applies `WindowInsets` (`systemBars`,
+  `displayCutout`, `ime`) padding on Android 15+, uses `WindowInsetsController` for
+  status/navigation bar icons on Android 11+, and routes predictive back gestures via
+  `OnBackInvokedCallback` on Android 13+. Existing Android 8–14 handheld layout is
+  unchanged.
+- **Experimental ARM64 Linux AppImage:** Adds `thor-tracker-1.3.1-aarch64.AppImage`
+  (single-screen, controller-only SDL3 build for ARM64 Linux handhelds such as ArmadaOS).
+- **Streamlined documentation:** Tightened the manual, site pages and README for faster
+  reading.
 
 ## 1.3.0 — Cartridge default, Views menu and spatial controls
 
