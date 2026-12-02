@@ -419,7 +419,8 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
         hideSystemBars()
         val batteryFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(batteryReceiver, batteryFilter, Context.RECEIVER_NOT_EXPORTED)
+            // Protected system sticky broadcast: Android 13+ drops delivery unless RECEIVER_EXPORTED is specified.
+            registerReceiver(batteryReceiver, batteryFilter, Context.RECEIVER_EXPORTED)
         } else {
             registerReceiver(batteryReceiver, batteryFilter)
         }
