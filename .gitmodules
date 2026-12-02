@@ -1,0 +1,3 @@
+[submodule "libs/cartridge-ui"]
+	path = libs/cartridge-ui
+	url = https://github.com/esko997/cartridge-ui.git
