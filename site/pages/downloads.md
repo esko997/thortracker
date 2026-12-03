@@ -1,12 +1,12 @@
 # Download & install
 
-Download **1.3.1** from [GitHub Releases](https://github.com/esko997/thortracker/releases/tag/v1.3.1). Each package includes a `.sha256` checksum file.
+Download **1.3.2** from [GitHub Releases](https://github.com/esko997/thortracker/releases/tag/v1.3.2). Each package includes a `.sha256` checksum file.
 
 | Device | Release asset | Setup |
 | --- | --- | --- |
 | Android 8+ (`arm64-v8a` / `x86_64`) | `thor-tracker-<version>.apk` | Sideload the APK; see Android below. |
 | Steam Deck / x86_64 Linux | `thor-tracker-<version>-x86_64.AppImage` | `chmod +x` and run (or add to Steam). |
-| ARM64 Linux / ArmadaOS *(experimental)* | `thor-tracker-<version>-aarch64.AppImage` | `chmod +x` and run (single-screen, controller-only). |
+| ARM64 Linux / ArmadaOS *(experimental)* | `thor-tracker-<version>-aarch64.AppImage` | `chmod +x` and run (single-screen SDL3 build). |
 | Brick Hammer / NextUI (`tg5040`) | `thor-tracker-<version>-brick-nextui.zip` | Extract at the SD-card root. |
 | Brick Pak Store format | `ThorTracker.pak.zip` | Extract **inside** `Tools/tg5040/ThorTracker.pak/` (not SD root). |
 

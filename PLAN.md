@@ -1,5 +1,11 @@
 # Thor Tracker — release and roadmap
 
+**1.3.2/code 69:** Adds PC tracker keyboard mode (two-octave QWERTY piano, FT2/Furnace
+`Space` Edit/Jam gate and `Enter` transport, direct hex/effect typing, F-key views,
+built-in shortcut sheet and menu toggle) and a resizable desktop window (`F11` /
+`Alt+Enter` fullscreen) to the Linux SDL3 AppImages (`x86_64` and `aarch64`), isolated
+from Android and Brick. See the [1.3.2 release notes](docs/VERIFICATION.md).
+
 **1.3.1/code 68:** Targets Android 16 (`compileSdk`/`targetSdk` 36) with 16 KB native
 ELF page alignment, API 35+ edge-to-edge insets, predictive back support, and an
 experimental `aarch64` Linux AppImage alongside tightened user documentation. See the

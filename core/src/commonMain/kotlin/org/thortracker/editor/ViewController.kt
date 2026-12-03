@@ -666,6 +666,219 @@ class ViewController(val session: EditorSession, var state: ViewState) {
         return true
     }
 
+    /**
+     * Direct chromatic note entry at [semitoneOffset] above C of the current octave (e.g. a PC piano keyboard).
+     * Always auditions the note when in range; writes and advances by [EditorSession.step] only when [write] is true
+     * (in Pattern view on the note field, or in Keyboard view).
+     */
+    fun enterPatternNote(semitoneOffset: Int, write: Boolean): Boolean {
+        normalise()
+        val note = octaveNote(state.octave) + semitoneOffset
+        if (state.kind == ViewKind.KEYBOARD) {
+            if (note !in system.noteRange) {
+                session.note(if (note < system.noteRange.first) "Below ${system.noteName(system.noteRange.first)}, the lowest note"
+                    else "Above ${system.noteName(system.noteRange.last)}, the highest note")
+                return false
+            }
+            if (semitoneOffset in 0 until KEYS) state.kbKey = semitoneOffset
+            keyHeld = true
+            playKey(note)
+            sampleNote(state.channel, note, keyboardSound())
+            if (write) writeFromKeyboard(note)
+            return true
+        }
+        if (state.kind != ViewKind.PATTERN || systemView() != null || state.scalePanel) return false
+        if (note !in system.noteRange) {
+            session.note(if (note < system.noteRange.first) "Below ${system.noteName(system.noteRange.first)}, the lowest note"
+                else "Above ${system.noteName(system.noteRange.last)}, the highest note")
+            return false
+        }
+        val ch = state.channel
+        val ins = pen(bankOf(ch))
+        val map = tuningFor(ch)
+        if (map != null) {
+            val pitch = map.nearest(note, 0).takeIf { it >= 0 }?.let { map.pitches[it] } ?: run {
+                session.note("No degree of ${map.tuning.name} is reachable")
+                return false
+            }
+            if (write && state.field == 0) {
+                if (!writeTuned(cell, pitch, ins, map)) return false
+                advance(session.step)
+                publishPattern()
+            } else {
+                startAudition(ch, pitch.note, ins, pitch.detune)
+                session.note("${map.tuning.name}: ${map.label(pitch)}  ${system.noteName(pitch.note)}${if (pitch.detune > 0) " +${pitch.detune}" else ""}")
+            }
+            return true
+        }
+        if (write && state.field == 0) {
+            if (!assignmentAllowed(ch, note, ins)) return false
+            write(cell.copy(note = note, instrument = ins))
+            lastNote[ch] = note
+            startAudition(ch, note, ins)
+            if (system.cellProblem(song, ch, cell) == null) sampleNote(ch, note, ins)
+            advance(session.step)
+            publishPattern()
+        } else {
+            startAudition(ch, note, ins)
+            sampleNote(ch, note, ins)
+        }
+        return true
+    }
+
+    /** Stops a direct-entry note audition without disturbing a held gamepad Edit or Listen. */
+    fun releaseAuditionNote() {
+        keyHeld = false
+        if (!editHeld && !auditionHeld) stopAudition()
+    }
+
+    /** Direct note-off (`OFF`) entry on the Pattern note column (or Keyboard write cursor), advancing by step. */
+    fun enterPatternNoteOff(): Boolean {
+        normalise()
+        if (state.kind == ViewKind.KEYBOARD) {
+            writeFromKeyboard(Cell.CUT)
+            return true
+        }
+        if (state.kind != ViewKind.PATTERN || systemView() != null || state.scalePanel || state.field != 0) return false
+        val c = cell
+        if (c.hasEffect && system.offEffect != null) {
+            session.note("Clear this row's effect first: OFF uses the effect slot (as ${system.offEffect})")
+            return false
+        }
+        write(if (multiColumn()) c.copy(note = Cell.CUT, instrument = 0) else Cell(note = Cell.CUT))
+        session.note(system.help.offEntered)
+        advance(session.step)
+        publishPattern()
+        return true
+    }
+
+    /**
+     * Direct character entry on Pattern sound (`0-9`/`A-F`), effect type (`0-9`/`A-Z`), or effect value (`0-9`/`A-F`)
+     * fields. Sound and effect-value fields shift hex nibbles in so both 1-digit and 2-digit values work naturally.
+     */
+    fun enterPatternEffectChar(ch: Char): Boolean {
+        normalise()
+        if (state.kind != ViewKind.PATTERN || systemView() != null || state.scalePanel) return false
+        val upper = ch.uppercaseChar()
+        val hex = when (upper) {
+            in '0'..'9' -> upper - '0'
+            in 'A'..'F' -> upper - 'A' + 10
+            else -> -1
+        }
+        val c = cell
+        val channel = state.channel
+        val bank = bankOf(channel)
+        return when (state.field) {
+            0 -> false
+            1 -> {
+                if (hex < 0) return false
+                if (c.note < 0) {
+                    session.note("Sounds start with a note: enter a note on this row first")
+                    return false
+                }
+                val maxSlots = slots(bank)
+                val shifted = ((c.instrument and 0x0F) shl 4) or hex
+                val next = when {
+                    shifted in 1..maxSlots && system.cellProblem(song, channel, Cell(note = c.note, instrument = shifted)) == null -> shifted
+                    hex in 1..maxSlots -> hex
+                    hex == 0 -> 0
+                    else -> return false
+                }
+                if (next == 0) {
+                    write(c.copy(instrument = 0))
+                    publishPattern()
+                    return true
+                }
+                if (!assignmentAllowed(channel, c.note, next)) return false
+                write(c.copy(instrument = next))
+                setPen(bank, next)
+                state.instrument = next
+                publishPattern()
+                true
+            }
+            else -> {
+                val col = cursorColumn()
+                if (offTakesSlot(c, col)) {
+                    session.note(offSlotTaken())
+                    return false
+                }
+                if (!isValueField(state.field)) {
+                    val spec = system.effectsFor(channel).firstOrNull { it.char == upper }
+                    if (spec == null) {
+                        if (upper in '0'..'9' || upper in 'A'..'Z') session.note("No effect '$upper' on ${system.channels[channel].name}")
+                        return false
+                    }
+                    val param = c.effectParam(col)
+                    write(c.withEffect(col, spec.code, param))
+                    lastEffect[effectKey(channel, col)] = spec.code to param
+                    state.chosenArpeggio = if (spec.code == ZERO_EFFECT && param == 0) cursorKey() else -1
+                    effectNote(col)
+                    publishPattern()
+                    true
+                } else {
+                    if (hex < 0) return false
+                    val code = c.effectCode(col)
+                    val param = ((c.effectParam(col) and 0x0F) shl 4) or hex
+                    write(c.withEffect(col, code, param))
+                    lastEffect[effectKey(channel, col)] = code to param
+                    if (code == ZERO_EFFECT && param == 0) state.chosenArpeggio = cursorKey()
+                    effectNote(col)
+                    publishPattern()
+                    true
+                }
+            }
+        }
+    }
+
+    /** Clears the marked block or active Pattern field to blank without inserting `OFF`. */
+    fun clearPatternCell(): Boolean {
+        normalise()
+        if (state.kind != ViewKind.PATTERN || systemView() != null || state.scalePanel) return false
+        if (state.mark) {
+            session.clearBlock(pattern, block())
+            state.mark = false
+            publishPattern()
+            return true
+        }
+        val c = cell
+        when (state.field) {
+            0 -> if (c.note != Cell.EMPTY || c.instrument != 0) write(c.copy(note = Cell.EMPTY, instrument = 0))
+            1 -> if (c.instrument != 0) write(c.copy(instrument = 0))
+            else -> {
+                val col = cursorColumn()
+                if (hasEffectAt(c, col) || chosenArpeggio()) {
+                    write(c.withEffect(col, 0, 0))
+                    state.chosenArpeggio = -1
+                }
+            }
+        }
+        publishPattern()
+        return true
+    }
+
+    /** Moves the Pattern cursor by [delta] rows (crossing orders cleanly), e.g. PageUp/PageDown ±16. */
+    fun pagePatternRows(delta: Int): Boolean {
+        normalise()
+        if (state.kind != ViewKind.PATTERN || systemView() != null || state.scalePanel || delta == 0) return false
+        if (markHeld) markUsed = true
+        moveRows(delta)
+        publishPattern()
+        return true
+    }
+
+    /** Steps the Pattern view to the previous/next song order without requiring a held Clear chord. */
+    fun stepOrder(delta: Int): Boolean {
+        normalise()
+        if (state.kind != ViewKind.PATTERN || systemView() != null || state.scalePanel || delta == 0) return false
+        val next = (state.order + delta).coerceIn(0, song.orders.size - 1)
+        if (next == state.order) return false
+        state.order = next
+        state.row = state.row.coerceAtMost(song.rowCount(pattern) - 1)
+        state.mark = false
+        publishPattern()
+        return true
+    }
+
     private fun patternDirection(dx: Int, dy: Int) {
         when {
             editHeld -> { editUsed = true; adjustCell(dx, dy) }

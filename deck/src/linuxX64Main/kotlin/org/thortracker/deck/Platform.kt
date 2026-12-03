@@ -8,15 +8,13 @@ import sdl3.*
 /** SDL3 owns only window, input and presentation; the tracker host is shared with Brick. */
 class Platform(width: Int, height: Int, fullscreen: Boolean) {
     init { check(SDL_Init(SDL_INIT_VIDEO or SDL_INIT_AUDIO or SDL_INIT_GAMEPAD)) { SDL_GetError()?.toKString() ?: "SDL init failed" } }
+    private var isFullscreen = fullscreen
     private val window = SDL_CreateWindow("Thor Tracker", width, height,
-        (if (fullscreen) SDL_WINDOW_FULLSCREEN else 0uL) or SDL_WINDOW_HIGH_PIXEL_DENSITY)
+        (if (fullscreen) SDL_WINDOW_FULLSCREEN else SDL_WINDOW_RESIZABLE) or SDL_WINDOW_HIGH_PIXEL_DENSITY)
         ?: error("window: ${SDL_GetError()?.toKString()}")
     val renderer = SDL_CreateRenderer(window, null) ?: error("renderer: ${SDL_GetError()?.toKString()}")
-    val output = memScoped {
-        val w = alloc<IntVar>(); val h = alloc<IntVar>()
-        SDL_GetRenderOutputSize(renderer, w.ptr, h.ptr)
-        Output(w.value, h.value)
-    }
+    var output = readOutput()
+        private set
     private val gamepads = mutableMapOf<Int, CPointer<cnames.structs.SDL_Gamepad>>()
     private val event = nativeHeap.alloc<SDL_Event>()
     val audioDriver get() = SDL_GetCurrentAudioDriver()?.toKString() ?: "none"
@@ -24,6 +22,17 @@ class Platform(width: Int, height: Int, fullscreen: Boolean) {
     init {
         SDL_SetRenderVSync(renderer, 1)
         println("SDL ${SDL_GetVersion()} $videoDriver/$audioDriver")
+    }
+    private fun readOutput(): Output = memScoped {
+        val w = alloc<IntVar>(); val h = alloc<IntVar>()
+        SDL_GetRenderOutputSize(renderer, w.ptr, h.ptr)
+        Output(w.value.coerceAtLeast(1), h.value.coerceAtLeast(1))
+    }
+    private fun refreshOutput() { output = readOutput() }
+    fun toggleFullscreen() {
+        isFullscreen = !isFullscreen
+        SDL_SetWindowFullscreen(window, isFullscreen)
+        refreshOutput()
     }
     fun ticks(): ULong = SDL_GetTicks()
     fun textInput(enabled: Boolean) { if (enabled) SDL_StartTextInput(window) else SDL_StopTextInput(window) }
@@ -48,7 +57,8 @@ class Platform(width: Int, height: Int, fullscreen: Boolean) {
                 }
                 SDL_EVENT_GAMEPAD_REMOVED -> { gamepads.remove(e.gdevice.which.toInt())?.let { SDL_CloseGamepad(it) }; app.focusChanged() }
                 SDL_EVENT_GAMEPAD_REMAPPED -> app.focusChanged()
-                SDL_EVENT_WINDOW_FOCUS_LOST, SDL_EVENT_WINDOW_FOCUS_GAINED -> app.focusChanged()
+                SDL_EVENT_WINDOW_RESIZED, SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED -> refreshOutput()
+                SDL_EVENT_WINDOW_FOCUS_LOST, SDL_EVENT_WINDOW_FOCUS_GAINED -> { DesktopKeyboard.reset(app); app.focusChanged() }
                 SDL_EVENT_GAMEPAD_BUTTON_DOWN, SDL_EVENT_GAMEPAD_BUTTON_UP ->
                     Pad.code(e.gbutton.button.toInt())?.let { app.button(it, e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) }
                 SDL_EVENT_GAMEPAD_AXIS_MOTION -> {
@@ -64,18 +74,32 @@ class Platform(width: Int, height: Int, fullscreen: Boolean) {
                 SDL_EVENT_TEXT_INPUT -> e.text.text?.toKString()?.let(app::type)
                 SDL_EVENT_KEY_DOWN, SDL_EVENT_KEY_UP -> {
                     val down = e.type == SDL_EVENT_KEY_DOWN
+                    val mod = e.key.mod.toUInt()
                     if (app.fieldFocused) {
                         if (down) when (e.key.key) {
                             SDLK_BACKSPACE -> app.editText(67)
                             SDLK_RETURN, SDLK_KP_ENTER -> app.editText(Keys.ENTER)
                             SDLK_ESCAPE -> app.editText(Keys.ESCAPE)
                         }
-                    } else if (!e.key.repeat) Pad.keyboardCode(e.key.key)?.let { app.button(it, down) }
+                    } else if (app.popups.top?.capture != null) {
+                        if (!e.key.repeat) Pad.keyboardCode(e.key.key)?.let { app.button(it, down) }
+                    } else if (app.shell.pcKeyboardMode) {
+                        DesktopKeyboard.handleKey(e.key.key, mod, down, e.key.repeat, app)
+                    } else if (!e.key.repeat) {
+                        if (down && (e.key.key == SDLK_F11 ||
+                                ((e.key.key == SDLK_RETURN || e.key.key == SDLK_KP_ENTER) && (mod and SDL_KMOD_ALT) != 0u))) {
+                            toggleFullscreen()
+                        } else {
+                            Pad.keyboardCode(e.key.key)?.let { app.button(it, down) }
+                        }
+                    }
                 }
             }
         }
     }
     companion object { const val NAME = "Steam Deck / desktop Linux"; const val WIDTH = 1280; const val HEIGHT = 800; const val DENSITY = 1.5f
+        const val DEFAULT_FULLSCREEN = false
+        const val SUPPORTS_PC_KEYBOARD = true
         /** The colour theme a fresh install starts with: full Cartridge. */
         const val DEFAULT_THEME = "cartridge" }
 }

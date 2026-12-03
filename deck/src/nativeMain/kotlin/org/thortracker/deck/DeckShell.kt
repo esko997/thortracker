@@ -63,6 +63,10 @@ class DeckShell(
     private var savedThemeId: String? = null
     private val zoomFile = "$data/zoom"
     private var savedZoom = org.thortracker.editor.PaneZoom.NORMAL
+    private val keyboardModeFile = "$data/keyboard-mode"
+    /** Desktop SDL3 keyboard mode: true = PC tracker shortcuts/piano, false = gamepad-emulated keys (Z/X/A/S). */
+    var pcKeyboardMode: Boolean = Platform.SUPPORTS_PC_KEYBOARD
+        private set
     /** Where a WAV export renders before it moves to its destination (removed when the export ends, and at startup). */
     private val wavSpool = "$data/wav-export.wav.part"
     /** Device firmware the user imports (the YM2608 rhythm ROM of the NES EPSM and OPNA drums): kept here, never in projects or exports. */
@@ -90,6 +94,9 @@ class DeckShell(
         pane.palette = workspace.palette
         savedZoom = org.thortracker.editor.PaneZoom.fromStored(Files.readText(zoomFile))
         pane.state.zoom = savedZoom
+        if (Platform.SUPPORTS_PC_KEYBOARD) {
+            pcKeyboardMode = Files.readText(keyboardModeFile)?.trim() != "gamepad"
+        }
         remove(wavSpool)   // a render the last run did not live to finish
         Files.readText(keymapFile)?.let { text -> runCatching { Keymap.fromJson(text) }.getOrNull() }?.let { applyKeymap(it, null) }
         loadRhythmRom()
@@ -580,7 +587,68 @@ class DeckShell(
             "Import it again (${RhythmRomMenu.LABEL} in the menu)")
     }
 
-    override fun extraMenuItems(): List<Pair<String, () -> Unit>> = listOf("Quit" to quit)
+    override fun extraMenuItems(): List<Pair<String, () -> Unit>> = buildList {
+        if (Platform.SUPPORTS_PC_KEYBOARD) {
+            add("Keyboard mode: ${if (pcKeyboardMode) "PC tracker" else "Gamepad keys"}" to ::toggleKeyboardMode)
+            add("PC keyboard shortcuts" to ::showPcKeyboardShortcuts)
+        }
+        add("Quit" to quit)
+    }
+
+    private fun toggleKeyboardMode() {
+        pcKeyboardMode = !pcKeyboardMode
+        Files.write(keyboardModeFile, (if (pcKeyboardMode) "pc-tracker" else "gamepad").encodeToByteArray())
+        input.reset()
+        pane.cancelInteraction()
+        status(
+            if (pcKeyboardMode) "Keyboard: PC tracker (Space edits, Enter plays, F1 menu)"
+            else "Keyboard: Gamepad keys (Z/X/A/S, Space plays)"
+        )
+    }
+
+    private fun showPcKeyboardShortcuts() {
+        popups.show(
+            PopupSpec(
+                title = "PC keyboard shortcuts",
+                message = "Physical gamepads work at all times. Switch to Gamepad keys in the menu for Z/X/A/S.",
+                items = listOf(
+                    PopupItem.heading("Transport & mode"),
+                    PopupItem("Space", value = "Toggle Edit / Jam mode"),
+                    PopupItem("Enter / Shift+Enter", value = "Play or stop / from cursor"),
+                    PopupItem("Ctrl+L", value = "Loop pattern"),
+                    PopupItem.heading("Pattern notes & hex"),
+                    PopupItem("Z..M & Q..P", value = "2-octave piano (auditions in Jam)"),
+                    PopupItem("1 or `", value = "Note OFF (Edit mode)"),
+                    PopupItem("0-9 / A-Z", value = "Sound, effect & param (Edit mode)"),
+                    PopupItem("Delete / Backspace", value = "Clear cell or selection"),
+                    PopupItem("[ / ]  (or Num / *)", value = "Octave down / up"),
+                    PopupItem("- / =", value = "Entry step cycle"),
+                    PopupItem("Alt+Arrows", value = "Nudge note / sound / effect"),
+                    PopupItem.heading("Navigation & blocks"),
+                    PopupItem("Arrows / Tab", value = "Move / next channel (Shift prev)"),
+                    PopupItem("PgUp / PgDn / Home / End", value = "±16 rows / pattern start & end"),
+                    PopupItem("Ctrl+Arrows", value = "±16 rows / prev & next order"),
+                    PopupItem("Shift+Arrows / Ctrl+B", value = "Select block / toggle mark"),
+                    PopupItem("Ctrl+C / X / V / D", value = "Copy / cut / paste / duplicate"),
+                    PopupItem("Ctrl+Z / Y", value = "Undo / redo"),
+                    PopupItem("Insert / Shift+Del", value = "Insert / delete row"),
+                    PopupItem("Ctrl+G / Ctrl+K", value = "Pattern panel / collapse lane"),
+                    PopupItem.heading("Views, files & window"),
+                    PopupItem("F1 / Esc", value = "Menu / close or unmark"),
+                    PopupItem("F2..F8 / F9", value = "Pattern..Help / Views menu"),
+                    PopupItem("Ctrl+S / Ctrl+O", value = "Save / Open project"),
+                    PopupItem("Ctrl+= / - / 0", value = "Zoom in / out / reset"),
+                    PopupItem("F11 or Alt+Enter", value = "Toggle fullscreen"),
+                    PopupItem.heading("Instrument / Song / Wave / Sketch"),
+                    PopupItem("Space / Shift+Arrows", value = "Activate / adjust control"),
+                    PopupItem("A (hold) / - =", value = "Audition / step value"),
+                    PopupItem.dismiss(),
+                ),
+                selected = 1,
+            ),
+            0,
+        )
+    }
 
     private companion object {
         /** Structural decode only, on demand and off the frame thread; never silently drop broken files. */
