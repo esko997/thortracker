@@ -1,5 +1,28 @@
 # Thor Tracker verification — 2026-12-02
 
+## 1.3.2 — PC tracker keyboard and resizable desktop window
+
+- **PC tracker keyboard mode for Linux (`x86_64` and `aarch64`):** Adds classic
+  FastTracker II / Furnace keyboard entry to the SDL3 desktop AppImages while keeping
+  Android and Trimui Brick unchanged. `Space` toggles **Edit / Jam** mode (starts in
+  Jam mode so stray keypresses audition without overwriting), `Enter` starts/stops
+  playback (`Shift+Enter` / `Ctrl+Enter` from cursor), and `Ctrl+L` loops the pattern.
+- **Two-octave QWERTY piano and direct hex/effect entry:** Play or enter notes across
+  `Z..M` (lower) and `Q..P` (upper), enter `OFF` with `1` or `` ` ``, type sound,
+  effect (`0–9`/`A–Z`), and hex parameter values directly, select blocks with
+  `Shift+Arrows` or `Ctrl+B`, nudge values with `Alt+Arrows`, and switch views with
+  `F2`–`F8` (`F1` menu, `F9` Views menu, `Ctrl+Z/Y/C/X/V/D/S/O`).
+- **Coexistence and built-in reference:** Physical gamepads continue working alongside
+  the keyboard at all times. **Menu → Keyboard mode** switches between **PC tracker**
+  and legacy **Gamepad keys** (`Z`/`X`/`A`/`S`, persisted across restarts), and
+  **Menu → PC keyboard shortcuts** shows the in-app cheat sheet.
+- **Resizable desktop window:** Desktop Linux AppImages now start in a resizable
+  `1280×800` window with **`F11` / `Alt+Enter`** fullscreen toggle (Steam Deck Gaming
+  Mode auto-fullscreens resizable windows).
+- Verified in [PR #80](https://github.com/esko997/thortracker/pull/80) (`:core:jvmTest`
+  including `PatternDirectEntryTest`, `:core:linuxX64Test`, Android unit tests and
+  APK builds, `x86_64` and `aarch64` AppImage offscreen smoke tests, and Brick build).
+
 ## 1.3.1 — Android 16 (SDK 36) support and experimental ARM64 Linux build
 
 - **Android 16 (API 36) target and 16 KB page alignment:** Updates `compileSdk` and
