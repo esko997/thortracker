@@ -47,6 +47,7 @@ class Platform(width: Int, height: Int, fullscreen: Boolean) {
     }
     fun ticks(): ULong = SDL_GetTicks64()
     fun textInput(enabled: Boolean) { if (enabled) SDL_StartTextInput() else SDL_StopTextInput() }
+    fun toggleFullscreen() {}
     fun present() { SDL_RenderPresent(renderer) }
     fun screenshot(): Boolean {
         val image = SDL_CreateRGBSurfaceWithFormat(0u, output.width, output.height, 32, SDL_PIXELFORMAT_ARGB8888)
@@ -107,6 +108,8 @@ class Platform(width: Int, height: Int, fullscreen: Boolean) {
         }
     }
     companion object { const val NAME = "Brick Hammer / NextUI"; const val WIDTH = 1024; const val HEIGHT = 768; const val DENSITY = 2f
+        const val DEFAULT_FULLSCREEN = true
+        const val SUPPORTS_PC_KEYBOARD = false
         /** The colour theme a fresh install starts with: Cartridge basic, which draws nothing at rest. */
         const val DEFAULT_THEME = "cartridge-basic" }
 }

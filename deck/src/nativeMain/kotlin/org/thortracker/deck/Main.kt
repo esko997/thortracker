@@ -57,7 +57,7 @@ fun main(args: Array<String>) {
     val (width, height) = size?.substringBefore('@')?.split('x')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 } ?: listOf(Platform.WIDTH, Platform.HEIGHT)
     val density = size?.substringAfter('@', "")?.toFloatOrNull() ?: Platform.DENSITY
 
-    val platform = Platform(width, height, size == null)
+    val platform = Platform(width, height, if (size != null) false else Platform.DEFAULT_FULLSCREEN)
     val appDir = executableDir()
     check(dd_init(platform.renderer, "$appDir/fonts") == 0) { "fonts missing next to the executable" }
 
@@ -96,7 +96,7 @@ class DeckApp(private val platform: Platform, appDir: String, opened: Song?, den
     val panes = Workspace(listOf(ViewState(kind = ViewKind.PATTERN)))
     val audio = DeckAudio { platform.audioDriver }
     val transport = Transport(session).also { it.audio = audio }
-    private val output = platform.output
+    private val output get() = platform.output
     val pane = PaneView(session, panes.focused, density, SdlSurface(), clock = { platform.ticks().toLong() }, invalidate = {})
     private val popupInk = org.thortracker.ui.Ink(density, pane.surface)
     private val popup = DrawnPopup(popupInk)
@@ -189,6 +189,26 @@ class DeckApp(private val platform: Platform, appDir: String, opened: Song?, den
     }
 
     fun close() { shell.close(); audio.close(); (pane.surface as SdlSurface).close() }
+
+    fun toggleFullscreen() = platform.toggleFullscreen()
+    fun openMenu() = menus.appMenu()
+    fun openViewsMenu() = menus.viewsMenu(::run)
+    fun showView(kind: ViewKind) {
+        pane.cancelInteraction()
+        if (panes.showView(kind, session.song.system.views)) pane.refresh()
+        else Workspace.missingView(kind, session.song.system)?.let(session::note)
+    }
+    fun togglePlay(fromCursor: Boolean) = run(if (fromCursor) Control.PLAY_CURSOR else Control.PLAY_PATTERN)
+    fun toggleLoop() = run(Control.LOOP_PATTERN)
+    fun runControl(control: Control) = run(control)
+    fun stepCycle(delta: Int) {
+        val steps = intArrayOf(0, 1, 2, 4, 8, 16)
+        val idx = steps.indexOf(session.step).let { if (it < 0) 1 else it }
+        val next = steps[(idx + delta).coerceIn(0, steps.lastIndex)]
+        session.step = next
+        session.note("Step: ${if (next == 0) "Stay (0)" else "$next rows"}")
+        pane.refresh()
+    }
 
     fun focusChanged() { repeatCode = 0; input.reset(); pane.cancelInteraction() }
     fun type(text: String) = popup.type(text)

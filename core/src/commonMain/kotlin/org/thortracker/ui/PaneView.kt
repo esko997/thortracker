@@ -313,6 +313,45 @@ class PaneView(
         controller.jumpPatternChannelEdge(last)
     }
 
+    /** Direct chromatic note audition/entry ([ViewController.enterPatternNote]). */
+    fun enterPatternNote(semitoneOffset: Int, write: Boolean): Boolean = input {
+        touchScrolled = false
+        controller.enterPatternNote(semitoneOffset, write)
+    }
+
+    /** Releases a direct-entry note audition ([ViewController.releaseAuditionNote]). */
+    fun releaseAuditionNote() = input { controller.releaseAuditionNote() }
+
+    /** Direct note-off entry ([ViewController.enterPatternNoteOff]). */
+    fun enterPatternNoteOff(): Boolean = input {
+        touchScrolled = false
+        controller.enterPatternNoteOff()
+    }
+
+    /** Direct sound/effect character entry ([ViewController.enterPatternEffectChar]). */
+    fun enterPatternEffectChar(ch: Char): Boolean = input {
+        touchScrolled = false
+        controller.enterPatternEffectChar(ch)
+    }
+
+    /** Direct field/block clear to blank without inserting OFF ([ViewController.clearPatternCell]). */
+    fun clearPatternCell(): Boolean = input {
+        touchScrolled = false
+        controller.clearPatternCell()
+    }
+
+    /** Moves the Pattern cursor by [delta] rows ([ViewController.pagePatternRows]). */
+    fun pagePatternRows(delta: Int): Boolean = input {
+        touchScrolled = false
+        controller.pagePatternRows(delta)
+    }
+
+    /** Steps the Pattern view to an adjacent order ([ViewController.stepOrder]). */
+    fun stepOrder(delta: Int): Boolean = input {
+        touchScrolled = false
+        controller.stepOrder(delta)
+    }
+
     /** Runs view-originated input so the selection it publishes is not followed back onto this pane. */
     internal fun <T> input(block: () -> T): T {
         val before = session.selectionVersion

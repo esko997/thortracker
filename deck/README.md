@@ -16,7 +16,13 @@ For release installation and Steam shortcut setup, see the [manual's Steam Deck 
 ## Controls
 
 - **Gamepad:** same bindings as Android—D-pad moves, hold **A+D-pad** edits, **B** clears, **L2+A/B** undo/redo, **Start** plays/stops, **L2+Y** loops pattern, **R2+A/B/X/Y/↑/→/↓** switches views, **L2+R2** tap opens **Views**, right-stick double-flicks jump to pattern start/end or first/last channel.
-- **Keyboard:** Arrows = D-pad, `Z`/`X`/`A`/`S` = A/B/X/Y, `Space` = Start, `Tab` = Select, `F1` = Menu, `Esc` = Back.
+- **PC tracker keyboard (default on desktop Linux):** classic FastTracker II / Furnace feel alongside physical gamepads:
+  - **Mode & transport:** `Space` toggles **Edit / Jam** mode (starts in Jam mode so stray keys audition without overwriting), `Enter` plays/stops (`Shift+Enter` / `Ctrl+Enter` from cursor), `Ctrl+L` loops pattern.
+  - **Pattern entry:** two-octave QWERTY piano (`Z..M` lower, `Q..P` upper), `1` or `` ` `` enters `OFF`, `0-9` / `A-Z` enter sound, effect, and hex parameter values in Edit mode, `Delete`/`Backspace` clears, `[`/`]` (or Numpad `/` `*`) changes octave, `-`/`=` cycles entry step, `Alt+Arrows` nudges values.
+  - **Navigation & blocks:** `Arrows` move, `Tab`/`Shift+Tab` switches channels, `PageUp`/`PageDown` or `Ctrl+Up/Down` jumps 16 rows, `Ctrl+Left/Right` switches orders, `Home`/`End` jumps pattern edges, `Shift+Arrows` or `Ctrl+B` selects blocks, `Ctrl+C/X/V/D/Z/Y` copy/cut/paste/duplicate/undo/redo, `Insert`/`Shift+Delete` inserts/deletes rows, `Ctrl+G` opens the pattern panel, `Ctrl+K` collapses the channel.
+  - **Views, files & window:** `F1` / `Esc` opens the menu, `F2`–`F8` switch views (`Pattern` through `Help`), `F9` opens **Views**, `Ctrl+S` / `Ctrl+O` save/open, `Ctrl+=` / `-` / `0` zoom, `F11` or `Alt+Enter` toggles fullscreen (starts in a resizable `1280×800` window; Steam Deck Gaming Mode auto-fullscreens).
+  - **Other views (Instrument, Song, Wave, Sketch):** `Arrows` move, `Space` taps/holds Edit, `Shift+Arrows` or `-`/`=` adjust values, `A` (hold) auditions.
+  - Open **Menu → PC keyboard shortcuts** for the built-in cheat sheet, or **Menu → Keyboard mode** to switch back to legacy gamepad-emulated keyboard keys (`Z`/`X`/`A`/`S`, `Space` = Start, `Tab` = Select).
 
 ## Packaging
 
