@@ -779,7 +779,7 @@ class ViewController(val session: EditorSession, var state: ViewState) {
                 val maxSlots = slots(bank)
                 val shifted = ((c.instrument and 0x0F) shl 4) or hex
                 val next = when {
-                    shifted in 1..maxSlots -> shifted
+                    shifted in 1..maxSlots && system.cellProblem(song, channel, Cell(note = c.note, instrument = shifted)) == null -> shifted
                     hex in 1..maxSlots -> hex
                     hex == 0 -> 0
                     else -> return false

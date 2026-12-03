@@ -6,6 +6,7 @@ import org.thortracker.model.Cell
 import org.thortracker.system.gb.GbSystem
 import org.thortracker.system.opl3.Opl3Rules
 import org.thortracker.system.opl3.Opl3System
+import org.thortracker.system.opl3.opl3
 
 class PatternDirectEntryTest {
     @Test fun noteWriteAuditionsWritesAndAdvancesByStep() {
@@ -54,8 +55,14 @@ class PatternDirectEntryTest {
     }
 
     @Test fun instrumentHexShiftsOneAndTwoDigitSlots() {
-        // OPL3 has 64 sound slots (0x01..0x40), supporting 2-digit hex entry.
-        val session = EditorSession(Opl3System.blank())
+        // OPL3 has 64 sound slots (0x01..0x40), supporting 2-digit hex entry when slots are populated,
+        // and falling back cleanly to 1-digit entry when the shifted 2-digit slot is empty.
+        val base = Opl3System.blank()
+        val preset = checkNotNull(base.opl3.instrument(1))
+        val populated = listOf(0x02, 0x03, 0x12, 0x2F, 0x30).fold(base.opl3) { sound, slot ->
+            sound.withInstrument(slot, preset)
+        }
+        val session = EditorSession(base.copy(sound = populated))
         session.setCell(0, 0, 0, Cell(note = 48, instrument = 0))
         val c = ViewController(session, ViewState(field = 1))
 
@@ -63,13 +70,18 @@ class PatternDirectEntryTest {
         assertEquals(0x01, session.song.cellAt(0, 0, 0).instrument)
         assertTrue(c.enterPatternEffectChar('2'))
         assertEquals(0x12, session.song.cellAt(0, 0, 0).instrument)
-        // Shifting 0x2F = 47 is still <= 64.
+        // Shifting 0x2F = 47 is populated and <= 64.
         assertTrue(c.enterPatternEffectChar('f'))
         assertEquals(0x2F, session.song.cellAt(0, 0, 0).instrument)
         // Shifting 0xF3 exceeds 64, so falls back to single digit 0x03.
         assertTrue(c.enterPatternEffectChar('3'))
         assertEquals(0x03, session.song.cellAt(0, 0, 0).instrument)
-        // Typing 0 on 0x03 shifts to 0x30 (48 <= 64), then 0 again clears to 0.
+        // Typing 2 on 0x03 would shift to 0x32 (empty), so falls back to populated single digit 0x02.
+        assertTrue(c.enterPatternEffectChar('2'))
+        assertEquals(0x02, session.song.cellAt(0, 0, 0).instrument)
+        // Typing 3 on 0x02 shifts to 0x23 (empty), falls back to 0x03; then 0 shifts to populated 0x30; then 0 clears.
+        assertTrue(c.enterPatternEffectChar('3'))
+        assertEquals(0x03, session.song.cellAt(0, 0, 0).instrument)
         assertTrue(c.enterPatternEffectChar('0'))
         assertEquals(0x30, session.song.cellAt(0, 0, 0).instrument)
         assertTrue(c.enterPatternEffectChar('0'))
