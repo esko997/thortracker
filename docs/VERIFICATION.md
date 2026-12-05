@@ -1,4 +1,16 @@
-# Thor Tracker verification — 2026-12-02
+# Thor Tracker verification — 2026-12-04
+
+## 1.3.3 — Fix dual-screen startup crash on Android 11–16
+
+- **Fixed dual-screen launch crash (`NullPointerException` in `applySystemBarIcons`):**
+  On Android 11–16 dual-screen devices (such as the Retroid Pocket Duo and AYN Thor),
+  `Presentation.onCreate()` previously called `applyWindowPalette()` →
+  `Window.getInsetsController()` before `setContentView()`, dereferencing a null
+  `DecorView` inside `PhoneWindow.getInsetsController()`. `applyWindowPalette()` now
+  runs immediately after `setContentView()` on both primary and secondary windows, and
+  `applySystemBarIcons()` guards `target.peekDecorView() != null`.
+- Verified in [PR #81](https://github.com/esko997/thortracker/pull/81) (full CI suite
+  plus live dual-screen launch verification on Retroid Pocket Duo running Android 16).
 
 ## 1.3.2 — PC tracker keyboard and resizable desktop window
 
