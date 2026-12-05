@@ -1,5 +1,9 @@
 # Thor Tracker — release and roadmap
 
+**1.3.3/code 70:** Fixes an Android 11–16 dual-screen startup crash (`insetsController`
+NPE before `setContentView()` on the secondary `Presentation` window). See the
+[1.3.3 release notes](docs/VERIFICATION.md).
+
 **1.3.2/code 69:** Adds PC tracker keyboard mode (two-octave QWERTY piano, FT2/Furnace
 `Space` Edit/Jam gate and `Enter` transport, direct hex/effect typing, F-key views,
 built-in shortcut sheet and menu toggle) and a resizable desktop window (`F11` /

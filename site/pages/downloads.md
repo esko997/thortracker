@@ -1,6 +1,6 @@
 # Download & install
 
-Download **1.3.2** from [GitHub Releases](https://github.com/esko997/thortracker/releases/tag/v1.3.2). Each package includes a `.sha256` checksum file.
+Download **1.3.3** from [GitHub Releases](https://github.com/esko997/thortracker/releases/tag/v1.3.3). Each package includes a `.sha256` checksum file.
 
 | Device | Release asset | Setup |
 | --- | --- | --- |
