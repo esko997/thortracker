@@ -489,6 +489,7 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
         // Before the first frame: a handheld's built-in pad must not flash the dock on startup.
         syncControllers()
         setContentView(host.root)
+        applyWindowPalette(window)
     }
 
     private fun updateSecondary() {
@@ -511,6 +512,7 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
                     val host = Host(context, 1)
                     hosts[1] = host
                     setContentView(host.root)
+                    window?.let(::applyWindowPalette)
                 }
                 override fun onWindowFocusChanged(hasFocus: Boolean) {
                     super.onWindowFocusChanged(hasFocus)
@@ -875,7 +877,10 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
                 WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-            target.insetsController?.setSystemBarsAppearance(if (palette === Palette.PAPER) mask else 0, mask)
+            // PhoneWindow.getInsetsController() dereferences mDecor directly and NPEs before setContentView().
+            if (target.peekDecorView() != null) {
+                target.insetsController?.setSystemBarsAppearance(if (palette === Palette.PAPER) mask else 0, mask)
+            }
         } else {
             @Suppress("DEPRECATION")
             val light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
@@ -1776,7 +1781,6 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
                 }
             }
             applyPalette(palette)
-            (if (index == 0) window else secondary?.window)?.let(::applyWindowPalette)
             touchShell?.dockShown = !controllerConnected
             popup.fingerRows = (if (index == 0) touchShell else hosts[0]?.touchShell)?.dockShown == true
             // The chrome draws at this display's pane's pixel size, on its grid; it follows a zoom step or a resize.
