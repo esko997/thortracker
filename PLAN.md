@@ -1,5 +1,10 @@
 # Thor Tracker — release and roadmap
 
+**1.3.4/code 71:** Fixes playback startup failures, playhead freeze during audible
+playback, and note/seek timing across Android AAudio, Deck/Brick SDL3, Transport/UI
+follow logic, and all 19 chip backends. See the
+[1.3.4 release notes](docs/VERIFICATION.md).
+
 **1.3.3/code 70:** Fixes an Android 11–16 dual-screen startup crash (`insetsController`
 NPE before `setContentView()` on the secondary `Presentation` window). See the
 [1.3.3 release notes](docs/VERIFICATION.md).
