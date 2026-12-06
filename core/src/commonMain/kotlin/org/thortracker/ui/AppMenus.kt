@@ -51,6 +51,11 @@ interface MenuHost {
     val modalDisplay: Int
     /** How many displays show panes (2 on the Thor; 1 elsewhere). */
     val displayCount: Int
+    /** True when a second presentation display is detected, or while dual-screen is disabled so it can be re-enabled. */
+    val dualScreenAvailable: Boolean get() = false
+    /** Whether the host may present its second pane on an attached secondary display. */
+    val dualScreenEnabled: Boolean get() = true
+    fun toggleDualScreen() {}
     val keymap: Keymap
 
     /** Re-reads panes, session and workspace palette for every display, and saves workspace preferences. */
@@ -327,6 +332,7 @@ class AppMenus(
             add(PopupItem("Views / layout") { viewOptions(focus) })
             add(PopupItem("Focused view zoom: ${states[focus].zoom.percent}%") { zoomMenu(focus) })
             if (host.displayCount > 1) add(PopupItem("Switch controller focus", action = host::switchFocus))
+            if (host.dualScreenAvailable) add(PopupItem("Dual screen", value = if (host.dualScreenEnabled) "On" else "Off", action = host::toggleDualScreen))
             add(PopupItem("Play from song start") { transport.start(0, 0) })
 
             add(PopupItem.heading("Edit"))

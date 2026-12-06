@@ -169,6 +169,42 @@ class ColourThemeTest {
         Palette.CARTRIDGE.applyCartTheme()
     }
 
+    @Test fun dualScreenToggleAppearsOnlyWhenAvailableAndFlipsState() {
+        val session = EditorSession(GbSystem.blank())
+        val workspace = Workspace(listOf(ViewState(), ViewState(kind = ViewKind.KEYBOARD)))
+        var available = false
+        var enabled = true
+        var toggles = 0
+        val host = Host(
+            refreshed = {},
+            dualAvailable = { available },
+            dualEnabled = { enabled },
+            onToggleDual = { toggles++; enabled = !enabled },
+        )
+        val popups = Popups({ null }, { listOf(0, 1) })
+        val menus = AppMenus(session, workspace, Transport(session), popups, host)
+
+        menus.appMenu()
+        assertFalse("Hidden on single-screen hosts", requireNotNull(popups.top).items.any { it.label == "Dual screen" })
+        popups.closeAll()
+
+        available = true
+        menus.appMenu()
+        val idxOn = requireNotNull(popups.top).items.indexOfFirst { it.label == "Dual screen" }
+        assertTrue(idxOn >= 0)
+        assertEquals("On", requireNotNull(popups.top).items[idxOn].value)
+        popups.choose(idxOn)
+        assertEquals(1, toggles)
+        assertFalse(enabled)
+
+        menus.appMenu()
+        val idxOff = requireNotNull(popups.top).items.indexOfFirst { it.label == "Dual screen" }
+        assertTrue(idxOff >= 0)
+        assertEquals("Off", requireNotNull(popups.top).items[idxOff].value)
+        popups.choose(idxOff)
+        assertEquals(2, toggles)
+        assertTrue(enabled)
+    }
 
     @Test fun rendersCartridgeThemeShots() {
         org.junit.Assume.assumeTrue("Set UI_SHOTS=1 to render theme shots", System.getenv("UI_SHOTS") == "1")
@@ -197,7 +233,7 @@ class ColourThemeTest {
             pane.draw(1280, 800)
             val popup = DrawnPopup(Ink(2f, surface)).also { it.palette = palette }
             val popups = Popups({ popup }, { listOf(0) })
-            val host = Host {}
+            val host = Host(refreshed = {}, dualAvailable = { true }, dualEnabled = { true })
             AppMenus(session, Workspace(listOf(ViewState(), ViewState(kind = ViewKind.KEYBOARD))).also { it.palette = palette }, Transport(session), popups, host).appMenu()
             popup.draw(surface, 1280f, 800f)
             println("theme-shot ${surface.writePng(java.io.File(dir, "${palette.id}-menu.png")).path}")
@@ -205,9 +241,17 @@ class ColourThemeTest {
         Palette.CARTRIDGE.applyCartTheme()
     }
 
-    private class Host(private val refreshed: () -> Unit = {}) : MenuHost {
+    private class Host(
+        private val dualAvailable: () -> Boolean = { false },
+        private val dualEnabled: () -> Boolean = { true },
+        private val onToggleDual: () -> Unit = {},
+        private val refreshed: () -> Unit = {},
+    ) : MenuHost {
         override val modalDisplay = 0
         override val displayCount = 2
+        override val dualScreenAvailable: Boolean get() = dualAvailable()
+        override val dualScreenEnabled: Boolean get() = dualEnabled()
+        override fun toggleDualScreen() = onToggleDual()
         override val keymap = Keymap.DEFAULT
         override fun refresh() = refreshed()
         private fun unexpected(): Nothing = throw AssertionError("Theme selection must not perform document or platform operations")
