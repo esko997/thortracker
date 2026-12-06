@@ -40,6 +40,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import org.thortracker.audio.AuditionLoop
 import org.thortracker.audio.ChipAudio
+import org.thortracker.audio.PlaybackPosition
 import org.thortracker.audio.TrackerAudio
 import org.thortracker.audio.Transport
 import org.thortracker.audio.WavExport
