@@ -452,8 +452,8 @@ internal class FmCartPalette(
     private val colours = IntArray(2 * n) { if (it < n) modulators[it] else carriers[it - n] }
     private fun mix(a: Int, b: Int, t: Float): Int = Cart.mix(a, b, t).let { snap?.invoke(it) ?: it }
     private val fills = IntArray(2 * n) { mix(glass, colours[it], 0.3f) }
-    private val tints = IntArray(2 * n) { Cart.mix(Cart.NIGHT, colours[it], 0.3f) }
-    private val strong = IntArray(2 * n) { Cart.mix(Cart.NIGHT, colours[it], 0.55f) }
+    private val tintsByTheme = Cart.themeTable { IntArray(2 * n) { Cart.mix(Cart.NIGHT, colours[it], 0.3f) } }
+    private val strongByTheme = Cart.themeTable { IntArray(2 * n) { Cart.mix(Cart.NIGHT, colours[it], 0.55f) } }
     private val steps = FmCart.GLOW + 1
     private val lit = IntArray(2 * n * steps) {
         val c = it / steps
@@ -485,7 +485,8 @@ internal class FmCartPalette(
     fun loop(op: Int, carrier: Boolean, feedback: Int): Int = loops[index(op, carrier) * 8 + feedback.coerceIn(0, 7)]
 
     /** The operator's colour laid on the app's night, for the register grid: the bar in a cell, [strong] under the cursor. */
-    fun tint(op: Int, carrier: Boolean, strong: Boolean): Int = (if (strong) this.strong else tints)[index(op, carrier)]
+    fun tint(op: Int, carrier: Boolean, strong: Boolean): Int =
+        (if (strong) strongByTheme else tintsByTheme)[Cart.themeIndex][index(op, carrier)]
 }
 
 /**

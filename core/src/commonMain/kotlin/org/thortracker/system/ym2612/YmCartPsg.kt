@@ -521,7 +521,7 @@ internal class YmCartPsg(host: YmCartSoundPainter) : YmCartPart(host), CartEnvel
             // A noise setting that is not heard now still says which choice it stands at.
             val chosen = macroIndex[i] == k
             p.chip(bx, y + 26, pitch - 1, chosen && on, host.lane, flash)
-            picture(p, i, k, bx + 2, y + 29, pitch - 5, if (chosen && on) Cart.INK else if (on || chosen) Cart.FOG else Cart.SLATE)
+            picture(p, i, k, bx + 2, y + 29, pitch - 5, if (chosen && on) (if (flash) Cart.INK else Cart.ON_ACCENT) else if (on || chosen) Cart.FOG else Cart.SLATE)
         }
     }
 

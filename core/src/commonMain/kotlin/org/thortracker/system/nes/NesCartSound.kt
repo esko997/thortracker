@@ -62,7 +62,7 @@ internal class NesCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         private val SAMPLE_ART = intArrayOf(2, 3, 4, 5, 4, 3, 2, 1, 0, 1, 2, 3)
 
         /** The value of a control that does not apply: as the settings list draws it. */
-        private val OFF_VALUE = Cart.mix(Cart.SLATE, Cart.FOG, 0.45f)
+        private val OFF_VALUE: Int get() = Cart.mix(Cart.SLATE, Cart.FOG, 0.45f)
     }
 
     /** A touch drag on one control of one sound, pinned at touch-down with the geometry it started on. */
@@ -351,7 +351,7 @@ internal class NesCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
                 val bx = cx + k * pitch
                 val chosen = on && index[i] == k
                 p.chip(bx, cy, pitch - 1, chosen, lane, lit)
-                picture(p, spec, k, bx + 3, cy + 3, pitch - 7, 7, if (chosen) Cart.INK else if (on) Cart.FOG else Cart.SLATE)
+                picture(p, spec, k, bx + 3, cy + 3, pitch - 7, 7, if (chosen) (if (lit) Cart.INK else Cart.ON_ACCENT) else if (on) Cart.FOG else Cart.SLATE)
             }
         } else {
             val sw = room - 2

@@ -814,13 +814,14 @@ internal class CartSketchPainter(v: PaneView) : CartPainter(v) {
             val stepped = i == stepping
             val on = struck || stepped
             val sunk = if (struck) sink else if (stepped) (if (stepInto < STEP_SINK_MS) 1 else 2) else 0
+            val white = if (on) (if (struck) strike < CartKeyboardPainter.FLASH_AT else stepInto < STEP_FLASH_MS) else false
             if (on) {
-                val white = if (struck) strike < CartKeyboardPainter.FLASH_AT else stepInto < STEP_FLASH_MS
                 val colour = if (white) Cart.WHITE else lane
                 pad(p, x, y, w, h, colour, Cart.mix(colour, Cart.WHITE, 0.45f), Cart.mix(lane, Cart.INK, 0.3f), Cart.mix(lane, Cart.INK, 0.45f), sunk)
             } else {
-                val face = if (i == ping) Cart.mix(Cart.BONE, lane, 0.6f) else rested(id, Cart.BONE)
-                pad(p, x, y, w, h, face, if (face == Cart.BONE) Cart.WHITE else face, CartKeyboardPainter.IVORY_SHADE, CartKeyboardPainter.IVORY_LIP, 0)
+                val ivory = CartKeyboardPainter.IVORY
+                val face = if (i == ping) Cart.mix(ivory, lane, 0.6f) else rested(id, ivory)
+                pad(p, x, y, w, h, face, if (face == ivory) Cart.WHITE else face, CartKeyboardPainter.IVORY_SHADE, CartKeyboardPainter.IVORY_LIP, 0)
                 p.rect(x + 1, y + h - 1 - LIP, w - 2, 1, CartKeyboardPainter.IVORY_EDGE)
             }
             val top = y + 1 + sunk
@@ -828,15 +829,16 @@ internal class CartSketchPainter(v: PaneView) : CartPainter(v) {
                 // The part this tone plays in the selected chord: lit in the channel's colour while the chord sounds.
                 p.rect(x + 1, top, w - 2, TAB + 1, if (on) Cart.INK else if (chordOn) lane else Cart.SLATE)
                 val label = if (p.textWidth(ROLES[role]) <= w - 4) ROLES[role] else SHORT_ROLES[role]
-                p.text(label, cx - p.textWidth(label) / 2, top + 1, if (on) lane else if (chordOn) Cart.INK else if (role == 1) Cart.WHITE else Cart.BONE)
+                p.text(label, cx - p.textWidth(label) / 2, top + 1, if (on) lane else if (chordOn) Cart.ON_ACCENT else if (role == 1) Cart.WHITE else if (Cart.light) Cart.ON_ACCENT else Cart.BONE)
             }
             // The name and the degree stand at the foot of the bar, as a key's name does on the Keyboard view.
             val block = y + h - 1 - LIP - 2 - 16 + sunk
             val name = toneName[i]
             val degree = toneDegree[i]
             val first = guide.tones[i].interval == 0
-            p.text(name, cx - p.textWidth(name) / 2, block, Cart.INK)
-            p.text(degree, cx - p.textWidth(degree) / 2, block + 9, if (on || first) Cart.INK else CartKeyboardPainter.IVORY_TEXT)
+            val padInk = if (on) (if (white) Cart.INK else Cart.ON_ACCENT) else Cart.INK
+            p.text(name, cx - p.textWidth(name) / 2, block, padInk)
+            p.text(degree, cx - p.textWidth(degree) / 2, block + 9, if (on) padInk else if (first) Cart.INK else CartKeyboardPainter.IVORY_TEXT)
             if (struck) sparks(p, cx, y)
             if (i == st.sketchTone) mark(p, x, y, w, h, ROW_NOTES)
         }
@@ -863,16 +865,17 @@ internal class CartSketchPainter(v: PaneView) : CartPainter(v) {
             val id = PAD_CIRCLE + key
             val on = id == sounding
             val base = if (current) Cart.SLATE else if (near) Cart.DEEP else if (minor) MINOR_CELL else MAJOR_CELL
-            dial.fill(p, cx, cy, key, if (on) (if (strike < CartKeyboardPainter.FLASH_AT) Cart.WHITE else lane) else rested(id, base))
+            val white = on && strike < CartKeyboardPainter.FLASH_AT
+            dial.fill(p, cx, cy, key, if (on) (if (white) Cart.WHITE else lane) else rested(id, base))
             val name = if (minor) MINOR_KEYS[key - 12] else MAJOR_KEYS[key]
-            val colour = if (on) Cart.INK else if (current) Cart.WHITE else if (near) Cart.BONE else Cart.FOG
+            val colour = if (on) (if (white) Cart.INK else Cart.ON_ACCENT) else if (current) Cart.WHITE else if (near) Cart.BONE else Cart.FOG
             val x = cx + dial.labelX[key]
             var y = cy + dial.labelY[key] - 3
             if (roomy && near) {
                 // A deep cell names the neighbour's part under it.
                 val part = if (away == 1) (if (minor) "v" else "V") else if (minor) "iv" else "IV"
                 y -= 5
-                p.text(part, x - p.textWidth(part) / 2, y + 9, if (on) Cart.INK else Cart.FOG)
+                p.text(part, x - p.textWidth(part) / 2, y + 9, if (on) (if (white) Cart.INK else Cart.ON_ACCENT) else Cart.FOG)
             }
             p.text(name, x - p.textWidth(name) / 2, y, colour)
             if (key == cursor) cursorY = y
@@ -1269,12 +1272,12 @@ internal class CartSketchPainter(v: PaneView) : CartPainter(v) {
         val HUB_KEYS = Array(24) { if (it < 12) MAJOR_KEYS[it] else Scale.ROOT_NAMES[(ViewController.circleRoot(it - 12) + 9) % 12] + "m" }
 
         /** A chord plate at rest: a shade lighter than the well it stands in, so its lit edge and lip read as height. */
-        val PLATE = Cart.DEEP
-        val PLATE_SHADE = Cart.mix(Cart.DEEP, Cart.INK, 0.3f)
-        val PLATE_LIP = Cart.mix(Cart.DEEP, Cart.INK, 0.55f)
-        val SLATE_SHADE = Cart.mix(Cart.SLATE, Cart.INK, 0.3f)
-        val MAJOR_CELL = Cart.DUSK
-        val MINOR_CELL = Cart.BAND
-        val INSERT_LIT = Cart.mix(Cart.SLATE, CartKeyboardPainter.FELT, 0.35f)
+        val PLATE: Int get() = Cart.DEEP
+        val PLATE_SHADE: Int get() = Cart.mix(Cart.DEEP, Cart.INK, if (Cart.light) 0.14f else 0.3f)
+        val PLATE_LIP: Int get() = Cart.mix(Cart.DEEP, Cart.INK, if (Cart.light) 0.28f else 0.55f)
+        val SLATE_SHADE: Int get() = Cart.mix(Cart.SLATE, Cart.INK, 0.3f)
+        val MAJOR_CELL: Int get() = Cart.DUSK
+        val MINOR_CELL: Int get() = Cart.BAND
+        val INSERT_LIT: Int get() = Cart.mix(Cart.SLATE, CartKeyboardPainter.FELT, 0.35f)
     }
 }

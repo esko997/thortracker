@@ -472,16 +472,17 @@ internal class CartKeyboardPainter(v: PaneView) : CartPainter(v) {
                 p.rect(x + 1, top + sink, w, length - sink, if (strike < FLASH_AT) Cart.WHITE else litColour)
                 p.rect(x + w, top + sink, 1, length - sink, Cart.mix(litColour, Cart.INK, 0.3f))
                 p.rect(x + 1, bottom - 2, w, 2, Cart.mix(litColour, Cart.INK, 0.3f))
-                p.text(name, tx, labelY + sink, Cart.INK)
-                if (sample != null) sampleName(p, sample, x + 1, w, labelY + sink, false, Cart.INK)
+                val keyInk = if (strike < FLASH_AT) Cart.INK else Cart.ON_ACCENT
+                p.text(name, tx, labelY + sink, keyInk)
+                if (sample != null) sampleName(p, sample, x + 1, w, labelY + sink, false, keyInk)
             } else {
-                val face = if (k == releasedKey && glow > 0f) Cart.mix(Cart.BONE, releasedColour, glow) else Cart.BONE
+                val face = if (k == releasedKey && glow > 0f) Cart.mix(IVORY, releasedColour, glow) else IVORY
                 p.rect(x + 1, top, w, length - LIP, face)
                 p.rect(x + w, top, 1, length - LIP, IVORY_SHADE)
                 p.rect(x + 1, bottom - LIP, w, LIP, IVORY_LIP)
                 p.rect(x + 1, bottom - LIP, w, 1, IVORY_EDGE)
                 // The cursor's key is tinted (gold here, fog when another display has the controller) once its glow is over.
-                if (k == cursorKey && face == Cart.BONE) p.rect(x + 1, top, w - 1, length - LIP, if (v.controllerFocused) HERE_KEY else THERE_KEY)
+                if (k == cursorKey && face == IVORY) p.rect(x + 1, top, w - 1, length - LIP, if (v.controllerFocused) HERE_KEY else THERE_KEY)
                 p.text(name, tx, labelY, if (k % 12 == 0) Cart.INK else IVORY_TEXT)
                 if (sample != null) sampleName(p, sample, x + 1, w, labelY, false, Cart.INK)
             }
@@ -501,7 +502,7 @@ internal class CartKeyboardPainter(v: PaneView) : CartPainter(v) {
             } else if (k == sounding) {
                 p.rect(x + 1, top + sink, w - 2, blackLength - 1 - sink, Cart.mix(litColour, Cart.INK, 0.4f))
                 p.rect(x + 2, top + sink, w - 4, blackLength - 3 - sink, if (strike < FLASH_AT) Cart.WHITE else litColour)
-                if (sample != null) sampleName(p, sample, x, w, top + sink, true, Cart.INK)
+                if (sample != null) sampleName(p, sample, x, w, top + sink, true, if (strike < FLASH_AT) Cart.INK else Cart.ON_ACCENT)
             } else {
                 p.rect(x + w, top, 1, blackLength + 1, IVORY_LIP) // the shadow it casts on the white keys
                 p.rect(x + 1, lay.blackBottom, w, 1, IVORY_LIP)
@@ -516,7 +517,7 @@ internal class CartKeyboardPainter(v: PaneView) : CartPainter(v) {
                     p.rect(x + w - 3, top, 1, blackLength - FRONT, rim)
                     p.rect(x + 2, lay.blackBottom - FRONT, w - 4, 1, rim)
                 }
-                if (sample != null) sampleName(p, sample, x, w, top, true, Cart.BONE)
+                if (sample != null) sampleName(p, sample, x, w, top, true, IVORY)
             }
             hits.add(HIT_KEY + k, x, top, w, blackLength)
         }
@@ -694,24 +695,40 @@ internal class CartKeyboardPainter(v: PaneView) : CartPainter(v) {
         const val SONG_START = "SONG START"
         val NUMBERS = Array(100) { it.toString() }
 
-        val IVORY_SHADE = Cart.mix(Cart.BONE, Cart.FOG, 0.45f)
-        val IVORY_LIP = Cart.mix(Cart.BONE, Cart.SLATE, 0.55f)
-        val IVORY_EDGE = Cart.mix(Cart.BONE, Cart.SLATE, 0.3f)
-        val IVORY_TEXT = Cart.SLATE
-        val EBONY = Cart.BAR
-        val EBONY_SHINE = Cart.SLATE
-        val HERE_KEY = Cart.mix(Cart.BONE, Cart.GOLD, 0.35f)
-        val THERE_KEY = Cart.mix(Cart.BONE, Cart.FOG, 0.4f)
+        // Piano keys keep their physical ivory/ebony contrast on every Cartridge theme.
+        val IVORY: Int get() = if (Cart.light) 0xFFFAF8F2.toInt() else Cart.BONE
+        val IVORY_SHADE: Int get() = if (Cart.light) 0xFFD9D5C8.toInt() else Cart.mix(Cart.BONE, Cart.FOG, 0.45f)
+        val IVORY_LIP: Int get() = if (Cart.light) 0xFFB8B3A4.toInt() else Cart.mix(Cart.BONE, Cart.SLATE, 0.55f)
+        val IVORY_EDGE: Int get() = if (Cart.light) 0xFFC7C2B4.toInt() else Cart.mix(Cart.BONE, Cart.SLATE, 0.3f)
+        val IVORY_TEXT: Int get() = Cart.SLATE
+        val EBONY: Int get() = if (Cart.light) 0xFF282C36.toInt() else Cart.BAR
+        val EBONY_SHINE: Int get() = if (Cart.light) 0xFF474E5E.toInt() else Cart.SLATE
+        val HERE_KEY: Int get() = Cart.mix(IVORY, Cart.GOLD, 0.35f)
+        val THERE_KEY: Int get() = Cart.mix(IVORY, Cart.FOG, if (Cart.light) 0.25f else 0.4f)
 
         /** The piano's own red: the felt, and with it everything that says keys write. */
         const val FELT = 0xFFE63C50.toInt()
         const val FELT_SHINE = 0xFFFF9AA2.toInt()
-        val WRITE_FILL = Cart.mix(Cart.DUSK, FELT, 0.22f)
+        val WRITE_FILL: Int get() = Cart.mix(Cart.DUSK, FELT, 0.22f)
 
-        val LANES = intArrayOf(Cart.NIGHT, Cart.BAND, Cart.BAR)
-        val BLACK_LANES = IntArray(3) { Cart.mix(LANES[it], Cart.INK, 0.5f) }
-        val HERE = IntArray(3) { Cart.mix(LANES[it], Cart.FOG, 0.18f) }
-        val HERE_BLACK = IntArray(3) { Cart.mix(BLACK_LANES[it], Cart.FOG, 0.18f) }
+        private val LANES_BY_THEME = Cart.themeTable { intArrayOf(Cart.NIGHT, Cart.BAND, Cart.BAR) }
+        private val BLACK_LANES_BY_THEME = Cart.themeTable {
+            val l = intArrayOf(Cart.NIGHT, Cart.BAND, Cart.BAR)
+            IntArray(3) { Cart.mix(l[it], Cart.INK, if (Cart.light) 0.14f else 0.5f) }
+        }
+        private val HERE_BY_THEME = Cart.themeTable {
+            val l = intArrayOf(Cart.NIGHT, Cart.BAND, Cart.BAR)
+            IntArray(3) { Cart.mix(l[it], Cart.FOG, 0.18f) }
+        }
+        private val HERE_BLACK_BY_THEME = Cart.themeTable {
+            val l = intArrayOf(Cart.NIGHT, Cart.BAND, Cart.BAR)
+            val b = IntArray(3) { Cart.mix(l[it], Cart.INK, if (Cart.light) 0.14f else 0.5f) }
+            IntArray(3) { Cart.mix(b[it], Cart.FOG, 0.18f) }
+        }
+        val LANES: IntArray get() = LANES_BY_THEME[Cart.themeIndex]
+        val BLACK_LANES: IntArray get() = BLACK_LANES_BY_THEME[Cart.themeIndex]
+        val HERE: IntArray get() = HERE_BY_THEME[Cart.themeIndex]
+        val HERE_BLACK: IntArray get() = HERE_BLACK_BY_THEME[Cart.themeIndex]
 
         /** Where the sparks go: up and outwards off the felt. */
         const val SPARKS = 5

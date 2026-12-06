@@ -108,7 +108,7 @@ internal class SccCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         private val DRAW_EDIT = Array(KINDS.size) { "Draw ${KINDS[it].label.lowercase()}" }
 
         /** The value of a control that does not apply: as [CartRows] draws it. */
-        private val OFF_VALUE = Cart.mix(Cart.SLATE, Cart.FOG, 0.45f)
+        private val OFF_VALUE: Int get() = Cart.mix(Cart.SLATE, Cart.FOG, 0.45f)
 
         private val LOOK = SccCartScreen.LOOK
     }
@@ -656,7 +656,7 @@ internal class SccCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
                 val chosen = index == k
                 // A channel's chip lights in that channel's own colour.
                 p.chip(bx, y + 26, pitch - 1, chosen, if (i == LISTEN) Cart.lane(k) else lane, flash)
-                val ink = if (chosen) Cart.INK else if (i == LISTEN && sharesRam && k >= pair) LOOK.warn else if (on) Cart.FOG else Cart.SLATE
+                val ink = if (chosen) (if (flash) Cart.INK else Cart.ON_ACCENT) else if (i == LISTEN && sharesRam && k >= pair) LOOK.warn else if (on) Cart.FOG else Cart.SLATE
                 when (i) {
                     1 -> SccCartScreen.contour(p, k, bx + 3, y + 29, pitch - 7, 7, ink)
                     2 -> SccCartScreen.gesture(p, k, bx + 3, y + 29, pitch - 7, 7, ink)
@@ -801,7 +801,7 @@ internal class SccCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
     /** The Listen row's chips: a channel's number, the pair that shares a RAM in the caution colour and tied by a line. */
     override fun chipArt(p: Px, id: Int, choice: Int, x: Int, y: Int, w: Int, h: Int, ink: Int) {
         val pair = SccSound.SHARED_CHANNELS.first
-        p.text(CHANNELS[choice], x + (w - 5) / 2, y, if (ink != Cart.INK && sharesRam && choice >= pair) LOOK.warn else ink)
+        p.text(CHANNELS[choice], x + (w - 5) / 2, y, if (ink == Cart.FOG && sharesRam && choice >= pair) LOOK.warn else ink)
         if (choice == pair) { tieLeft = x; tieY = y + 10 }
         // A chip is as far from the next as its picture is: the line runs from the first chip's edge to the second's.
         if (choice == pair + 1 && tieLeft >= 0) {

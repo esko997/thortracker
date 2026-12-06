@@ -1,5 +1,7 @@
 package org.thortracker.ui
 
+import org.cartridgeui.CartTheme
+
 /**
  * Immutable semantic colours, shared by panes and platform chrome. Slate preserves the original bench exactly;
  * Paper uses ink on neutral paper, and Contrast separates bright text and signals from a near-black grid.
@@ -30,11 +32,21 @@ class Palette private constructor(
     val KEY_WHITE_TEXT: Int = 0xFF3A4450.toInt(),
     val KEY_BLACK: Int = 0xFF262C35.toInt(),
     val KEY_BLACK_TEXT: Int = 0xFFDCE3EA.toInt(),
-    /** The pixel look: views with a Cartridge painter draw on a whole-pixel canvas; the rest use these colours. */
-    val cartridge: Boolean = false,
+    /** Shared Cartridge palette for whole-pixel views, or null for the classic vector themes. */
+    val cartTheme: CartTheme? = null,
     /** Cartridge without motion: the same pixels, every effect at its end state. */
     val basic: Boolean = false,
+    /** True for light-background palettes (used for Android light status/navigation bar icons). */
+    val light: Boolean = false,
 ) {
+    /** The pixel look: views with a Cartridge painter draw on a whole-pixel canvas; the rest use these colours. */
+    val cartridge: Boolean get() = cartTheme != null
+
+    /** Syncs the shared [org.cartridgeui.Cart] palette before drawing Cartridge views or chrome. */
+    fun applyCartTheme() {
+        cartTheme?.let { org.cartridgeui.Cart.theme = it }
+    }
+
     fun channel(i: Int): Int = channels[i.mod(channels.size)]
 
     companion object {
@@ -65,6 +77,7 @@ class Palette private constructor(
                 0xFF78502F.toInt(), 0xFF435567.toInt(), 0xFF316738.toInt(), 0xFF8B460F.toInt(),
                 0xFF514F9E.toInt(), 0xFF00686B.toInt(), 0xFF8E3D59.toInt(),
             ),
+            light = true,
         )
         val CONTRAST = Palette(
             "contrast", "Contrast",
@@ -80,30 +93,40 @@ class Palette private constructor(
                 0xFFC8C2FF.toInt(), 0xFFA0F0EF.toInt(), 0xFFFFBDD3.toInt(),
             ),
         )
-        private val CARTRIDGE_LANES = intArrayOf(
-            0xFF5FE0B7.toInt(), 0xFF5AB6FF.toInt(), 0xFFFF6FA8.toInt(), 0xFFFF9A4D.toInt(),
-            0xFFB6E05F.toInt(), 0xFFB08CFF.toInt(), 0xFF5FD6E6.toInt(), 0xFFE0C890.toInt(),
-        )
-
-        private fun cartridge(id: String, name: String, basic: Boolean) = Palette(
+        private fun cartridge(id: String, name: String, theme: CartTheme, basic: Boolean) = Palette(
             id, name,
-            BG = 0xFF1A1A33.toInt(), LANE = 0xFF1E1E3B.toInt(), BEAT = 0xFF212244.toInt(),
-            BAR = 0xFF2A2C58.toInt(), RULE = 0xFF4B5192.toInt(), TEXT = 0xFFF2EFDC.toInt(),
-            DIM = 0xFF8F94C9.toInt(), FAINT = 0xFF5E64A8.toInt(), PLAYHEAD = 0xFFFFC53D.toInt(),
+            BG = theme.night,
+            LANE = if (theme == CartTheme.CARTRIDGE) 0xFF1E1E3B.toInt() else mix(theme.night, theme.band, 0.5f),
+            BEAT = theme.band,
+            BAR = theme.bar,
+            RULE = theme.slate,
+            TEXT = theme.bone,
+            DIM = theme.fog,
+            FAINT = if (theme == CartTheme.CARTRIDGE) 0xFF5E64A8.toInt() else mix(theme.slate, theme.fog, 0.35f),
+            PLAYHEAD = theme.gold,
             // Not lane colours: a lane colour only ever names a channel, and these sit beside channel names.
-            WRITE = 0xFFE63C50.toInt(), LISTEN = 0xFFA8E6FF.toInt(), CURSOR_FILL = 0xFF34376F.toInt(),
-            ERROR = 0xFFFF7A6B.toInt(), FOCUS = 0xFFF2EFDC.toInt(), FOCUS_ACCENT = 0xFFFFC53D.toInt(),
-            channels = CARTRIDGE_LANES, cartridge = true, basic = basic,
+            WRITE = if (theme == CartTheme.LIGHT) 0xFFC42038.toInt() else 0xFFE63C50.toInt(),
+            LISTEN = if (theme == CartTheme.LIGHT) 0xFF006B80.toInt() else 0xFFA8E6FF.toInt(),
+            CURSOR_FILL = theme.deep,
+            ERROR = theme.error,
+            FOCUS = theme.bone,
+            FOCUS_ACCENT = theme.gold,
+            channels = theme.lanes,
+            cartTheme = theme,
+            basic = basic,
+            light = theme == CartTheme.LIGHT,
         )
 
         /**
-         * The pixel look and its motionless tier. They are listed with the palettes so that every host offers,
-         * stores and restores them through the colour theme it already has.
+         * The pixel looks (Cartridge, its motionless Basic tier, Cartridge dark, and Cartridge light from the shared
+         * cartridge-ui palettes). Listed with the palettes so every host offers, stores and restores them cleanly.
          */
-        val CARTRIDGE = cartridge("cartridge", "Cartridge", basic = false)
-        val CARTRIDGE_BASIC = cartridge("cartridge-basic", "Cartridge basic", basic = true)
+        val CARTRIDGE = cartridge("cartridge", "Cartridge", CartTheme.CARTRIDGE, basic = false)
+        val CARTRIDGE_BASIC = cartridge("cartridge-basic", "Cartridge basic", CartTheme.CARTRIDGE, basic = true)
+        val CARTRIDGE_DARK = cartridge("cartridge-dark", "Cartridge dark", CartTheme.DARK, basic = false)
+        val CARTRIDGE_LIGHT = cartridge("cartridge-light", "Cartridge light", CartTheme.LIGHT, basic = false)
 
-        val all: List<Palette> = listOf(SLATE, PAPER, CONTRAST, CARTRIDGE, CARTRIDGE_BASIC)
+        val all: List<Palette> = listOf(SLATE, PAPER, CONTRAST, CARTRIDGE, CARTRIDGE_BASIC, CARTRIDGE_DARK, CARTRIDGE_LIGHT)
 
         /** The look a fresh install starts with. A host may choose another (the Brick starts on [CARTRIDGE_BASIC]). */
         val DEFAULT: Palette get() = CARTRIDGE
@@ -115,6 +138,8 @@ class Palette private constructor(
             CONTRAST.id -> CONTRAST
             CARTRIDGE.id -> CARTRIDGE
             CARTRIDGE_BASIC.id -> CARTRIDGE_BASIC
+            CARTRIDGE_DARK.id -> CARTRIDGE_DARK
+            CARTRIDGE_LIGHT.id -> CARTRIDGE_LIGHT
             else -> fallback
         }
 

@@ -115,6 +115,9 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
         override fun midiPanic() { (audio as? org.thortracker.audio.MidiAudio)?.panic() }
         override fun audioPanic() { audio?.silence() }
         override val displayCount: Int get() = hosts.size
+        override val dualScreenAvailable: Boolean get() = presentationDisplay() != null || !this@MainActivity.dualScreenEnabled
+        override val dualScreenEnabled: Boolean get() = this@MainActivity.dualScreenEnabled
+        override fun toggleDualScreen() = this@MainActivity.toggleDualScreen()
         override val keymap: Keymap get() = this@MainActivity.keymap
         override fun refresh() {
             this@MainActivity.refresh()
@@ -177,6 +180,7 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
         }
     }
     private var secondary: Presentation? = null
+    private var dualScreenEnabled = true
     private var battery: PaneView.Battery? = null
     /**
      * Sticky ACTION_BATTERY_CHANGED: delivered at once on registration, then on level, plug, voltage and
@@ -287,6 +291,7 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemBars()
         workspace = WorkspaceStore(this)
+        dualScreenEnabled = workspace.dualScreen()
         panes = Workspace(workspace.load(), workspace.focused()).apply { palette = workspace.palette() }
         keymap = workspace.keymap()
         input.keymap = keymap
@@ -501,10 +506,29 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
         applyWindowPalette(window)
     }
 
+    private fun presentationDisplay(): android.view.Display? =
+        if (!::displays.isInitialized) null
+        else displays.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
+            .firstOrNull { it.displayId != display?.displayId }
+
+    private fun toggleDualScreen() {
+        dualScreenEnabled = !dualScreenEnabled
+        workspace.saveDualScreen(dualScreenEnabled)
+        updateSecondary()
+        statusMessage = if (dualScreenEnabled) {
+            if (hosts.containsKey(1)) "Dual screen enabled" else "Dual screen enabled (waiting for second display)"
+        } else {
+            "Dual screen disabled (single-screen mode)"
+        }
+        session.note(statusMessage)
+        workspace.save(states, focus)
+        refresh()
+        if (!popups.isOpen) hosts[0]?.tracker?.requestFocus()
+    }
+
     private fun updateSecondary() {
         if (!active || !documentReady) return
-        val candidate = displays.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
-            .firstOrNull { it.displayId != display?.displayId }
+        val candidate = if (dualScreenEnabled) presentationDisplay() else null
         if (candidate == null) {
             detachSecondary()
             if (focus == 1) panes.focus = 0
@@ -889,13 +913,13 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
                 WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
             // PhoneWindow.getInsetsController() dereferences mDecor directly and NPEs before setContentView().
             if (target.peekDecorView() != null) {
-                target.insetsController?.setSystemBarsAppearance(if (palette === Palette.PAPER) mask else 0, mask)
+                target.insetsController?.setSystemBarsAppearance(if (palette.light) mask else 0, mask)
             }
         } else {
             @Suppress("DEPRECATION")
             val light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
             @Suppress("DEPRECATION")
-            target.decorView.systemUiVisibility = if (palette === Palette.PAPER)
+            target.decorView.systemUiVisibility = if (palette.light)
                 target.decorView.systemUiVisibility or light
             else target.decorView.systemUiVisibility and light.inv()
         }
@@ -1674,6 +1698,9 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
         for ((index, host) in hosts.toSortedMap()) {
             val metrics = host.root.resources.displayMetrics
             out += "Display ${index + 1}" to "${host.root.width}x${host.root.height} px, density ${metrics.density}, view ${states[index].kind.name.lowercase()}"
+        }
+        if (presentationDisplay() != null || !dualScreenEnabled) {
+            out += "Dual screen" to if (dualScreenEnabled) "On" else "Off"
         }
         val stats = (audio as? ChipAudio)?.diagnostics().orEmpty()
         out += "Audio" to if (stats.isEmpty()) "engine not started" else stats.entries.joinToString(", ") { (k, v) -> "$k=$v" }

@@ -485,7 +485,7 @@ internal class StudioCartSoundModule(host: StudioCartSoundPainter) : StudioCartF
                     val on = c == valueInt[i]
                     p.chip(x + 3 + c * pitch, cy, pitch - 1, on, host.lane, flashing)
                     val word = fitted[i][c]
-                    p.text(word, x + 3 + c * pitch + (pitch - 1 - p.textWidth(word)) / 2, cy + 3, if (on) Cart.INK else Cart.FOG)
+                    p.text(word, x + 3 + c * pitch + (pitch - 1 - p.textWidth(word)) / 2, cy + 3, if (on) (if (flashing) Cart.INK else Cart.ON_ACCENT) else Cart.FOG)
                 }
             }
         }

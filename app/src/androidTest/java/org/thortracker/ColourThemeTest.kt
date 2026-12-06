@@ -47,6 +47,11 @@ class ColourThemeTest {
             }
             context.getSharedPreferences("workspace", Context.MODE_PRIVATE).edit().putString("palette", "future-palette").commit()
             assertSame(Palette.CARTRIDGE, WorkspaceStore(context).palette())
+            assertTrue(store.dualScreen())
+            store.saveDualScreen(false)
+            assertFalse(WorkspaceStore(context).dualScreen())
+            store.saveDualScreen(true)
+            assertTrue(WorkspaceStore(context).dualScreen())
         } finally {
             base.deleteSharedPreferences("$prefix-workspace")
         }

@@ -108,8 +108,9 @@ internal class OpmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         private val ROUTING = Array(8) { a -> FmRouting.opn(a, OpmCurated.ALGORITHMS[a].edges) { OpmInstrument.carriers(a) shr it and 1 != 0 } }
 
         /** A selected slot's modulators in its thumbnail: the lane colour, held back. */
-        private val LANE_QUIET = IntArray(8) { Cart.mix(Cart.SLATE, Cart.lane(it), 0.45f) }
-        private val UNLIT = Cart.mix(Cart.SLATE, Cart.FOG, 0.35f)
+        private val LANE_QUIET_BY_THEME = Cart.themeTable { IntArray(8) { Cart.mix(Cart.SLATE, Cart.lane(it), 0.45f) } }
+        private val LANE_QUIET: IntArray get() = LANE_QUIET_BY_THEME[Cart.themeIndex]
+        private val UNLIT: Int get() = Cart.mix(Cart.SLATE, Cart.FOG, 0.35f)
 
         private const val EMPTY_1 = "EMPTY SLOT"
         private const val EMPTY_2 = "MAKE A SOUND HERE FROM"
@@ -731,7 +732,7 @@ internal class OpmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
                 val on = enabled && index == k
                 p.chip(bx, y + 26, pitch - 1, on, lane, flash)
                 val pw = minOf(pitch - 5, PICTURE_WIDTH)
-                picture(p, i, k, bx + (pitch - 1 - pw) / 2, y + 29, pw, if (on) Cart.INK else if (enabled) Cart.FOG else Cart.SLATE)
+                picture(p, i, k, bx + (pitch - 1 - pw) / 2, y + 29, pw, if (on) (if (flash) Cart.INK else Cart.ON_ACCENT) else if (enabled) Cart.FOG else Cart.SLATE)
             }
         } else if (enabled && index >= 0) {
             p.slider(wx, y + 26, ww, 0, OpmSoundMacros.maxima[i], index, if (flash) 1f - motion.progress(macroFlash[i], FLASH_MS) else 0f, lane)

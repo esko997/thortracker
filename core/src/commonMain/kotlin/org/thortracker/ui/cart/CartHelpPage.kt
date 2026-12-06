@@ -442,7 +442,7 @@ internal class CartHelpPage {
         const val KEY_MEASURE = 14
 
         /** Unavailable: quieter than fog, still readable on the page. */
-        val FAINT = Cart.mix(Cart.SLATE, Cart.FOG, 0.45f)
+        val FAINT: Int get() = Cart.mix(Cart.SLATE, Cart.FOG, 0.45f)
 
         /**
          * The widest a key may be and still sit beside its text: about a quarter of the page, and never more than

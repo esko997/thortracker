@@ -52,7 +52,7 @@ object CartShell {
     fun cover(physical: Int, k: Int): Int = (physical + k - 1) / maxOf(1, k)
 
     /** The darkening behind a drawer or popup: the ink colour over the screen at about four parts in five. */
-    const val SCRIM = CartPopup.SCRIM
+    val SCRIM: Int get() = CartPopup.SCRIM
 
     /**
      * Rows of a strip [rows] tall that are on screen [t] (0..1) into sliding in or out: whole rows, evenly, with no
@@ -87,7 +87,13 @@ object CartShell {
     }
 
     /** The top edge of a key's [face]. */
-    internal fun light(face: Int): Int = when (face) {
+    internal fun light(face: Int): Int = if (Cart.light) when (face) {
+        Cart.DEEP -> Cart.NIGHT
+        Cart.SLATE -> Cart.DEEP
+        Cart.BAND, Cart.BAR -> Cart.WHITE
+        Cart.WHITE -> Cart.WHITE
+        else -> Cart.mix(face, Cart.WHITE, 0.4f)
+    } else when (face) {
         Cart.DEEP -> Cart.SLATE
         Cart.SLATE -> Cart.FOG
         Cart.BAND, Cart.BAR -> Cart.DEEP
@@ -96,7 +102,12 @@ object CartShell {
     }
 
     /** The lip under a key's [face]. */
-    internal fun shade(face: Int): Int = when (face) {
+    internal fun shade(face: Int): Int = if (Cart.light) when (face) {
+        Cart.DEEP -> Cart.SLATE
+        Cart.SLATE -> Cart.FOG
+        Cart.BAND, Cart.BAR -> Cart.DEEP
+        else -> Cart.mix(face, Cart.INK, 0.35f)
+    } else when (face) {
         Cart.DEEP, Cart.SLATE -> Cart.BAR
         Cart.BAND, Cart.BAR -> Cart.NIGHT
         else -> Cart.mix(face, Cart.INK, 0.45f)

@@ -79,8 +79,11 @@ internal object SmsCartPaper {
     /** A built-in FM voice, printed: black and grey. */
     val ROM = FmCartPalette(WHITE, GRID, GREY, INK, intArrayOf(GREY, GREY), intArrayOf(INK, INK), ::snap, RED, INK)
 
-    /** The same two operators in the register grid, which stands on the app's own dark colours. */
-    val REGISTERS = FmCartPalette(Cart.NIGHT, Cart.DEEP, Cart.FOG, Cart.BONE, intArrayOf(SKY, SKY), intArrayOf(PALE, PALE))
+    /** The same two operators in the register grid, which stands on the app's own colours. */
+    private val REGISTERS_BY_THEME = Cart.themeTable {
+        FmCartPalette(Cart.NIGHT, Cart.DEEP, Cart.FOG, Cart.BONE, intArrayOf(SKY, SKY), intArrayOf(PALE, PALE))
+    }
+    val REGISTERS: FmCartPalette get() = REGISTERS_BY_THEME[Cart.themeIndex]
 
     // ---- the sheet and the strip ---------------------------------------------------------------------------------
 

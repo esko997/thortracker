@@ -115,7 +115,7 @@ class CartDockArt(motion: Motion? = null) : CartArt(motion) {
         val scale = if (w >= 14 && h >= 18) 2 else 1
         val gw = 5 * scale
         val gh = 7 * scale
-        p.text(LABEL[i], x + (w - gw) / 2, y + (h - gh) / 2 + if (held) 1 else 0, if (white || held) Cart.INK else Cart.FOG, scale)
+        p.text(LABEL[i], x + (w - gw) / 2, y + (h - gh) / 2 + if (held) 1 else 0, if (white) Cart.INK else if (held) Cart.ON_ACCENT else Cart.FOG, scale)
     }
 
     /** A raised key in key [i]'s state, its label as large as fits. */
@@ -130,7 +130,7 @@ class CartDockArt(motion: Motion? = null) : CartArt(motion) {
         val sunk = down[i] && !white
         val ty = CartShell.key(p, x, y, w, h, face, sunk)
         val label = LABEL[i]
-        val ink = if (white || latched[i] || down[i]) Cart.INK else Cart.BONE
+        val ink = if (white) Cart.INK else if (latched[i] || down[i]) Cart.ON_ACCENT else Cart.BONE
         val scale = if (CartFont.width(label, 2) <= w - 8 && 14 <= h - 6) 2 else 1
         val text = if (CartFont.width(label) <= w - 4) label else SHORT[i]
         p.text(text, x + (w - CartFont.width(text, scale)) / 2, if (scale == 2) y + (h - 1 - 14) / 2 + (if (sunk) 1 else 0) else ty, ink, scale)
@@ -150,7 +150,7 @@ class CartDockArt(motion: Motion? = null) : CartArt(motion) {
         CartShell.disc(p, cx, y, r, if (white) Cart.WHITE else colour)
         if (!white && !held) CartShell.disc(p, cx, y, r - 2, Cart.DEEP)
         val scale = if (r >= 9) 2 else 1
-        p.text(LABEL[i], cx - (5 * scale) / 2, y - (7 * scale) / 2, if (white || held) Cart.INK else colour, scale)
+        p.text(LABEL[i], cx - (5 * scale) / 2, y - (7 * scale) / 2, if (white) Cart.INK else if (held) Cart.ON_ACCENT else colour, scale)
     }
 
     /** R3 and L3: a small stick, gold while L3 is latched. */
@@ -172,7 +172,7 @@ class CartDockArt(motion: Motion? = null) : CartArt(motion) {
         CartShell.disc(p, cx, y, r, face)
         if (!white && !held && !latched[i]) CartShell.disc(p, cx, y, r - 2, Cart.DEEP)
         val label = LABEL[i]
-        p.text(label, cx - CartFont.width(label) / 2, y - 3, if (white || held || latched[i]) Cart.INK else Cart.FOG)
+        p.text(label, cx - CartFont.width(label) / 2, y - 3, if (white) Cart.INK else if (held || latched[i]) Cart.ON_ACCENT else Cart.FOG)
     }
 
     companion object {

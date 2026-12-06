@@ -79,8 +79,9 @@ internal class YmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         private const val EMPTY_NAME = "EMPTY SLOT"
 
         /** A selected slot's modulators in its thumbnail (the lane colour, held back) and an unselected slot's. */
-        private val LANE_QUIET = IntArray(16) { Cart.mix(Cart.SLATE, Cart.lane(it), 0.45f) }
-        private val UNLIT = Cart.mix(Cart.SLATE, Cart.FOG, 0.35f)
+        private val LANE_QUIET_BY_THEME = Cart.themeTable { IntArray(16) { Cart.mix(Cart.SLATE, Cart.lane(it), 0.45f) } }
+        private val LANE_QUIET: IntArray get() = LANE_QUIET_BY_THEME[Cart.themeIndex]
+        private val UNLIT: Int get() = Cart.mix(Cart.SLATE, Cart.FOG, 0.35f)
 
         /** Rows whose edits change how the sound plays: holding Edit on them sounds it, as [YmInstrumentView] does. */
         fun soundRow(row: Row): Boolean = row == Row.TYPE || (row.ordinal >= Row.PRESET.ordinal && row != Row.STEPS &&

@@ -24,6 +24,13 @@ class WorkspaceStore(context: Context) {
         prefs.edit().putString("palette", palette.id).apply()
     }
 
+    /** Whether dual-screen presentation is allowed on multi-display devices; enabled by default. */
+    fun dualScreen(): Boolean = prefs.getBoolean("dual_screen", true)
+
+    fun saveDualScreen(enabled: Boolean) {
+        prefs.edit().putBoolean("dual_screen", enabled).apply()
+    }
+
     /**
      * The controller keymap (versioned JSON, the same format as exported keymap files). Upgrading the app keeps
      * it; uninstalling or clearing data removes it, so users export a copy. Remaps saved by 0.1-0.4 are

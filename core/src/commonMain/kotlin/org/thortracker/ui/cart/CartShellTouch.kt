@@ -84,9 +84,10 @@ class CartTopBarArt(motion: Motion? = null) : CartArt(motion) {
         // The view: lit, because it says where you are.
         white = flashing(flashes[VIEW])
         ty = CartShell.key(p, keyX[VIEW], keyY, keyW[VIEW], keyH, face(white, down[VIEW], Cart.SLATE), down[VIEW] && !white)
-        ink = if (white) Cart.INK else Cart.BONE
+        val viewLight = Cart.light && !down[VIEW]
+        ink = if (white) Cart.INK else if (viewLight) Cart.ON_ACCENT else Cart.BONE
         p.text(viewText, keyX[VIEW] + PAD, ty, ink)
-        p.text("▾", keyX[VIEW] + keyW[VIEW] - PAD - 5, ty, if (white) Cart.INK else if (down[VIEW]) Cart.BONE else Cart.FOG)
+        p.text("▾", keyX[VIEW] + keyW[VIEW] - PAD - 5, ty, if (white) Cart.INK else if (viewLight) Cart.ON_ACCENT else if (down[VIEW]) Cart.BONE else Cart.FOG)
 
         p.text(titleText, keyX[VIEW] + keyW[VIEW] + TITLE_GAP, (h - 8) / 2, Cart.FOG)
 

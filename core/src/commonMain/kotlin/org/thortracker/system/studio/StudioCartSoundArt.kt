@@ -141,8 +141,8 @@ internal object StudioCartSoundArt {
     const val BAND = 15
     const val INSET = 6
 
-    /** The fill of a Studio display: darker than the pane, so traces in lane colours and bone read as lit. */
-    const val GLASS = Cart.INK
+    /** The fill of a Studio display: recessed behind traces in lane colours and bone. */
+    val GLASS: Int get() = if (Cart.light) Cart.NIGHT else Cart.INK
 
     /**
      * The Studio's display: a recessed dark window with a band along its top for a title or page tabs, a caption and
@@ -159,7 +159,7 @@ internal object StudioCartSoundArt {
     fun bandTab(p: Px, x: Int, y: Int, label: String, on: Boolean, focused: Boolean, held: Boolean): Int {
         val w = p.textWidth(label) + 6
         if (on) p.rect(x, y + 2, w, 12, Cart.SLATE)
-        p.text(label, x + 3, y + 5, if (focused) (if (held) Cart.WHITE else Cart.GOLD) else if (on) Cart.BONE else Cart.FOG)
+        p.text(label, x + 3, y + 5, if (on && Cart.light) Cart.ON_ACCENT else if (focused) (if (held) Cart.HI else Cart.GOLD) else if (on) Cart.BONE else Cart.FOG)
         if (focused) p.cursor(x - 1, y + 1, w + 2, 14, held)
         return w
     }
@@ -169,7 +169,7 @@ internal object StudioCartSoundArt {
         p.rect(x, y, w, h, Cart.INK)
         p.rect(x + 1, y + 1, w - 2, h - 2, if (lit) Cart.SLATE else Cart.DEEP)
         p.rect(x + 1, y + h - 2, w - 2, 1, if (lit) Cart.DEEP else Cart.BAR)
-        p.text(label, x + (w - p.textWidth(label)) / 2, y + (h - CartFont.HEIGHT) / 2, if (focused) (if (held) Cart.WHITE else Cart.GOLD) else Cart.BONE)
+        p.text(label, x + (w - p.textWidth(label)) / 2, y + (h - CartFont.HEIGHT) / 2, if (lit && Cart.light) Cart.ON_ACCENT else if (focused) (if (held) Cart.HI else Cart.GOLD) else Cart.BONE)
         if (focused) p.cursor(x - 1, y - 1, w + 2, h + 2, held)
     }
 

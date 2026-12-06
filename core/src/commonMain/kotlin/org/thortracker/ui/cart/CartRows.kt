@@ -54,7 +54,7 @@ internal class CartRows(private val v: PaneView) {
         private const val PICTURE_WIDTH = 19
 
         /** The value of a row that does not apply: quieter than fog, still readable. */
-        private val OFF = Cart.mix(Cart.SLATE, Cart.FOG, 0.45f)
+        private val OFF: Int get() = Cart.mix(Cart.SLATE, Cart.FOG, 0.45f)
         private val NO_WORDS = emptyArray<String>()
     }
 
@@ -283,12 +283,12 @@ internal class CartRows(private val v: PaneView) {
         val on = enabled[i]
         if (focus) {
             p.rect(x, y, right + 3 - x, h, Cart.DUSK)
-            p.text("►", x + 2 + p.blink, ty, if (held) Cart.WHITE else Cart.GOLD)
+            p.text("►", x + 2 + p.blink, ty, if (held) Cart.HI else Cart.GOLD)
         }
         val label = labels[i]
-        p.text(label, x + 10, ty, if (focus) (if (held) Cart.WHITE else Cart.GOLD) else if (on && !muted[i]) Cart.BONE else Cart.FOG)
+        p.text(label, x + 10, ty, if (focus) (if (held) Cart.HI else Cart.GOLD) else if (on && !muted[i]) Cart.BONE else Cart.FOG)
         val lit = flashing(p, i)
-        val valueColour = if (lit) Cart.WHITE else if (!on || muted[i]) OFF else if (tints[i] != 0) tints[i] else if (focus) Cart.BONE else Cart.FOG
+        val valueColour = if (lit) Cart.HI else if (!on || muted[i]) OFF else if (tints[i] != 0) tints[i] else if (focus) Cart.BONE else Cart.FOG
         val after = x + 10 + p.textWidth(label) + 6
         val kind = kinds[i]
         if (kind == TEXT) { field(p, i, after, ty, right, focus, held); return }
@@ -354,7 +354,7 @@ internal class CartRows(private val v: PaneView) {
             val bx = x + k * pitch
             val on = k == ats[i]
             p.chip(bx, y, pitch - 1, on, lane, lit)
-            val ink = if (on) Cart.INK else Cart.FOG
+            val ink = if (on) (if (lit) Cart.INK else Cart.ON_ACCENT) else Cart.FOG
             if (art != null) {
                 val pw = minOf(pitch - 7, PICTURE_WIDTH)
                 art.chipArt(p, ids[i], k, bx + (pitch - 1 - pw) / 2, y + 3, pw, 7, ink)

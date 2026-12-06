@@ -211,6 +211,7 @@ class TouchShell(
                 for (i in 0 until drawerRows.childCount) styleDrawerRow(drawerRows.getChildAt(i) as Button, i == 0)
                 dock.palette = value
                 if (looksChanged) { bar.requestLayout(); drawer.requestLayout() }
+                drawer.invalidate()
             }
             bar.invalidate()
             return

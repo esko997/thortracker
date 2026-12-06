@@ -421,13 +421,13 @@ internal class CartPopup {
         val x = l.x
         val w = l.w
         val kind = l.kind(e)
-        val mark = if (flash) Cart.WHITE else Cart.GOLD
+        val mark = if (flash) Cart.HI else Cart.GOLD
         // The band of the row you are on fills the whole row; what it shows is centred in it.
         if (on) p.rect(x + 2, top, w - 4, l.height(e), Cart.DEEP)
         val ty = top + l.lift(e)
         if (on) p.text("►", x + 6 + p.blink, ty + 3, mark)
         val colour = when {
-            kind == CartPopupLayout.DANGER -> if (flash) Cart.WHITE else Cart.ERROR
+            kind == CartPopupLayout.DANGER -> if (flash) Cart.HI else Cart.ERROR
             on -> mark
             else -> Cart.BONE
         }
@@ -443,7 +443,7 @@ internal class CartPopup {
         }
         p.text(label, lx, ty + 3, colour)
         if (l.shortcuts) {
-            l.note(e)?.let { note(p, it, lx + p.textWidth(label) + CartPopupLayout.NOTE_GAP, ty + 1, if (flash) Cart.WHITE else Cart.GOLD) }
+            l.note(e)?.let { note(p, it, lx + p.textWidth(label) + CartPopupLayout.NOTE_GAP, ty + 1, if (flash) Cart.HI else Cart.GOLD) }
             keyCap(p, l.value(e), l.capsX, ty, fresh)
             keyCap(p, l.other(e), l.caps2X, ty, fresh)
             return
@@ -453,7 +453,7 @@ internal class CartPopup {
         p.rect(cx, ty + 1, l.chipW, 11, Cart.INK)
         p.rect(cx + 1, ty + 2, l.chipW - 2, 9, Cart.NIGHT)
         p.text(value, cx + (l.chipW - p.textWidth(value)) / 2, ty + 3,
-            if (fresh) Cart.WHITE else if (kind == CartPopupLayout.DANGER) Cart.ERROR else Cart.BONE)
+            if (fresh) Cart.HI else if (kind == CartPopupLayout.DANGER) Cart.ERROR else Cart.BONE)
     }
 
     /**
@@ -517,7 +517,7 @@ internal class CartPopup {
         p.text(fieldText, bx + 4, by + 4, Cart.BONE)
         // The caret stands where the next letter goes, and blinks with the cursor.
         val at = (caret - fieldFirst + fieldLead).coerceIn(0, fieldText.length)
-        if (typing && p.blink == 0) p.rect(bx + 4 + at * CartFont.ADVANCE - (if (at > 0 && caretEnd >= 0) 1 else 0), by + 3, 1, 9, Cart.WHITE)
+        if (typing && p.blink == 0) p.rect(bx + 4 + at * CartFont.ADVANCE - (if (at > 0 && caretEnd >= 0) 1 else 0), by + 3, 1, 9, Cart.HI)
         if (on) p.cursor(bx - 1, by - 1, bw + 2, FIELD_BOX + 2, typing)
     }
 
@@ -546,8 +546,8 @@ internal class CartPopup {
     }
 
     companion object {
-        /** The screen behind, darkened evenly: the ink colour over it at about four parts in five. */
-        const val SCRIM = 0xD00F0F1B.toInt()
+        /** The screen behind, darkened evenly: the ink colour over it at about four parts in five (softer on Light). */
+        val SCRIM: Int get() = Cart.withAlpha(Cart.INK, if (Cart.light) 0x99 else 0xD0)
 
         /** How far the window underneath shows above and to the left of a nested popup. */
         const val UNDER = 3

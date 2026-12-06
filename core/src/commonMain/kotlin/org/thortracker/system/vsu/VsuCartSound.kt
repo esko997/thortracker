@@ -108,7 +108,7 @@ internal class VsuCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         private val MOD_BARE = CartWaveTable(-128, 127, 32, true, 0, false, IntArray(0), Array(256) { "" })
 
         /** The value of a control that does not apply: as [CartRows] draws it. */
-        private val OFF_VALUE = Cart.mix(Cart.SLATE, Cart.FOG, 0.45f)
+        private val OFF_VALUE: Int get() = Cart.mix(Cart.SLATE, Cart.FOG, 0.45f)
 
         private fun signed(v: Int) = if (v > 0) "+$v" else v.toString()
 
@@ -848,7 +848,7 @@ internal class VsuCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
                     val by = y + 13 + (k / cols) * 14
                     val chosen = macroIndex[i] == k
                     p.chip(bx, by, pitch - 1, chosen, laneColour, flash)
-                    val ink = if (chosen) Cart.INK else if (on) Cart.FOG else Cart.SLATE
+                    val ink = if (chosen) (if (flash) Cart.INK else Cart.ON_ACCENT) else if (on) Cart.FOG else Cart.SLATE
                     val letter = if (i == 0) VsuCartSoundWords.LANES[k] else VsuCartSoundWords.TAPS[k.coerceIn(0, VsuCartSoundWords.TAPS.size - 1)]
                     p.text(letter, bx + (pitch - 1 - p.textWidth(letter)) / 2, by + 3, ink)
                 }
@@ -863,7 +863,7 @@ internal class VsuCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
                     val bx = x + 10 + k * pitch
                     val chosen = macroIndex[i] == k
                     p.chip(bx, y + 26, pitch - 1, chosen, laneColour, flash)
-                    val ink = if (chosen) Cart.INK else if (on) Cart.FOG else Cart.SLATE
+                    val ink = if (chosen) (if (flash) Cart.INK else Cart.ON_ACCENT) else if (on) Cart.FOG else Cart.SLATE
                     val pw = minOf(pitch - 3, 9)
                     picture(p, i, k, bx + (pitch - 1 - pw) / 2, y + 29, pw, ink)
                 }

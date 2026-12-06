@@ -99,7 +99,7 @@ internal class SidCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         /** The registers of the envelope for each voice, as a BASIC program on the machine would set them. */
         private val AD_ADDRESS = intArrayOf(54277, 54284, 54291)
 
-        private val OFF_VALUE = Cart.mix(Cart.SLATE, Cart.FOG, 0.45f)
+        private val OFF_VALUE: Int get() = Cart.mix(Cart.SLATE, Cart.FOG, 0.45f)
     }
 
     /** A touch drag on one control of one sound, pinned at touch-down. [row] is null for a control of the Sound face. */
@@ -801,7 +801,7 @@ internal class SidCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
                 val bx = x + 3 + k * pitch
                 val chosen = on && macroIndex[i] == k
                 p.chip(bx, cy, pitch - 1, chosen, lane, flash)
-                art.choice(p, i, k, bx + 2, cy + 3, pitch - 5, 7, if (chosen) Cart.INK else if (on) Cart.FOG else Cart.SLATE)
+                art.choice(p, i, k, bx + 2, cy + 3, pitch - 5, 7, if (chosen) (if (flash) Cart.INK else Cart.ON_ACCENT) else if (on) Cart.FOG else Cart.SLATE)
             }
         }
         targets.add(CONTROL + i, x, y, w, CONTROL_HEIGHT)

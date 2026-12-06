@@ -4,32 +4,60 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import org.cartridgeui.CartTheme
 import org.thortracker.editor.PaneZoom
 import org.thortracker.ui.Palette
 import org.thortracker.ui.Surface
 
 /**
- * The Cartridge look's fixed colours and chrome sizes. A colour's name is its role: [GOLD] is where you are,
- * [WHITE] is what just changed, [BONE] is text to read, [FOG] is text to ignore. Lane colours only ever identify
+ * The Cartridge look's theme-aware colours and chrome sizes, backed by the shared [org.cartridgeui.Cart] palette.
+ * A colour's name is its role: [GOLD] is where you are, [HI] / [WHITE] is what just changed, [BONE] is text to read,
+ * [FOG] is text to ignore, and [ON_ACCENT] is legible text on solid accent/lane fills. Lane colours only ever identify
  * a channel. A chip's own display brings its home machine's colours and is the one place others appear.
  */
 internal object Cart {
-    const val INK = org.cartridgeui.Cart.INK
-    const val NIGHT = org.cartridgeui.Cart.NIGHT
-    const val BAND = org.cartridgeui.Cart.BAND
-    const val BAR = org.cartridgeui.Cart.BAR
-    const val DUSK = org.cartridgeui.Cart.DUSK
-    const val DEEP = org.cartridgeui.Cart.DEEP
-    const val SLATE = org.cartridgeui.Cart.SLATE
-    const val FOG = org.cartridgeui.Cart.FOG
-    const val BONE = org.cartridgeui.Cart.BONE
-    const val GOLD = org.cartridgeui.Cart.GOLD
-    const val WHITE = org.cartridgeui.Cart.WHITE
-    const val ERROR = org.cartridgeui.Cart.ERROR
+    val theme: CartTheme get() = org.cartridgeui.Cart.theme
+    val themeIndex: Int get() = org.cartridgeui.Cart.theme.ordinal
+    val light: Boolean get() = org.cartridgeui.Cart.theme == CartTheme.LIGHT
+
+    val INK: Int get() = org.cartridgeui.Cart.INK
+    val NIGHT: Int get() = org.cartridgeui.Cart.NIGHT
+    val BAND: Int get() = org.cartridgeui.Cart.BAND
+    val BAR: Int get() = org.cartridgeui.Cart.BAR
+    val DUSK: Int get() = org.cartridgeui.Cart.DUSK
+    val DEEP: Int get() = org.cartridgeui.Cart.DEEP
+    val SLATE: Int get() = org.cartridgeui.Cart.SLATE
+    val FOG: Int get() = org.cartridgeui.Cart.FOG
+    val BONE: Int get() = org.cartridgeui.Cart.BONE
+    val GOLD: Int get() = org.cartridgeui.Cart.GOLD
+    val WHITE: Int get() = org.cartridgeui.Cart.WHITE
+    val ERROR: Int get() = org.cartridgeui.Cart.ERROR
+    val ON_ACCENT: Int get() = org.cartridgeui.Cart.ON_ACCENT
+
+    /** Active/held/flash highlight on panel surfaces: [WHITE] on dark Cartridge themes, [INK] on Light. */
+    val HI: Int get() = if (light) INK else WHITE
+
+    /** Cursor cell well fill: dark [INK] on dark themes, crisp [WHITE] on Light. */
+    val WELL: Int get() = if (light) WHITE else INK
 
     fun lane(i: Int): Int = org.cartridgeui.Cart.lane(i)
 
     fun mix(a: Int, b: Int, t: Float): Int = Palette.mix(a, b, t)
+
+    fun withAlpha(argb: Int, alpha: Int): Int = org.cartridgeui.Cart.withAlpha(argb, alpha)
+
+    /** Builds a zero-allocation table indexed by [themeIndex] for derived arrays and palettes. */
+    inline fun <reified T> themeTable(build: () -> T): Array<T> {
+        val saved = org.cartridgeui.Cart.theme
+        return try {
+            Array(CartTheme.entries.size) { i ->
+                org.cartridgeui.Cart.theme = CartTheme.entries[i]
+                build()
+            }
+        } finally {
+            org.cartridgeui.Cart.theme = saved
+        }
+    }
 
     /** Rows of the header strip at the top of a view and of the footer every pane ends with. */
     const val HEADER = org.cartridgeui.Cart.HEADER
@@ -241,7 +269,7 @@ class Px(private val c: Surface) {
         val width = textWidth(label) + 4
         rect(x + 1, y, width - 2, 9, color)
         rect(x, y + 1, width, 7, color)
-        text(label, x + 2, y + 1, Cart.INK)
+        text(label, x + 2, y + 1, if (color == Cart.WHITE) Cart.INK else Cart.ON_ACCENT)
         return width
     }
 
@@ -274,7 +302,7 @@ class Px(private val c: Surface) {
 
     /** The cursor around a cell, stepping one pixel out and back with [blink]. */
     fun cursor(x: Int, y: Int, w: Int, h: Int, held: Boolean) =
-        corners(x - blink, y - blink, w + 2 * blink, h + 2 * blink, if (held) Cart.WHITE else Cart.GOLD)
+        corners(x - blink, y - blink, w + 2 * blink, h + 2 * blink, if (held) Cart.HI else Cart.GOLD)
 
     /** A level meter of [of] segments with [lit] lit; the last segment lights gold. */
     fun meter(x: Int, y: Int, lit: Int, of: Int, color: Int) {
@@ -301,7 +329,7 @@ class Px(private val c: Surface) {
         val zero = at(if (min < 0 && max > 0) 0 else min)
         rect(minOf(zero, knob) + 2, y + 5, abs(knob - zero), 2, color)
         rect(knob - 1, y, 7, 11, Cart.INK)
-        rect(knob, y + 1, 5, 9, if (flash > 0f) Cart.WHITE else Cart.BONE)
+        rect(knob, y + 1, 5, 9, if (flash > 0f) Cart.HI else Cart.BONE)
         rect(knob + 1, y + 2, 3, 1, Cart.WHITE)
         if (flash > 0f && full) for (i in 0..2) {
             val a = i * 2.1f
@@ -344,7 +372,7 @@ class Px(private val c: Surface) {
             text("►", x + 1 + blink, y + 3, Cart.GOLD)
         }
         text(label, x + 12, y + 3, if (focused) Cart.GOLD else Cart.BONE)
-        textRight(value, x + w - 4, y + 3, if (flash) Cart.WHITE else if (focused) Cart.BONE else Cart.FOG)
+        textRight(value, x + w - 4, y + 3, if (flash) Cart.HI else if (focused) Cart.BONE else Cart.FOG)
     }
 }
 

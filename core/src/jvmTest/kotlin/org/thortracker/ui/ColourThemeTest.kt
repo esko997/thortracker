@@ -24,6 +24,13 @@ class ColourThemeTest {
         for (palette in Palette.all) assertSame(palette, Palette.fromId(palette.id))
         for (palette in Palette.all) assertSame(palette, Palette.fromId(palette.id, Palette.CARTRIDGE_BASIC))
         assertSame(Palette.CARTRIDGE, Palette.DEFAULT)
+        assertTrue(Palette.CARTRIDGE_DARK.cartridge && !Palette.CARTRIDGE_DARK.basic && !Palette.CARTRIDGE_DARK.light)
+        assertTrue(Palette.CARTRIDGE_LIGHT.cartridge && !Palette.CARTRIDGE_LIGHT.basic && Palette.CARTRIDGE_LIGHT.light)
+        assertTrue(Palette.PAPER.light && !Palette.CARTRIDGE.light)
+        assertSame(org.cartridgeui.CartTheme.DARK, Palette.CARTRIDGE_DARK.cartTheme)
+        assertSame(org.cartridgeui.CartTheme.LIGHT, Palette.CARTRIDGE_LIGHT.cartTheme)
+        assertSame(org.cartridgeui.CartTheme.CARTRIDGE, Palette.CARTRIDGE.cartTheme)
+        assertSame(org.cartridgeui.CartTheme.CARTRIDGE, Palette.CARTRIDGE_BASIC.cartTheme)
         for (id in listOf(null, "", "unknown", "PAPER")) assertSame(Palette.CARTRIDGE, Palette.fromId(id))
         for (id in listOf(null, "unknown")) assertSame(Palette.CARTRIDGE_BASIC, Palette.fromId(id, Palette.CARTRIDGE_BASIC))
         assertSame(Palette.SLATE, Workspace(listOf(ViewState())).palette)
@@ -92,14 +99,18 @@ class ColourThemeTest {
         val popups = Popups({ popup }, { listOf(0) })
         val spec = PopupSpec("Theme dialog", message = "Still open", items = listOf(PopupItem.dismiss()))
         popups.show(spec, 0)
-        for (palette in Palette.all) {
-            popup.palette = palette
-            surface.clear()
-            popup.draw(surface, 640f, 480f)
-            assertTrue(surface.fills.contains(palette.BG))
-            // The Cartridge popup, like a ported view, draws its lettering as filled rectangles.
-            assertTrue(palette.id, surface.textColours.contains(palette.TEXT) || (palette.cartridge && surface.fills.contains(palette.TEXT)))
-            assertSame(spec, popups.top)
+        try {
+            for (palette in Palette.all) {
+                popup.palette = palette
+                surface.clear()
+                popup.draw(surface, 640f, 480f)
+                assertTrue(surface.fills.contains(palette.BG))
+                // The Cartridge popup, like a ported view, draws its lettering as filled rectangles.
+                assertTrue(palette.id, surface.textColours.contains(palette.TEXT) || (palette.cartridge && surface.fills.contains(palette.TEXT)))
+                assertSame(spec, popups.top)
+            }
+        } finally {
+            Palette.CARTRIDGE.applyCartTheme()
         }
     }
 
@@ -136,9 +147,111 @@ class ColourThemeTest {
         override fun polyline(xs: FloatArray, ys: FloatArray, count: Int, color: Int, width: Float) {}
     }
 
-    private class Host(private val refreshed: () -> Unit) : MenuHost {
+    @Test fun cartridgeDarkAndLightUseSharedThemesWithoutLeakingIndigo() {
+        val surface = RecordingSurface()
+        val session = EditorSession(GbSystem.demo())
+        val pane = PaneView(session, ViewState(kind = ViewKind.PATTERN), 1f, surface, { 0L }, {})
+        pane.controllerFocused = true
+        for (kind in listOf(ViewKind.PATTERN, ViewKind.SONG, ViewKind.KEYBOARD, ViewKind.SKETCH, ViewKind.INSTRUMENT, ViewKind.HELP)) {
+            pane.state = ViewState(kind = kind)
+            for (palette in listOf(Palette.CARTRIDGE, Palette.CARTRIDGE_DARK, Palette.CARTRIDGE_LIGHT)) {
+                pane.palette = palette
+                surface.clear()
+                pane.draw(1024, 768)
+                assertEquals("$kind ${palette.id} bg", palette.BG, surface.fills.first())
+                assertTrue("$kind ${palette.id} bone text", surface.fills.contains(palette.TEXT))
+                if (palette !== Palette.CARTRIDGE) {
+                    assertFalse("$kind ${palette.id} leaked Cartridge indigo night", surface.fills.contains(Palette.CARTRIDGE.BG))
+                }
+            }
+        }
+        // Reset global theme to default Cartridge so subsequent tests start cleanly.
+        Palette.CARTRIDGE.applyCartTheme()
+    }
+
+    @Test fun dualScreenToggleAppearsOnlyWhenAvailableAndFlipsState() {
+        val session = EditorSession(GbSystem.blank())
+        val workspace = Workspace(listOf(ViewState(), ViewState(kind = ViewKind.KEYBOARD)))
+        var available = false
+        var enabled = true
+        var toggles = 0
+        val host = Host(
+            refreshed = {},
+            dualAvailable = { available },
+            dualEnabled = { enabled },
+            onToggleDual = { toggles++; enabled = !enabled },
+        )
+        val popups = Popups({ null }, { listOf(0, 1) })
+        val menus = AppMenus(session, workspace, Transport(session), popups, host)
+
+        menus.appMenu()
+        assertFalse("Hidden on single-screen hosts", requireNotNull(popups.top).items.any { it.label == "Dual screen" })
+        popups.closeAll()
+
+        available = true
+        menus.appMenu()
+        val idxOn = requireNotNull(popups.top).items.indexOfFirst { it.label == "Dual screen" }
+        assertTrue(idxOn >= 0)
+        assertEquals("On", requireNotNull(popups.top).items[idxOn].value)
+        popups.choose(idxOn)
+        assertEquals(1, toggles)
+        assertFalse(enabled)
+
+        menus.appMenu()
+        val idxOff = requireNotNull(popups.top).items.indexOfFirst { it.label == "Dual screen" }
+        assertTrue(idxOff >= 0)
+        assertEquals("Off", requireNotNull(popups.top).items[idxOff].value)
+        popups.choose(idxOff)
+        assertEquals(2, toggles)
+        assertTrue(enabled)
+    }
+
+    @Test fun rendersCartridgeThemeShots() {
+        org.junit.Assume.assumeTrue("Set UI_SHOTS=1 to render theme shots", System.getenv("UI_SHOTS") == "1")
+        val dir = java.io.File(System.getenv("UI_SHOTS_DIR") ?: "build/ui-shots/themes").absoluteFile
+        val session = EditorSession(GbSystem.demo())
+        for (palette in listOf(Palette.CARTRIDGE, Palette.CARTRIDGE_DARK, Palette.CARTRIDGE_LIGHT)) {
+            for ((name, kind) in listOf(
+                "pattern" to ViewKind.PATTERN,
+                "song" to ViewKind.SONG,
+                "keyboard" to ViewKind.KEYBOARD,
+                "sketch" to ViewKind.SKETCH,
+                "instrument" to ViewKind.INSTRUMENT,
+                "help" to ViewKind.HELP,
+            )) {
+                val surface = RasterSurface(1280, 800)
+                val pane = PaneView(session, ViewState(kind = kind), 2f, surface, { 0L }, {})
+                pane.palette = palette
+                pane.controllerFocused = true
+                pane.draw(1280, 800)
+                println("theme-shot ${surface.writePng(java.io.File(dir, "${palette.id}-$name.png")).path}")
+            }
+            val surface = RasterSurface(1280, 800)
+            val pane = PaneView(session, ViewState(kind = ViewKind.PATTERN), 2f, surface, { 0L }, {})
+            pane.palette = palette
+            pane.controllerFocused = true
+            pane.draw(1280, 800)
+            val popup = DrawnPopup(Ink(2f, surface)).also { it.palette = palette }
+            val popups = Popups({ popup }, { listOf(0) })
+            val host = Host(refreshed = {}, dualAvailable = { true }, dualEnabled = { true })
+            AppMenus(session, Workspace(listOf(ViewState(), ViewState(kind = ViewKind.KEYBOARD))).also { it.palette = palette }, Transport(session), popups, host).appMenu()
+            popup.draw(surface, 1280f, 800f)
+            println("theme-shot ${surface.writePng(java.io.File(dir, "${palette.id}-menu.png")).path}")
+        }
+        Palette.CARTRIDGE.applyCartTheme()
+    }
+
+    private class Host(
+        private val dualAvailable: () -> Boolean = { false },
+        private val dualEnabled: () -> Boolean = { true },
+        private val onToggleDual: () -> Unit = {},
+        private val refreshed: () -> Unit = {},
+    ) : MenuHost {
         override val modalDisplay = 0
         override val displayCount = 2
+        override val dualScreenAvailable: Boolean get() = dualAvailable()
+        override val dualScreenEnabled: Boolean get() = dualEnabled()
+        override fun toggleDualScreen() = onToggleDual()
         override val keymap = Keymap.DEFAULT
         override fun refresh() = refreshed()
         private fun unexpected(): Nothing = throw AssertionError("Theme selection must not perform document or platform operations")

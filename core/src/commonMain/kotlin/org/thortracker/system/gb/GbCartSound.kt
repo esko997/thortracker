@@ -513,7 +513,7 @@ internal class GbCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
             p.chip(bx, by, pitch - 1, on, lane, flash)
             // A picture keeps its proportions in a wide chip: it sits in the middle, the wave thumbnails excepted.
             val pw = if (grid) pitch - 7 else minOf(pitch - 7, PICTURE_WIDTH)
-            macroPicture(p, kind, i, k, bx + (pitch - 1 - pw) / 2, by + 3, pw, 7, if (on) Cart.INK else Cart.FOG)
+            macroPicture(p, kind, i, k, bx + (pitch - 1 - pw) / 2, by + 3, pw, 7, if (on) (if (flash) Cart.INK else Cart.ON_ACCENT) else Cart.FOG)
         }
         targets.add(CONTROL + i, x, y, w, CONTROL_HEIGHT)
     }
@@ -611,7 +611,7 @@ internal class GbCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
                     val by = gy + (k / 8) * 14
                     val on = k == ins.wave
                     p.chip(bx, by, pitch - 1, on, lane, flash)
-                    GbCartLcd.waveLine(p, bx + 3, by + 3, pitch - 7, 7, song.gb.waves.getOrNull(k), if (on) Cart.INK else Cart.FOG)
+                    GbCartLcd.waveLine(p, bx + 3, by + 3, pitch - 7, 7, song.gb.waves.getOrNull(k), if (on) (if (flash) Cart.INK else Cart.ON_ACCENT) else Cart.FOG)
                 }
                 part(field, PART_GRID, x + 10, gy, pitch, 8)
             }
@@ -626,7 +626,7 @@ internal class GbCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
                     val bx = cx + k * pitch
                     val on = q.min + k == paramValue[i]
                     p.chip(bx, chipY, pitch - 1, on, lane, flash)
-                    val ink = if (on) Cart.INK else Cart.FOG
+                    val ink = if (on) (if (flash) Cart.INK else Cart.ON_ACCENT) else Cart.FOG
                     val pw = minOf(pitch - 7, PICTURE_WIDTH)
                     val px0 = bx + (pitch - 1 - pw) / 2
                     if (named) p.text(words[k], bx + (pitch - 1 - p.textWidth(words[k])) / 2, chipY + 3, ink)
