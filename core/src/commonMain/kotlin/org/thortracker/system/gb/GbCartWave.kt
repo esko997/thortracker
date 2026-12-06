@@ -270,7 +270,8 @@ internal class GbCartWavePainter(v: PaneView) : CartPainter(v), CartSound.SlotAr
             val lit = i == shape
             p.chip(x, y, cw, lit || flash, lane, flash)
             val ink = when {
-                lit || flash -> Cart.INK
+                flash -> Cart.INK
+                lit -> Cart.ON_ACCENT
                 focus && v.controllerFocused -> if (ctl.editHeld) Cart.WHITE else Cart.GOLD
                 else -> Cart.BONE
             }

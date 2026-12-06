@@ -47,11 +47,17 @@ internal class StudioCartSoundScopes(private val host: StudioCartSoundPainter) {
     private val highs = FloatArray(MAX_COLUMNS)
 
     private var shadeLane = 0
+    private var shadeGlass = 0
     private var shade = Cart.BAND
 
     fun box(x: Int, y: Int, w: Int, h: Int) {
         this.x = x; this.y = y; this.w = w; this.h = h
-        if (host.lane != shadeLane) { shadeLane = host.lane; shade = Cart.mix(StudioCartSoundArt.GLASS, host.lane, 0.22f) }
+        val glass = StudioCartSoundArt.GLASS
+        if (host.lane != shadeLane || glass != shadeGlass) {
+            shadeLane = host.lane
+            shadeGlass = glass
+            shade = Cart.mix(glass, host.lane, 0.22f)
+        }
     }
 
     /** The column of [frame] in the sampler's window. */
@@ -107,7 +113,7 @@ internal class StudioCartSoundScopes(private val host: StudioCartSoundPainter) {
                 // The slice's number, when its region is wide enough to hold it.
                 if (frameX(s.end) - sx >= 15 && sx + 14 <= x + w) {
                     p.rect(sx + 1, y, 13, 9, if (on) Cart.BONE else Cart.DEEP)
-                    p.text(StudioCartSoundWords.HEX[s.id], sx + 2, y + 1, if (on) Cart.INK else Cart.FOG)
+                    p.text(StudioCartSoundWords.HEX[s.id], sx + 2, y + 1, if (on) Cart.ON_ACCENT else Cart.FOG)
                 }
             }
             if (hasSelection) {

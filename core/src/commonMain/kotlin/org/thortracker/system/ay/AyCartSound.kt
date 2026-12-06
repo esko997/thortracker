@@ -141,7 +141,7 @@ internal class AyCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         private val NO_STEPS = NesEnvelope()
 
         /** The value of a control that does not apply: as [CartRows] draws it. */
-        private val OFF_VALUE = Cart.mix(Cart.SLATE, Cart.FOG, 0.45f)
+        private val OFF_VALUE: Int get() = Cart.mix(Cart.SLATE, Cart.FOG, 0.45f)
 
         /** The value [e] plays at tick [t] of a held note: up to the release point, looping where there is a loop; [empty] without steps. */
         fun held(e: NesEnvelope, t: Int, empty: Int): Int {
@@ -908,7 +908,7 @@ internal class AyCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
                 val by = chipsY + (k / cols) * 14
                 val chosen = on && macroIndex[i] == k
                 p.chip(bx, by, pitch - 1, chosen, lane, flash)
-                picture(p, i, k, bx + 3, by + 3, pitch - 7, 7, if (chosen) Cart.INK else if (on) Cart.FOG else Cart.SLATE)
+                picture(p, i, k, bx + 3, by + 3, pitch - 7, 7, if (chosen) (if (flash) Cart.INK else Cart.ON_ACCENT) else if (on) Cart.FOG else Cart.SLATE)
             }
         }
         targets.add(CONTROL + i, x, y, w, CONTROL_HEIGHT)

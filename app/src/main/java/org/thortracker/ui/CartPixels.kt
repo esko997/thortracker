@@ -83,6 +83,7 @@ internal class CartPixels(private val view: View) {
 
     /** Draws [art] into [canvas] through this widget's own surface. */
     fun draw(canvas: Canvas, art: CartArt, palette: Palette) {
+        palette.applyCartTheme()
         art.full = full(palette)
         surface.canvas = canvas
         try { art.draw(surface) } finally { surface.canvas = null }

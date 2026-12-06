@@ -705,7 +705,7 @@ internal class YmCartFm(host: YmCartSoundPainter) : YmCartPart(host) {
                 val on = enabled && index == k
                 p.chip(bx, y + 26, pitch - 1, on, host.lane, flash)
                 val pw = minOf(pitch - 5, PICTURE_WIDTH)
-                picture(p, i, k, bx + (pitch - 1 - pw) / 2, y + 29, pw, if (on) Cart.INK else if (enabled) Cart.FOG else Cart.SLATE)
+                picture(p, i, k, bx + (pitch - 1 - pw) / 2, y + 29, pw, if (on) (if (flash) Cart.INK else Cart.ON_ACCENT) else if (enabled) Cart.FOG else Cart.SLATE)
             }
         } else if (enabled && index >= 0) {
             p.slider(wx, y + 26, ww, 0, max, index, if (flash) 1f - pane.motion.progress(macroFlash[i], YmCartSoundPainter.FLASH_MS) else 0f, host.lane)

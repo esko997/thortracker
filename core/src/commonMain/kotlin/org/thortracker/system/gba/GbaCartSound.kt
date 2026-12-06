@@ -73,7 +73,7 @@ internal class GbaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         private const val D_ROW = 3
 
         /** The value of a control that does not apply: as [CartRows] draws it. */
-        private val OFF_VALUE = Cart.mix(Cart.SLATE, Cart.FOG, 0.45f)
+        private val OFF_VALUE: Int get() = Cart.mix(Cart.SLATE, Cart.FOG, 0.45f)
 
         /** White keys of an octave by semitone (-1: a sharp), and the white key a sharp stands after. */
         private val WHITE = intArrayOf(0, -1, 1, -1, 2, 3, -1, 4, -1, 5, -1, 6)
@@ -466,7 +466,7 @@ internal class GbaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
                     val chosen = on && at[o] == k
                     p.chip(cx + k * pitch, cy, pitch - 1, chosen, lane, chosen && flash)
                     val word = if (words) GbaCartWords.OFF_ON[k] else GbaCartWords.LOOP_PICTURES[k]
-                    p.text(word, cx + k * pitch + (pitch - 1 - p.textWidth(word)) / 2, cy + 3, if (chosen) Cart.INK else if (on) Cart.FOG else Cart.SLATE)
+                    p.text(word, cx + k * pitch + (pitch - 1 - p.textWidth(word)) / 2, cy + 3, if (chosen) (if (flash) Cart.INK else Cart.ON_ACCENT) else if (on) Cart.FOG else Cart.SLATE)
                 }
             }
             Row.TOOLS -> {

@@ -245,11 +245,12 @@ internal class CartPatternPainter(v: PaneView) : CartPainter(v) {
             val cx = chipX[i]
             p.rect(cx, 3, chipW[i], 12, if (on) Cart.SLATE else Cart.DEEP)
             var tx = cx + 3
+            val onLight = on && Cart.light
             if (chipLabel[i].isNotEmpty()) {
-                p.text(chipLabel[i], tx, 6, Cart.FOG)
+                p.text(chipLabel[i], tx, 6, if (onLight) Cart.ON_ACCENT else Cart.FOG)
                 tx += p.textWidth(chipLabel[i]) + if (chipLevel == 3) 1 else CHAR
             }
-            p.text(chipValue[i], tx, 6, if (id == CHIP_FOLLOW && !st.followPlayback) Cart.FOG else Cart.BONE)
+            p.text(chipValue[i], tx, 6, if (onLight) Cart.ON_ACCENT else if (id == CHIP_FOLLOW && !st.followPlayback) Cart.FOG else Cart.BONE)
             hits.add(HIT_CHIP + id, cx - 1, 0, chipW[i] + 2, HEADER)
         }
     }
@@ -627,9 +628,9 @@ internal class CartPatternPainter(v: PaneView) : CartPainter(v) {
             p.rect(0, y + ROW - 1, gridRight, 1, PLAY_ELSEWHERE)
         }
 
-        // the cursor's field is a dark well, so gold brackets never sit on gold effect text
+        // the cursor's field is a recessed well, so gold brackets never sit on gold effect text
         val cursorShown = st.row in first..last && st.channel in lay.first..lay.last
-        if (cursorShown) p.rect(lay.fieldX(st.channel, st.field), lay.rowTop(st.row - first), lay.fieldW(st.field), ROW, Cart.INK)
+        if (cursorShown) p.rect(lay.fieldX(st.channel, st.field), lay.rowTop(st.row - first), lay.fieldW(st.field), ROW, Cart.WELL)
 
         for (ch in lay.first..lay.last) p.rect(lay.x[ch] - 1, GRID_TOP, 1, gridBottom - GRID_TOP, Cart.DEEP)
         if (!lay.inspector && gridRight < p.w) p.rect(gridRight - 1, GRID_TOP, 1, gridBottom - GRID_TOP, Cart.DEEP)
@@ -752,7 +753,7 @@ internal class CartPatternPainter(v: PaneView) : CartPainter(v) {
     private fun drawCell(p: Px, cell: Cell, x: Int, y: Int, col: Int, ch: Int, r: Int, zero: Int, onPlay: Boolean, selected: Boolean) {
         val tx = x + MARGIN
         val ty = y + 1
-        val empty = if (selected) Cart.SLATE else if (onPlay) PLAY_EMPTY else Cart.DEEP
+        val empty = if (selected) Cart.SLATE else if (onPlay) PLAY_EMPTY else if (Cart.light) Cart.mix(Cart.DEEP, Cart.SLATE, 0.35f) else Cart.DEEP
         val collapsed = lay.collapsed[ch]
 
         if (cell.note == Cell.EMPTY) {
@@ -767,7 +768,7 @@ internal class CartPatternPainter(v: PaneView) : CartPainter(v) {
                 if (hot) p.rect(tx - 2, y - 1, 3 * CHAR + 3, ROW + 2, Cart.WHITE)
                 val color = when {
                     hot -> Cart.INK
-                    hop || onPlay || flashing(ch, r, 1) -> Cart.WHITE
+                    hop || onPlay || flashing(ch, r, 1) -> Cart.HI
                     cell.note >= 0 -> col
                     cell.note == Cell.CUT -> Cart.FOG
                     else -> Cart.BONE
@@ -1000,14 +1001,23 @@ internal class CartPatternPainter(v: PaneView) : CartPainter(v) {
         const val BUMP_MS = 120
         const val STRUCK_MS = 320
 
-        val BANDS = intArrayOf(Cart.NIGHT, Cart.BAND, Cart.BAR)
-        val CURSOR_BANDS = IntArray(3) { Cart.mix(BANDS[it], Cart.FOG, 0.14f) }
-        val PLAY_FILL = Cart.mix(Cart.NIGHT, Cart.GOLD, 0.3f)
-        val PLAY_EMPTY = Cart.mix(PLAY_FILL, Cart.GOLD, 0.25f)
-        val PLAY_ELSEWHERE = Cart.mix(Cart.NIGHT, Cart.GOLD, 0.5f)
-        val FIT_FILL = Cart.mix(Cart.NIGHT, Cart.GOLD, 0.25f)
-        val LANE_FILL = IntArray(8) { Cart.mix(Cart.NIGHT, Cart.lane(it), 0.2f) }
-        val RAILS = IntArray(8) { Cart.mix(Cart.NIGHT, Cart.lane(it), 0.6f) }
+        private val BANDS_BY_THEME = Cart.themeTable { intArrayOf(Cart.NIGHT, Cart.BAND, Cart.BAR) }
+        private val CURSOR_BANDS_BY_THEME = Cart.themeTable {
+            val b = intArrayOf(Cart.NIGHT, Cart.BAND, Cart.BAR)
+            IntArray(3) { Cart.mix(b[it], Cart.FOG, 0.14f) }
+        }
+        private val LANE_FILL_BY_THEME = Cart.themeTable { IntArray(8) { Cart.mix(Cart.NIGHT, Cart.lane(it), 0.2f) } }
+        private val RAILS_BY_THEME = Cart.themeTable { IntArray(8) { Cart.mix(Cart.NIGHT, Cart.lane(it), 0.6f) } }
+        private val HAMMER_COLOURS_BY_THEME = Cart.themeTable { intArrayOf(Cart.INK, Cart.BONE, Cart.FOG, Cart.lane(3)) }
+
+        val BANDS: IntArray get() = BANDS_BY_THEME[Cart.themeIndex]
+        val CURSOR_BANDS: IntArray get() = CURSOR_BANDS_BY_THEME[Cart.themeIndex]
+        val PLAY_FILL: Int get() = Cart.mix(Cart.NIGHT, Cart.GOLD, 0.3f)
+        val PLAY_EMPTY: Int get() = Cart.mix(PLAY_FILL, Cart.GOLD, 0.25f)
+        val PLAY_ELSEWHERE: Int get() = Cart.mix(Cart.NIGHT, Cart.GOLD, 0.5f)
+        val FIT_FILL: Int get() = Cart.mix(Cart.NIGHT, Cart.GOLD, 0.25f)
+        val LANE_FILL: IntArray get() = LANE_FILL_BY_THEME[Cart.themeIndex]
+        val RAILS: IntArray get() = RAILS_BY_THEME[Cart.themeIndex]
         val HIDDEN_SHORT = Array(Cell.MAX_EFFECT_COLUMNS) { "+${it + 1}" }
         val HIDDEN_LONG = Array(Cell.MAX_EFFECT_COLUMNS) { "+${it + 1} FX" }
 
@@ -1017,7 +1027,7 @@ internal class CartPatternPainter(v: PaneView) : CartPainter(v) {
             "oHHHHo....", "oHHHHHo...", "ohHHHho...", ".ohhho....", "..ooo.....",
         )
         private const val HAMMER_KEYS = "oHhS"
-        val HAMMER_COLOURS = intArrayOf(Cart.INK, Cart.BONE, Cart.FOG, Cart.lane(3))
+        val HAMMER_COLOURS: IntArray get() = HAMMER_COLOURS_BY_THEME[Cart.themeIndex]
 
         /** [HAMMER_ROWS] as runs: colour (bits 12 up), row (8..11), column (4..7), length (0..3). */
         val HAMMER: IntArray = run {

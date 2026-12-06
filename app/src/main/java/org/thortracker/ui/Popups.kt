@@ -189,6 +189,7 @@ class PopupLayer(context: Context) : FrameLayout(context), PopupView {
     override fun dispatchDraw(canvas: Canvas) {
         val host = cart
         if (host != null && palette.cartridge && shown != null) {
+            palette.applyCartTheme()
             val basic = !pixels.full(palette)
             if (host.prepare(pixels.surface, width, height, basic)) requestLayout()
             pixels.surface.canvas = canvas

@@ -136,7 +136,7 @@ internal class WsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         )
 
         /** The value of a control that does not apply: as [CartRows] draws it. */
-        private val OFF_VALUE = Cart.mix(Cart.SLATE, Cart.FOG, 0.45f)
+        private val OFF_VALUE: Int get() = Cart.mix(Cart.SLATE, Cart.FOG, 0.45f)
 
         private fun number(i: Int): String = if (i in NUMBERS.indices) NUMBERS[i] else i.toString()
     }
@@ -1181,7 +1181,7 @@ internal class WsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
                     val by = y + 13 + (k / cols) * 14
                     val chosen = macroIndex[i] == k
                     p.chip(bx, by, pitch - 1, chosen, lane, flash)
-                    val ink = if (chosen) Cart.INK else if (on) Cart.FOG else Cart.SLATE
+                    val ink = if (chosen) (if (flash) Cart.INK else Cart.ON_ACCENT) else if (on) Cart.FOG else Cart.SLATE
                     // The tap modes by number, as the Advanced face and the Nxx effect count them; the display shows the bits.
                     val letter = WsCartSoundWords.TAPS[k.coerceIn(0, WsCartSoundWords.TAPS.size - 1)]
                     p.text(letter, bx + (pitch - 1 - p.textWidth(letter)) / 2, by + 3, ink)
@@ -1199,7 +1199,7 @@ internal class WsCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
                     // A noise sound has one lane: the other three are there to be seen, not chosen.
                     val offered = on && !(i == 4 && kind == NOISE && k != WsRules.NOISE_LANE)
                     p.chip(bx, y + 26, pitch - 1, chosen, lane, flash)
-                    val ink = if (chosen) Cart.INK else if (offered) Cart.FOG else Cart.SLATE
+                    val ink = if (chosen) (if (flash) Cart.INK else Cart.ON_ACCENT) else if (offered) Cart.FOG else Cart.SLATE
                     if (type == LETTERS) {
                         val letter = if (i == 4) LANE_DIGITS[k] else SPEEDS[k.coerceIn(0, SPEEDS.size - 1)]
                         p.text(letter, bx + (pitch - 1 - p.textWidth(letter)) / 2, y + 29, ink)

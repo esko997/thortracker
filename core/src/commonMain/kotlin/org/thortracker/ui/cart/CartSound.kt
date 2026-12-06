@@ -58,7 +58,7 @@ internal class CartSound(private val v: PaneView) {
         private const val NO_SLOT = Int.MIN_VALUE
 
         /** The number of a slot the song does not play: quieter than fog, still readable on the slot's fill. */
-        private val UNUSED = Cart.mix(Cart.SLATE, Cart.FOG, 0.45f)
+        private val UNUSED: Int get() = Cart.mix(Cart.SLATE, Cart.FOG, 0.45f)
 
         private const val BUMP_MS = 140
     }
@@ -111,7 +111,7 @@ internal class CartSound(private val v: PaneView) {
             val on = i == tab
             if (on) p.rect(rx, 3, w, 12, Cart.SLATE)
             val cursor = on && focus == FOCUS_TAB
-            p.text(labels[i], rx + 3, 6, if (cursor) (if (held) Cart.WHITE else Cart.GOLD) else if (on) Cart.BONE else Cart.FOG)
+            p.text(labels[i], rx + 3, 6, if (on && Cart.light) Cart.ON_ACCENT else if (cursor) (if (held) Cart.HI else Cart.GOLD) else if (on) Cart.BONE else Cart.FOG)
             if (cursor) p.cursor(rx - 1, 2, w + 2, 14, held)
             hits.add(TAB + i, rx - 2, 0, w + 3, Cart.HEADER)
             rx -= 3
@@ -199,7 +199,7 @@ internal class CartSound(private val v: PaneView) {
             val on = i == selected
             val x = left + i * sw
             val yy = if (on && bumping) y - 2 else y
-            p.frame(x, yy, sw - 1, STRIP_HEIGHT, if (on) Cart.SLATE else Cart.DUSK, if (on) Cart.GOLD else Cart.SLATE)
+            p.frame(x, yy, sw - 1, STRIP_HEIGHT, if (on) (if (Cart.light) Cart.WHITE else Cart.SLATE) else Cart.DUSK, if (on) Cart.GOLD else Cart.SLATE)
             val number = if (labels != null && i < labels.size) labels[i] else if (digits == 1) EditorSession.hex1(firstNumber + i) else EditorSession.hex2(firstNumber + i)
             p.text(number, x + 4, yy + 4, if (on) Cart.BONE else if (art.slotUsed(firstNumber + i)) Cart.FOG else UNUSED)
             art.slotArt(p, firstNumber + i, x + 4, yy + 13, sw - 9, 9, on)
@@ -320,7 +320,7 @@ internal class CartSound(private val v: PaneView) {
         p.frame(8, y, p.w - 16, DESCRIPTION_HEIGHT)
         p.frame(lx, y + 7, bw, 18, if (listening) Cart.SLATE else Cart.DEEP, if (listening) Cart.GOLD else Cart.SLATE)
         val capW = p.cap(lx + 5, y + 11, keys, p.capColour(keys))
-        p.text("LISTEN", lx + 5 + capW + 3, y + 12, Cart.BONE)
+        p.text("LISTEN", lx + 5 + capW + 3, y + 12, if (listening && Cart.light) Cart.ON_ACCENT else Cart.BONE)
         hits.add(LISTEN, lx - 2, y + 2, bw + 6, DESCRIPTION_HEIGHT - 4)
         if (text != described) {
             typing.restart(p)

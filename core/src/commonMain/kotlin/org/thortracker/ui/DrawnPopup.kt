@@ -114,7 +114,7 @@ class DrawnPopup(private val ink: Ink) : PopupView {
     }
 
     fun draw(c: Surface, width: Float, height: Float) {
-        cart()?.let { return it.draw(c, width, height, ink.palette.basic) }
+        cart()?.let { ink.palette.applyCartTheme(); return it.draw(c, width, height, ink.palette.basic) }
         val s = spec ?: return
         val u = ink.dp(1f)
         c.fillRect(0f, 0f, width, height, Palette.alpha(ink.palette.BG, 0xB8))

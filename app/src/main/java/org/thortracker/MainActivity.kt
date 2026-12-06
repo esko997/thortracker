@@ -889,13 +889,13 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
                 WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
             // PhoneWindow.getInsetsController() dereferences mDecor directly and NPEs before setContentView().
             if (target.peekDecorView() != null) {
-                target.insetsController?.setSystemBarsAppearance(if (palette === Palette.PAPER) mask else 0, mask)
+                target.insetsController?.setSystemBarsAppearance(if (palette.light) mask else 0, mask)
             }
         } else {
             @Suppress("DEPRECATION")
             val light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
             @Suppress("DEPRECATION")
-            target.decorView.systemUiVisibility = if (palette === Palette.PAPER)
+            target.decorView.systemUiVisibility = if (palette.light)
                 target.decorView.systemUiVisibility or light
             else target.decorView.systemUiVisibility and light.inv()
         }

@@ -93,11 +93,17 @@ internal class CartStrip {
         const val LOOP_WIDTH = 7
 
         private const val LANES = 8
-        private val FILL = IntArray(LANES) { Cart.mix(Cart.NIGHT, Cart.lane(it), 0.2f) }
-        private val FILL_ODD = IntArray(LANES) { Cart.mix(Cart.NIGHT, Cart.lane(it), 0.3f) }
-        private val DIM_FILL = IntArray(LANES) { Cart.mix(Cart.NIGHT, Cart.lane(it), 0.1f) }
-        private val DIM_FILL_ODD = IntArray(LANES) { Cart.mix(Cart.NIGHT, Cart.lane(it), 0.15f) }
-        private val DIM_LIT = IntArray(LANES) { Cart.mix(Cart.NIGHT, Cart.lane(it), 0.42f) }
+        private val FILL_BY_THEME = Cart.themeTable { IntArray(LANES) { Cart.mix(Cart.NIGHT, Cart.lane(it), 0.2f) } }
+        private val FILL_ODD_BY_THEME = Cart.themeTable { IntArray(LANES) { Cart.mix(Cart.NIGHT, Cart.lane(it), 0.3f) } }
+        private val DIM_FILL_BY_THEME = Cart.themeTable { IntArray(LANES) { Cart.mix(Cart.NIGHT, Cart.lane(it), 0.1f) } }
+        private val DIM_FILL_ODD_BY_THEME = Cart.themeTable { IntArray(LANES) { Cart.mix(Cart.NIGHT, Cart.lane(it), 0.15f) } }
+        private val DIM_LIT_BY_THEME = Cart.themeTable { IntArray(LANES) { Cart.mix(Cart.NIGHT, Cart.lane(it), 0.42f) } }
+
+        private val FILL: IntArray get() = FILL_BY_THEME[Cart.themeIndex]
+        private val FILL_ODD: IntArray get() = FILL_ODD_BY_THEME[Cart.themeIndex]
+        private val DIM_FILL: IntArray get() = DIM_FILL_BY_THEME[Cart.themeIndex]
+        private val DIM_FILL_ODD: IntArray get() = DIM_FILL_ODD_BY_THEME[Cart.themeIndex]
+        private val DIM_LIT: IntArray get() = DIM_LIT_BY_THEME[Cart.themeIndex]
 
         /** A returning arrow, 7 by 6: playback comes back to this order after the last one. */
         fun loopMark(p: Px, x: Int, y: Int, color: Int) {

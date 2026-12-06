@@ -649,7 +649,7 @@ internal class StudioCartStripPainter(v: PaneView) : Painter(v) {
             val cx = chipsLeft + i * (chipWidth + 1)
             val on = i == chipOn
             p.rect(cx, 3, chipWidth, 12, if (on) chipColour[i] else Cart.NIGHT)
-            p.text(chipLabel[i], cx + (chipWidth - p.textWidth(chipLabel[i]) + 1) / 2, 6, if (on) Cart.INK else chipColour[i])
+            p.text(chipLabel[i], cx + (chipWidth - p.textWidth(chipLabel[i]) + 1) / 2, 6, if (on) Cart.ON_ACCENT else chipColour[i])
             targets.add(if (i < trackChips) TRACK + i else RETURN + i - trackChips, cx, 0, chipWidth + 1, Cart.HEADER)
         }
         for (d in detail) if (d.isNotEmpty() && x + p.textWidth(d) <= chipsLeft - 6) { p.text(d, x, 6, Cart.FOG); break }
@@ -853,7 +853,7 @@ internal class StudioCartStripPainter(v: PaneView) : Painter(v) {
         val lit = flashing(p, field)
         p.chip(x, y, w, focus || lit, Cart.SLATE, lit)
         if (lamp >= 0) StudioCartStripArt.lamp(p, x + 4, y + 4, lamp == 1, wire)
-        p.text(label, x + 5 + if (lamp >= 0) 8 else 0, y + 3, if (lit) Cart.INK else if (focus) mark(held) else Cart.BONE)
+        p.text(label, x + 5 + if (lamp >= 0) 8 else 0, y + 3, if (lit) Cart.INK else if (focus) (if (Cart.light) Cart.ON_ACCENT else mark(held)) else Cart.BONE)
         if (focus) cursor(p, x - 2, y - 2, w + 4, 17, held)
         targets.add(FIELD + field, x - 1, y - 2, w + 2, 17)
         return x + w

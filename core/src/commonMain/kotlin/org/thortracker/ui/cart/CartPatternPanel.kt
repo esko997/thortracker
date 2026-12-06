@@ -85,7 +85,7 @@ internal class CartPatternPanel(private val v: PaneView) {
                 else -> if (black) Cart.NIGHT else Cart.DEEP
             })
             val name = if (kw - 3 >= 2 * CartFont.ADVANCE - 1) Scale.ROOT_NAMES[k] else if (black) "#" else Scale.ROOT_NAMES[k]
-            p.text(name, kx + (kw - 1 - p.textWidth(name) + 1) / 2, ry + 3, if (inScale || root && !scale.isChromatic) Cart.INK else if (black) Cart.SLATE else Cart.FOG)
+            p.text(name, kx + (kw - 1 - p.textWidth(name) + 1) / 2, ry + 3, if (inScale || root && !scale.isChromatic) Cart.ON_ACCENT else if (black) Cart.SLATE else Cart.FOG)
             hits.add(KEY + k, kx, ry - 1, kw, ROW)
         }
         ry += ROW
@@ -102,7 +102,7 @@ internal class CartPatternPanel(private val v: PaneView) {
         rowLabel(p, hits, x, ry, w, "NOTES", ViewController.SCALE_FIT_FIELD, ROW_FIT)
         val canFit = !scale.isChromatic && !tuned
         p.chip(cx, ry, right - cx, canFit, Cart.SLATE)
-        p.text(fitLabel, cx + (right - cx - p.textWidth(fitLabel)) / 2, ry + 3, if (canFit) Cart.BONE else Cart.FOG)
+        p.text(fitLabel, cx + (right - cx - p.textWidth(fitLabel)) / 2, ry + 3, if (canFit) (if (Cart.light) Cart.ON_ACCENT else Cart.BONE) else Cart.FOG)
         hits.add(FIT, cx, ry - 1, right - cx, ROW)
         ry += ROW
 

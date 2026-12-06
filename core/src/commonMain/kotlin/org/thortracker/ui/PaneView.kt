@@ -143,6 +143,7 @@ class PaneView(
                 geometryReady = false
             }
             ink.palette = value
+            value.applyCartTheme()
             invalidate()
         }
 
@@ -467,6 +468,7 @@ class PaneView(
      * no Cartridge painter yet draws as before, in Cartridge colours, in the space above the footer.
      */
     private fun drawCartridge(width: Int, height: Int) {
+        ink.palette.applyCartTheme()
         if (blinkArmed) {
             blinkArmed = false
             blinkUntil = motion.frameTime + BLINK_IDLE_MS

@@ -89,7 +89,7 @@ internal class SaaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         private val CMS_PLOTS = Array(KINDS.size) { SaaCartLooks.CMS.plot(it) }
 
         /** The value of a control that does not apply: as [CartRows] draws it. */
-        private val OFF_VALUE = Cart.mix(Cart.SLATE, Cart.FOG, 0.45f)
+        private val OFF_VALUE: Int get() = Cart.mix(Cart.SLATE, Cart.FOG, 0.45f)
 
         /** The pan levels of Position's five choices, for the pictures on its chips. */
         private val POSITION_LEFT = IntArray(5) { SaaSoundMacros.set(SaaSoundControl.POSITION, SaaInstrument(), it, 0).panLeft }
@@ -537,7 +537,7 @@ internal class SaaCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
             val bx = x + 10 + k * pitch
             val chosen = on && macroIndex[i] == k
             p.chip(bx, y + 26, pitch - 1, chosen, lane, flash)
-            picture(p, i, k, bx + 2, y + 29, pitch - 5, 7, if (chosen) Cart.INK else if (on) Cart.FOG else Cart.SLATE)
+            picture(p, i, k, bx + 2, y + 29, pitch - 5, 7, if (chosen) (if (flash) Cart.INK else Cart.ON_ACCENT) else if (on) Cart.FOG else Cart.SLATE)
         }
         targets.add(CONTROL + i, x, y, w, CONTROL_HEIGHT)
     }

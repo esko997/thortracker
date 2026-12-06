@@ -200,6 +200,6 @@ class CartToolbarArt(motion: Motion? = null) : CartArt(motion) {
         const val TITLE_GAP = 8
         const val TITLE_LEAST = 80
         const val SHADOW = 1
-        const val SHADOW_COLOUR = 0x800F0F1B.toInt()
+        val SHADOW_COLOUR: Int get() = Cart.withAlpha(Cart.INK, if (Cart.light) 0x40 else 0x80)
     }
 }

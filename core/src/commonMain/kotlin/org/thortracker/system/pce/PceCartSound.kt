@@ -117,7 +117,7 @@ internal class PceCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         private val DRAW_EDIT = Array(KINDS.size) { "Draw ${KINDS[it].label.lowercase()}" }
 
         /** The value of a control that does not apply: as [CartRows] draws it. */
-        private val OFF_VALUE = Cart.mix(Cart.SLATE, Cart.FOG, 0.45f)
+        private val OFF_VALUE: Int get() = Cart.mix(Cart.SLATE, Cart.FOG, 0.45f)
         private val LOOK = PceCartSoundScreen.LOOK
     }
 
@@ -918,7 +918,7 @@ internal class PceCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
                 val bx = left + k * pitch
                 val chosen = macroIndex[i] == k
                 p.chip(bx, py, pitch - 1, chosen, lane, flash)
-                picture(p, i, k, bx, py, pitch - 1, if (chosen) Cart.INK else Cart.FOG)
+                picture(p, i, k, bx, py, pitch - 1, if (chosen) (if (flash) Cart.INK else Cart.ON_ACCENT) else Cart.FOG)
             }
         }
         targets.add(CONTROL + i, x, y, w, CONTROL_HEIGHT)

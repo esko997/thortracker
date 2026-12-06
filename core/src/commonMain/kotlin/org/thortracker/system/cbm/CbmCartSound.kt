@@ -101,7 +101,7 @@ internal class CbmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
         private val DRAW_EDIT = Array(KINDS.size) { "Draw ${KINDS[it].label.lowercase()}" }
 
         /** The value of a control that does not apply: as [CartRows] draws it. */
-        private val OFF_VALUE = Cart.mix(Cart.SLATE, Cart.FOG, 0.45f)
+        private val OFF_VALUE: Int get() = Cart.mix(Cart.SLATE, Cart.FOG, 0.45f)
 
         /**
          * The Gate and All voices recipes as the controls themselves make them, for the pictures on their chips:
@@ -809,7 +809,7 @@ internal class CbmCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Slot
                 val bx = left + k * pitch
                 val chosen = index == k
                 p.chip(bx, py, pitch - 1, chosen, if (!on) Cart.SLATE else if (taken) Cart.ERROR else lane, flash && on)
-                picture(p, c, k, bx, py, pitch - 1, if (!on) (if (chosen) Cart.BONE else Cart.SLATE) else if (chosen) Cart.INK else Cart.FOG)
+                picture(p, c, k, bx, py, pitch - 1, if (!on) (if (chosen) Cart.BONE else Cart.SLATE) else if (chosen) (if (flash) Cart.INK else Cart.ON_ACCENT) else Cart.FOG)
             }
         }
         targets.add(CONTROL + i, x, y, w, CONTROL_HEIGHT)

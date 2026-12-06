@@ -193,9 +193,14 @@ internal class CartSketchRoll {
         const val HEAD = 5
 
         /** A lane's colour: a note off the key, one of the key's own, its root; and the same under the playhead. */
-        val LANES = intArrayOf(Cart.NIGHT, Cart.BAND, Cart.BAR)
-        val HERE = IntArray(3) { Cart.mix(LANES[it], Cart.FOG, 0.18f) }
-        val BEAT = Cart.DUSK
+        private val LANES_BY_THEME = Cart.themeTable { intArrayOf(Cart.NIGHT, Cart.BAND, Cart.BAR) }
+        private val HERE_BY_THEME = Cart.themeTable {
+            val l = intArrayOf(Cart.NIGHT, Cart.BAND, Cart.BAR)
+            IntArray(3) { Cart.mix(l[it], Cart.FOG, 0.18f) }
+        }
+        val LANES: IntArray get() = LANES_BY_THEME[Cart.themeIndex]
+        val HERE: IntArray get() = HERE_BY_THEME[Cart.themeIndex]
+        val BEAT: Int get() = Cart.DUSK
 
         /** The little keyboard is this wide, a black key on it this long. */
         const val KEYS = CartSketchLayout.GUTTER - 1

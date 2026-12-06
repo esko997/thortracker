@@ -108,7 +108,7 @@ internal class PokeyCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Sl
         private val PLOT_COLOURS = Array(KINDS.size) { plotColours(it) }
 
         /** The value of a control that does not apply: as [CartRows] draws it. */
-        private val OFF_VALUE = Cart.mix(Cart.SLATE, Cart.FOG, 0.45f)
+        private val OFF_VALUE: Int get() = Cart.mix(Cart.SLATE, Cart.FOG, 0.45f)
 
         /** The channels a note of each kind takes on the first channel it plays on, for its pictures: 0 none, 1 the voice, 2 taken besides. */
         private val SIGNATURE = arrayOf(
@@ -641,7 +641,7 @@ internal class PokeyCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.Sl
                 // A control that does not apply now lights no choice.
                 val chosen = macroIndex[i] == k && on
                 p.chip(bx, cy, pitch - 1, chosen, lane, flash)
-                picture(p, i, k, bx + 3, cy + 3, pitch - 7, 7, if (chosen) Cart.INK else if (on) Cart.FOG else Cart.SLATE)
+                picture(p, i, k, bx + 3, cy + 3, pitch - 7, 7, if (chosen) (if (flash) Cart.INK else Cart.ON_ACCENT) else if (on) Cart.FOG else Cart.SLATE)
             }
         }
         targets.add(CONTROL + i, x, y, w, CONTROL_HEIGHT)

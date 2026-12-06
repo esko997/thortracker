@@ -429,7 +429,7 @@ internal class YmCartPcm(host: YmCartSoundPainter) : YmCartPart(host) {
                 val bx = x + 10 + k * pitch
                 val chosen = macroIndex[i] == k
                 p.chip(bx, y + 26, pitch - 1, chosen, host.lane, flash)
-                p.text(LANE_WORD[k], bx + (pitch - 1 - 5) / 2, y + 29, if (chosen) Cart.INK else Cart.FOG)
+                p.text(LANE_WORD[k], bx + (pitch - 1 - 5) / 2, y + 29, if (chosen) (if (flash) Cart.INK else Cart.ON_ACCENT) else Cart.FOG)
             }
             return
         }

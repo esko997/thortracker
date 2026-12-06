@@ -391,8 +391,8 @@ internal class CartSongPainter(v: PaneView) : CartPainter(v) {
             val onPattern = current && st.songField == 0
             if (current) p.rect(0, top, p.w, pitch, Cart.DEEP)
             if (playing) p.rect(0, top, 2, pitch, Cart.GOLD)
-            // The cursor's field is a dark well, as in the Pattern grid.
-            if (onPattern) p.rect(PATTERN_X - 3, top + (pitch - 9) / 2, CURSOR_W, 9, Cart.INK)
+            // The cursor's field is a recessed well, as in the Pattern grid.
+            if (onPattern) p.rect(PATTERN_X - 3, top + (pitch - 9) / 2, CURSOR_W, 9, Cart.WELL)
 
             // The order's number is quiet like the grid's row numbers; a parked order's pattern is quiet too.
             val flash = flashing && o in fxRow0..fxRow1
@@ -537,7 +537,7 @@ internal class CartSongPainter(v: PaneView) : CartPainter(v) {
             val flash = chipFlash && chipField == f
             p.chip(cx, cy, cw, on || flash, Cart.SLATE, flash)
             // Delete warns in its own colour once the cursor is on it.
-            val colour = if (flash) Cart.INK else if (!on) Cart.BONE else if (held) Cart.WHITE else if (f == DELETE_FIELD) Cart.ERROR else cursor
+            val colour = if (flash) Cart.INK else if (!on) Cart.BONE else if (Cart.light) Cart.ON_ACCENT else if (held) Cart.WHITE else if (f == DELETE_FIELD) Cart.ERROR else cursor
             p.text(label, cx + (cw - p.textWidth(label)) / 2, cy + 3, if (on && colour == Cart.FOG) Cart.BONE else colour)
             if (on) {
                 if (v.controllerFocused) p.cursor(cx - 2, cy - 2, cw + 4, 17, held) else p.corners(cx - 2, cy - 2, cw + 4, 17, Cart.FOG)
@@ -659,7 +659,7 @@ internal class CartSongPainter(v: PaneView) : CartPainter(v) {
         private val SPACES = Regex(" {3,}")
 
         /** The ruler's row numbers: quieter than the column headings beside them, still readable on the bar. */
-        private val RULER = Cart.mix(Cart.SLATE, Cart.FOG, 0.5f)
+        private val RULER: Int get() = Cart.mix(Cart.SLATE, Cart.FOG, 0.5f)
 
         /** The command buttons by order field; field 0 is the pattern number in the list. */
         val LONG = Array(FIELDS) { ViewController.ORDER_FIELDS[it].uppercase() }
