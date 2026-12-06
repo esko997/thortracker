@@ -19,8 +19,8 @@ android {
         applicationId = "org.thortracker"
         minSdk = 26
         targetSdk = 36
-        versionCode = 71
-        versionName = "1.3.4"
+        versionCode = 72
+        versionName = "1.3.5"
         testApplicationId = "org.thortracker.test"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }

@@ -1,4 +1,27 @@
-# Thor Tracker verification — 2026-12-05
+# Thor Tracker verification — 2026-12-06
+
+## 1.3.5 — Cartridge dark/light themes and dual-screen toggle
+
+- **Cartridge dark & Cartridge light themes:** Updated the shared `cartridge-ui`
+  submodule (`a069f6d`) and added Full-tier **Cartridge dark** (`cartridge-dark`) and
+  **Cartridge light** (`cartridge-light`) options to **Menu → Setup & help → Colour
+  theme** alongside **Cartridge** and **Cartridge basic**.
+- **Full-app Cartridge theme support & Light-theme polish:** Converted Cartridge color
+  tokens and derived tables across Pattern, Song, Keyboard, Sketch, Help, popups,
+  Android touch/dock/toolbar chrome, and every chip sound editor to theme-aware,
+  zero-allocation lookups; added contrast-safe `ON_ACCENT` lettering on caps, selected
+  chips, and lit header pills, crisp light cursor wells in Pattern/Song, preserved
+  physical ivory/ebony piano keys, light recessed Studio scopes, and Android light
+  status/navigation bar icons for light palettes.
+- **Persisted Dual screen toggle (Android):** Added **Menu → Views & transport → Dual
+  screen** (`On` / `Off`) on dual-screen Android devices (persisted across restarts).
+  Disabling it immediately detaches the secondary `Presentation` and moves focus to the
+  primary display so the second screen stays free for other apps; re-enabling it
+  restores dual-screen output without restarting.
+- Verified in [PR #83](https://github.com/esko997/thortracker/pull/83) across `:core:jvmTest`
+  (259 suites, 2,689 tests, 0 failures), headless renders of Pattern, Song, Keyboard,
+  Sketch, Instrument, Help, and Menu across all three Cartridge themes, and the full
+  Android API 36, Linux x86_64/ARM64, and Brick ARM64 CI suite.
 
 ## 1.3.4 — Audio engine, playhead sync, and per-chip timing fixes
 

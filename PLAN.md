@@ -1,5 +1,10 @@
 # Thor Tracker — release and roadmap
 
+**1.3.5/code 72:** Adds **Cartridge dark** and **Cartridge light** themes from the
+shared `cartridge-ui` palettes, and adds a persisted **Dual screen** toggle in
+**Menu → Views & transport** to disable or re-enable secondary-display output on
+dual-screen Android devices. See the [1.3.5 release notes](docs/VERIFICATION.md).
+
 **1.3.4/code 71:** Fixes playback startup failures, playhead freeze during audible
 playback, and note/seek timing across Android AAudio, Deck/Brick SDL3, Transport/UI
 follow logic, and all 19 chip backends. See the
