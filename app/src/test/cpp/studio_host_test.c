@@ -27,6 +27,8 @@ void ao_put(const float* pcm, int bytes) {
     memcpy(output + written, pcm, (size_t)bytes);
     written += samples;
 }
+void ao_clear(void) {}
+int ao_queued_frames(void) { return 0; }
 void ao_lock(void) {}
 void ao_unlock(void) {}
 void ao_close(void) { callback = NULL; }
