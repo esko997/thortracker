@@ -1,4 +1,33 @@
-# Thor Tracker verification — 2026-12-04
+# Thor Tracker verification — 2026-12-05
+
+## 1.3.4 — Audio engine, playhead sync, and per-chip timing fixes
+
+- **Android AAudio & stream lifecycle:** Closed streams cleanly on 10 s idle suspend so
+  rapid restarts no longer fail with `AAUDIO_ERROR_INVALID_STATE` or post-suspend
+  timestamp/frame divergence; hardened latency calculation against negative timestamps
+  and signed 64-bit overflow; added shared-mode fallback for 44.1 kHz / Bluetooth / USB
+  DACs; preserved live images when rejected edits fail; fixed ARM64 atomic ordering and
+  honored `row_serial` on `ym2612-fm` and `gba-maxmod`.
+- **Transport, MidiAudio & UI playhead:** Closed the `MidiAudio.play()` stop race that
+  could stall the UI playhead ticker; surfaced audio-focus refusal/loss; polled playhead
+  updates at 16 ms; prevented `followPlayback()` from poisoning `playOrderSeen` while on
+  non-Pattern views or with Follow off; retried refused Studio modular songs without
+  audition-slot reservation on Play.
+- **Deck & Brick SDL3 audio:** Added an atomic 64-entry row ring with queued-frame
+  latency subtraction, flushed stale PCM on play/panic, decoupled song and audition mix
+  buffers with clamping, and honored `row_serial`.
+- **All 19 chip backends:** Fixed unreachable-row seek hangs behind `Bxx`/`Dxx` with
+  cycle detection and direct-place fallback across CBM, TIA, POKEY, SMS, GBA, and all 10
+  Group B chip players; fixed NES live speed-edit `tempo_acc_hi` burst/stall, SID
+  `AUD_PREROLL`/seek budget and `F00`/`F01` funktempo validation, GBA IT compression
+  restart marks on `Bxx+Dyy` and non-zero `loopOrder`, GB/GBA/Studio `patternLoop()`
+  bounds, Group B `start_speed` / `patternLoop()` / `arranged()` `Bxx` remapping,
+  live-edited `Gxx` note delays, WS/SAA released envelope termination, PCE/WS pitched
+  sample frame-0 phase, YM2612 live NTSC/PAL switching, and OPN tick-0 `S00` SSG
+  envelope handling.
+- Verified in [PR #82](https://github.com/esko997/thortracker/pull/82) and
+  [PR #84](https://github.com/esko997/thortracker/pull/84) across the full JVM, Kotlin/Native,
+  Android, and native C/C++ chip test suites.
 
 ## 1.3.3 — Fix dual-screen startup crash on Android 11–16
 
