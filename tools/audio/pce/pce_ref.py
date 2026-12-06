@@ -525,7 +525,7 @@ class Player:
         t.fresh = True
         t.dda = ins.kind == KIND_SAMPLE
         if t.dda:
-            t.pos = 0x10000
+            t.pos = 0
 
     def stop(self, c):
         t = self.ch[c]
@@ -676,6 +676,7 @@ class Player:
             self.write(c, R_CONTROL, 0xC0 | vol)
             if t.fresh and ins:
                 self.write(c, R_DATA, self.img.sample_frame(ins.sample, 0))
+                t.pos = t.step
         t.fresh = False
         # the envelopes and effects advance after the writes
         self.advance_envelopes(t, ins)

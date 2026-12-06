@@ -185,7 +185,9 @@ int ay_load_image(AyImage* image, int variant) {
             runs[c] = 0;
             if (offsets[c] >= size) return fail(image, "pattern offset past the data size", AY_OFF_ORDERS + 2 * (AY_CHANNELS * o + c));
         }
+        int ended = 0;
         for (int r = 0; r < info->rows[o]; ++r) {
+            int row_ends = 0;
             for (int c = 0; c < AY_CHANNELS; ++c) {
                 if (runs[c]) { --runs[c]; continue; }
                 int at = offsets[c];
@@ -210,10 +212,12 @@ int ay_load_image(AyImage* image, int variant) {
                     const int code = b[AY_OFF_DATA + at], param = b[AY_OFF_DATA + at + 1];
                     const char* why = "effect code above Z";
                     if (code > 35 || effect_problem(info, code, param, &why)) return fail(image, why, AY_OFF_DATA + at);
-                    if (code == AY_FX_SPEED) speed = param; /* rows, then channels, then columns: the last F wins */
+                    if (code == AY_FX_SPEED && !ended) speed = param; /* rows, then channels, then columns: the last F wins */
+                    if (code == AY_FX_JUMP || code == AY_FX_BREAK) row_ends = 1;
                 }
                 offsets[c] = at;
             }
+            if (row_ends) ended = 1;
         }
     }
     info->loaded = AY_LOADED;

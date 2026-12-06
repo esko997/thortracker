@@ -185,7 +185,9 @@ int pc_load_image(PceImage* image) {
             runs[c] = 0;
             if ((uint32_t)offsets[c] >= size) return fail(image, "pattern offset past the data size", PC_OFF_ORDERS + 2 * (PC_CHANNELS * o + c));
         }
+        int ended = 0;
         for (int r = 0; r < info->rows[o]; ++r) {
+            int row_ends = 0;
             for (int c = 0; c < PC_CHANNELS; ++c) {
                 if (runs[c]) { --runs[c]; continue; }
                 int at = offsets[c];
@@ -212,10 +214,12 @@ int pc_load_image(PceImage* image) {
                     const int code = b[PC_OFF_DATA + at], param = b[PC_OFF_DATA + at + 1];
                     const char* why = "effect code above Z";
                     if (code > 35 || effect_problem(info, code, param, &why)) return fail(image, why, PC_OFF_DATA + at);
-                    if (code == PC_FX_SPEED) speed = param; /* rows, then channels, then columns: the last F wins */
+                    if (code == PC_FX_SPEED && !ended) speed = param; /* rows, then channels, then columns: the last F wins */
+                    if (code == PC_FX_JUMP || code == PC_FX_BREAK) row_ends = 1;
                 }
                 offsets[c] = at;
             }
+            if (row_ends) ended = 1;
         }
     }
     info->loaded = PC_LOADED;

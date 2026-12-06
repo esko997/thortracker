@@ -84,8 +84,9 @@ class StudioSystem(private val state: StudioSound) : TrackSystem(state.tracks.ma
         return emptyList()
     }
     override fun patternLoop(song:Song,order:Int):Song {
-        val prefix=(0 until order).filterNot { it in song.parkedOrders }.map { song.orders[it] }
-        return super.patternLoop(song,order).copy(sound=state.copy(previewPrefix=prefix))
+        val clamped = if (song.orders.isEmpty()) 0 else order.coerceIn(song.orders.indices)
+        val prefix=(0 until clamped).filterNot { it in song.parkedOrders }.map { song.orders[it] }
+        return super.patternLoop(song,clamped).copy(sound=state.copy(previewPrefix=prefix))
     }
     override fun errors(song: Song): List<String> = playbackErrors(song, checkLoopEntry = true)
 

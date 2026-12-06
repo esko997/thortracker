@@ -283,7 +283,9 @@ int ws_load_image(WsImage* image) {
             if ((uint32_t)offsets[c] >= size)
                 return fail(image, "pattern offset past the data size", WS_OFF_ORDERS + 2 * (WS_CHANNELS * o + c));
         }
+        int ended = 0;
         for (int r = 0; r < info->rows[o]; ++r) {
+            int row_ends = 0;
             for (int c = 0; c < lanes; ++c) {
                 if (runs[c]) {
                     --runs[c];
@@ -318,10 +320,12 @@ int ws_load_image(WsImage* image) {
                     const int code = b[WS_OFF_DATA + at], param = b[WS_OFF_DATA + at + 1];
                     const char* why = "effect code above Z";
                     if (code > 35 || effect_problem(info, c, code, param, &why)) return fail(image, why, WS_OFF_DATA + at);
-                    if (code == WS_FX_SPEED) speed = param; /* rows, then lanes, then columns: the last F wins */
+                    if (code == WS_FX_SPEED && !ended) speed = param; /* rows, then lanes, then columns: the last F wins */
+                    if (code == WS_FX_JUMP || code == WS_FX_BREAK) row_ends = 1;
                 }
                 offsets[c] = at;
             }
+            if (row_ends) ended = 1;
         }
     }
     info->loaded = WS_LOADED;

@@ -118,7 +118,9 @@ int vb_load_image(VsuImage* image) {
             runs[c] = 0;
             if (offsets[c] >= size) return fail(image, "pattern offset past the data size", VB_OFF_ORDERS + 2 * (VB_LANES * o + c));
         }
+        int ended = 0;
         for (int r = 0; r < info->rows[o]; ++r) {
+            int row_ends = 0;
             for (int c = 0; c < VB_LANES; ++c) {
                 if (runs[c]) {
                     --runs[c];
@@ -152,10 +154,12 @@ int vb_load_image(VsuImage* image) {
                     const int code = b[VB_OFF_DATA + at], param = b[VB_OFF_DATA + at + 1];
                     const char* why = "effect code above Z";
                     if (code > 35 || effect_problem(info, c, code, param, &why)) return fail(image, why, VB_OFF_DATA + at);
-                    if (code == VB_FX_SPEED) speed = param; /* rows, then lanes, then columns: the last F wins */
+                    if (code == VB_FX_SPEED && !ended) speed = param; /* rows, then lanes, then columns: the last F wins */
+                    if (code == VB_FX_JUMP || code == VB_FX_BREAK) row_ends = 1;
                 }
                 offsets[c] = at;
             }
+            if (row_ends) ended = 1;
         }
     }
     info->loaded = VB_LOADED;

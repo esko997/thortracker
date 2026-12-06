@@ -185,11 +185,10 @@ static void process_row(CbPlayer* p, const CbmImage* image, int c) {
         case CB_FX_VIBRATO: ch->vib_speed = v >> 4; ch->vib_depth = v & 15; break;
         case CB_FX_VOLUME_SLIDE: p->volslide = v; break;
         case CB_FX_FINE: ch->fine = v - CB_FINE_NONE; break;
-        case CB_FX_CUT: ch->cut = v; break;
         case CB_FX_TIMER: p->timer = v; break;
         case CB_FX_VOLUME: p->m8 = clamp(v, 0, max_volume(p)) * 8; break;
         case CB_FX_WAVE: ch->wave_override = v; break;
-        default: break; /* B, D, F, G acted at the row start */
+        default: break; /* B, D, F, G, S acted at the row start */
         }
     }
     if (row->note == CB_NOTE_OFF) {
@@ -348,6 +347,13 @@ static int row_delay(const CbRow* row) {
     return g;
 }
 
+static int row_cut(const CbRow* row) {
+    int s = -1;
+    for (int e = 0; e < row->effects; ++e)
+        if (row->code[e] == CB_FX_CUT) s = row->param[e];
+    return s;
+}
+
 static void row_start(CbPlayer* p, const CbmImage* image) {
     read_rows(p, image);
     for (int c = 0; c < p->channels; ++c) {
@@ -358,7 +364,7 @@ static void row_start(CbPlayer* p, const CbmImage* image) {
     derive_jump(p, image);
     for (int c = 0; c < p->channels; ++c) {
         CbChannel* ch = &p->ch[c];
-        ch->cut = -1;
+        ch->cut = row_cut(&ch->row);
         ch->pending = 0;
         const int g = row_delay(&ch->row);
         if (g) {
@@ -466,6 +472,12 @@ static int speed_at(const CbmImage* image, int order, int row, int started) {
     return s;
 }
 
+void cbp_place_row(CbPlayer* p, const CbmImage* image, int order, int row) {
+    cbp_place(p, image, order);
+    p->row = row;
+    p->speed = speed_at(image, order, row, 0);
+}
+
 void cbp_relocate(CbPlayer* p, const CbmImage* old, const CbmImage* next) {
     if (p->audition || next->info.chip != p->chip) return;
     const CbInfo* info = &next->info;
@@ -487,7 +499,10 @@ void cbp_relocate(CbPlayer* p, const CbmImage* old, const CbmImage* next) {
     p->cursor_order = p->cursor_row = -1;
     if (clamped) {
         p->jump = 0;
-        for (int c = 0; c < p->channels; ++c) p->ch[c].pending = 0;
+        for (int c = 0; c < p->channels; ++c) {
+            p->ch[c].pending = 0;
+            p->ch[c].cut = -1;
+        }
         p->speed = speed_at(next, p->order, p->row, 1);
         if (!started) advance(p, next); /* the clamped row counts as played: the next row follows it */
         return;
@@ -495,12 +510,14 @@ void cbp_relocate(CbPlayer* p, const CbmImage* old, const CbmImage* next) {
     const int new_speed = speed_at(next, p->order, p->row, started);
     if (new_speed != old_speed) p->speed = new_speed;
     if (!started) return;
-    /* The row has started: its jump and any still-delayed rows come from the new data. */
+    /* The row has started: its jump, pending cuts and any still-delayed rows come from the new data. */
     for (int c = 0; c < p->channels; ++c) {
         CbRow row;
         cb_read_row(next, p->order, c, p->row, &row, NULL);
         CbChannel* ch = &p->ch[c];
         ch->row = row;
+        const int cut = row_cut(&row);
+        ch->cut = cut >= p->tick ? cut : -1;
         if (ch->pending) {
             const int g = row_delay(&row);
             ch->pending = g >= p->tick;

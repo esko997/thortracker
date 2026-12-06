@@ -250,7 +250,9 @@ static int check_patterns(OpnImage* image, int size) {
             if (offsets[c] >= size) return fail(image, "pattern offset past the data size", at);
         }
         const int rows = info->rows[o];
+        int ended = 0;
         for (int r = 0; r < rows; ++r) {
+            int row_ends = 0;
             for (int c = 0; c < channels; ++c) {
                 if (runs[c]) {
                     --runs[c];
@@ -293,10 +295,12 @@ static int check_patterns(OpnImage* image, int size) {
                     const char* why = "effect code above Z";
                     if (code > 35 || effect_problem(info, part, code, param, &why))
                         return fail(image, why, OPN_OFF_DATA + at);
-                    if (code == OPN_FX_SPEED) speed = param; /* rows, then channels, then columns: the last F wins */
+                    if (code == OPN_FX_SPEED && !ended) speed = param; /* rows, then channels, then columns: the last F wins */
+                    if (code == OPN_FX_JUMP || code == OPN_FX_BREAK) row_ends = 1;
                 }
                 offsets[c] = at;
             }
+            if (row_ends) ended = 1;
         }
     }
     return 0;

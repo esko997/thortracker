@@ -148,7 +148,9 @@ int om_load_image(OpmImage* image) {
             runs[c] = 0;
             if (offsets[c] >= size) return fail(image, "pattern offset past the data size", OM_OFF_ORDERS + 2 * (OM_CHANNELS * o + c));
         }
+        int ended = 0;
         for (int r = 0; r < info->rows[o]; ++r) {
+            int row_ends = 0;
             for (int c = 0; c < OM_CHANNELS; ++c) {
                 if (runs[c]) { --runs[c]; continue; }
                 int at = offsets[c];
@@ -175,10 +177,12 @@ int om_load_image(OpmImage* image) {
                     const int code = b[OM_OFF_DATA + at], param = b[OM_OFF_DATA + at + 1];
                     const char* why = "effect code above Z";
                     if (code > 35 || effect_problem(info, c, code, param, &why)) return fail(image, why, OM_OFF_DATA + at);
-                    if (code == OM_FX_SPEED) speed = param; /* rows, then channels, then columns: the last F wins */
+                    if (code == OM_FX_SPEED && !ended) speed = param; /* rows, then channels, then columns: the last F wins */
+                    if (code == OM_FX_JUMP || code == OM_FX_BREAK) row_ends = 1;
                 }
                 offsets[c] = at;
             }
+            if (row_ends) ended = 1;
         }
     }
     info->loaded = OM_LOADED;

@@ -124,11 +124,19 @@ object GbaLowering {
         val marks = Array(model.patterns.size) { BooleanArray(256).also { it[0] = true } }
         model.orders.forEachIndexed { o, p ->
             val pattern = model.patterns[p]
-            repeat(pattern.length) { row -> repeat(8) { channel ->
-                val c = pattern.tracks[channel][row]
-                if (c.effect == 13 && c.param != 0) marks[model.orders[(o + 1) % model.orders.size]][(c.param shr 4) * 10 + (c.param and 15)] = true
-                if (c.effect == 14 && c.param == 0x60) marks[p][row] = true
-            } }
+            repeat(pattern.length) { row ->
+                var jumpOrder = if (o + 1 < model.orders.size) o + 1 else model.song.loopOrder
+                var breakRow = -1
+                repeat(8) { channel ->
+                    val c = pattern.tracks[channel][row]
+                    if (c.effect == 11 && c.param in model.orders.indices) jumpOrder = c.param
+                    if (c.effect == 13) breakRow = (c.param shr 4) * 10 + (c.param and 15)
+                    if (c.effect == 14 && c.param == 0x60) marks[p][row] = true
+                }
+                if (breakRow in 1..255 && jumpOrder in model.orders.indices) {
+                    marks[model.orders[jumpOrder]][breakRow] = true
+                }
+            }
         }
         model.patterns.forEachIndexed { i, pattern ->
             out.patch32(pointers + (model.instruments.size + model.samples.size + i) * 4, out.size - base)

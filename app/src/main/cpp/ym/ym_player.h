@@ -111,6 +111,8 @@ void ymp_reset(YmPlayer* p, const YmImage* image);
 void ymp_tick(YmPlayer* p, const YmImage* image);
 /* Start playing from (order, row 0) with the speed straight play starts that order with (seek fallback). */
 void ymp_place(YmPlayer* p, const YmImage* image, int order);
+/* Start playing directly from (order, row) with its straight-play speed (unreachable-row seek fallback). */
+void ymp_place_row(YmPlayer* p, const YmImage* image, int order, int row);
 /* Live edit at a tick boundary: positions kept (clamped), rows re-read from `next`, PCM channels' kits and sounding
  * variants followed to their renumbered slots and ids (see the spec). */
 void ymp_relocate(YmPlayer* p, const YmImage* old, const YmImage* next);

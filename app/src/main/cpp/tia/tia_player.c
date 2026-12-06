@@ -175,7 +175,6 @@ static void process_row(TiPlayer* p, const TiaImage* image, int c) {
         case TI_FX_VOLUME_SLIDE: ch->volslide = v; break;
         case TI_FX_VOLUME: ch->vol8 = v * 8; break;
         case TI_FX_FINE: ch->fine = v - 0x80; break;
-        case TI_FX_CUT: ch->cut = v; break;
         case TI_FX_WAVEFORM: ch->wave_override = v; break;
         }
     }
@@ -281,6 +280,13 @@ static int row_delay(const TiRow* row) {
     return g;
 }
 
+static int row_cut(const TiRow* row) {
+    int s = -1;
+    for (int e = 0; e < row->effects; ++e)
+        if (row->code[e] == TI_FX_CUT) s = row->param[e];
+    return s;
+}
+
 static void row_start(TiPlayer* p, const TiaImage* image) {
     read_rows(p, image);
     for (int c = 0; c < TI_CHANNELS; ++c) {
@@ -291,7 +297,7 @@ static void row_start(TiPlayer* p, const TiaImage* image) {
     derive_jump(p, image);
     for (int c = 0; c < TI_CHANNELS; ++c) {
         TiChannel* ch = &p->ch[c];
-        ch->cut = -1;
+        ch->cut = row_cut(&ch->row);
         ch->pending = 0;
         const int g = row_delay(&ch->row);
         if (g) {
@@ -386,6 +392,12 @@ static int speed_at(const TiaImage* image, int order, int row, int started) {
     return s;
 }
 
+void tip_place_row(TiPlayer* p, const TiaImage* image, int order, int row) {
+    tip_place(p, image, order);
+    p->row = row;
+    p->speed = speed_at(image, order, row, 0);
+}
+
 void tip_relocate(TiPlayer* p, const TiaImage* old, const TiaImage* next) {
     if (p->audition) return;
     const TiInfo* info = &next->info;
@@ -403,7 +415,10 @@ void tip_relocate(TiPlayer* p, const TiaImage* old, const TiaImage* next) {
     p->cursor_order = p->cursor_row = -1;
     if (clamped) {
         p->jump = 0;
-        for (int c = 0; c < TI_CHANNELS; ++c) p->ch[c].pending = 0;
+        for (int c = 0; c < TI_CHANNELS; ++c) {
+            p->ch[c].pending = 0;
+            p->ch[c].cut = -1;
+        }
         p->speed = speed_at(next, p->order, p->row, 1);
         if (!started) advance(p, next); /* the clamped row counts as played: the next row follows it */
         return;
@@ -411,12 +426,14 @@ void tip_relocate(TiPlayer* p, const TiaImage* old, const TiaImage* next) {
     const int new_speed = speed_at(next, p->order, p->row, started);
     if (new_speed != old_speed) p->speed = new_speed;
     if (!started) return;
-    /* The row has started: its jump and any still-delayed rows come from the new data. */
+    /* The row has started: its jump, pending cuts and any still-delayed rows come from the new data. */
     for (int c = 0; c < TI_CHANNELS; ++c) {
         TiRow row;
         ti_read_row(next, p->order, c, p->row, &row, NULL);
         TiChannel* ch = &p->ch[c];
         ch->row = row;
+        const int cut = row_cut(&row);
+        ch->cut = cut >= p->tick ? cut : -1;
         if (ch->pending) {
             const int g = row_delay(&row);
             ch->pending = g >= p->tick;

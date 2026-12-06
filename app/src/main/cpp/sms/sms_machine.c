@@ -485,28 +485,40 @@ int smsm_tick(SmsMachine* m, float* out) {
 
 
 /* Replay to the next tick at (order, row), at most `budget`. Clock every oscillator and envelope without
- * generating output; replaying only the final second would restart held FM voices and lose their phase. */
-static int seek(SmsMachine* m, int order, int row, int budget) {
-    for (int t = 0; !at(m, order, row); ++t) {
+ * generating output; replaying only the final second would restart held FM voices and lose their phase.
+ * Returns 1 reached, 0 budget exhausted, 2 unreachable (left order or entered a loop), or SMSM_ERR_FAULT. */
+static int seek(SmsMachine* m, int order, int row, int budget, int stay_in_order) {
+    uint8_t seen[(SMS_MAX_ORDERS * SMS_MAX_ROWS + 7) / 8] = {0};
+    for (int t = 0;; ++t) {
+        int o, r, tk;
+        smsm_position(m, &o, &r, &tk);
+        if (o == order && r == row && tk == 0) return 1;
+        if (stay_in_order && o != order) return 2;
+        if (tk == 0 && o >= 0 && o < SMS_MAX_ORDERS && r >= 0 && r < SMS_MAX_ROWS) {
+            const int idx = o * SMS_MAX_ROWS + r;
+            if ((seen[idx >> 3] >> (idx & 7)) & 1) return 2;
+            seen[idx >> 3] |= (uint8_t)(1u << (idx & 7));
+        }
         if (t >= budget) return 0;
         if (run_tick(m, MODE_CLOCKED) != SMSM_OK) return SMSM_ERR_FAULT;
     }
-    return 1;
 }
 
 /* The bounded fallback starts cold, but a later note without an instrument still uses its preceding selection.
- * Scan each preceding order's commands once, in row/channel order, then let Banjo load those selections without
- * notes. The shared custom FM registers can outlive the channel that last wrote them. */
-static int carry_instruments(SmsMachine* m, int order) {
-    if (order == 0) return SMSM_OK;
+ * Scan each preceding order's commands (and rows 0..upto_row-1 of `order`) once, in row/channel order, then let
+ * Banjo load those selections without notes. The shared custom FM registers can outlive the channel that last wrote them. */
+static int carry_instruments(SmsMachine* m, int order, int upto_row) {
+    if (order == 0 && upto_row == 0) return SMSM_OK;
     uint8_t instruments[SMS_MAX_CHANNELS];
     memset(instruments, 0xFF, sizeof instruments);
     int custom = -1;
-    for (int o = 0; o < order; ++o) {
+    for (int o = 0; o <= order; ++o) {
+        const int limit = o < order ? m->info.rows[o] : upto_row;
+        if (limit <= 0) continue;
         uint16_t cursor[SMS_MAX_CHANNELS];
         uint8_t wait[SMS_MAX_CHANNELS] = {0};
         for (int c = 0; c < m->info.channels; ++c) cursor[c] = sms_track(m->region, &m->info, o, c);
-        for (int row = 0; row < m->info.rows[o]; ++row) {
+        for (int row = 0; row < limit; ++row) {
             for (int c = 0; c < m->info.channels; ++c) {
                 if (wait[c]) { --wait[c]; continue; }
                 for (;;) {
@@ -550,23 +562,28 @@ static int carry_instruments(SmsMachine* m, int order) {
     return SMSM_OK;
 }
 
-/* Every channel at `order`'s start, the speeds straight play enters it with, a row start on the next tick. */
-static void place_at_order(SmsMachine* m, int order) {
+/* Every channel at `(order, row)`, with the speeds straight play has there and a row start on the next tick. */
+static void place_at_row(SmsMachine* m, int order, int row) {
+    int s1 = m->info.speed1[order], s2 = m->info.speed2[order];
+    if (row > 0) sms_speeds_after(m->region, &m->info, order, row, &s1, &s2);
     uint8_t* s = state(m);
     s[BJ_ORDER] = (uint8_t)order;
-    s[BJ_LINE] = (uint8_t)m->info.pattern_length;
-    s[BJ_SPEED_1] = m->info.speed1[order];
-    s[BJ_SPEED_2] = m->info.speed2[order];
-    s[BJ_TIC] = (uint8_t)(m->info.speed1[order] + 1);
+    s[BJ_LINE] = (uint8_t)(m->info.pattern_length - row);
+    s[BJ_SPEED_1] = (uint8_t)s1;
+    s[BJ_SPEED_2] = (uint8_t)s2;
+    const int row_speed = (s[BJ_LINE] & 1) ? s2 : s1;
+    s[BJ_TIC] = (uint8_t)(row_speed + 1);
     s[BJ_FLAGS] = (uint8_t)((s[BJ_FLAGS] | BJ_STATE_PROCESS_NEW_LINE) & ~BJ_STATE_ORDER_JUMP);
     for (int c = 0; c < m->info.channels; ++c) {
         uint8_t* ch = chan(m, c);
-        wr16(ch + BJC_PATTERN_PTR, sms_track(m->region, &m->info, order, c));
-        ch[BJC_WAIT] = 0;
+        const uint16_t track = sms_track(m->region, &m->info, order, c);
+        const SmsTrackPos pos = sms_track_after(m->region, track, row);
+        wr16(ch + BJC_PATTERN_PTR, pos.ptr);
+        ch[BJC_WAIT] = pos.wait;
         ch[BJC_EVENTS] = (uint8_t)(ch[BJC_EVENTS] & ~BJ_EVENT_TIC_WAIT);
     }
     m->order = order;
-    m->row = -1;
+    m->row = row - 1;
     m->row_ticks = 0;
 }
 
@@ -576,14 +593,23 @@ int smsm_start(SmsMachine* m, const SmsImage* image, int order, int row, int max
     const int budget = max_ticks < 0 ? 0 : max_ticks;
     power_on(m, image);
     if (start_driver(m, SMS_REGION_BASE) != SMSM_OK) return SMSM_ERR_FAULT;
-    int r = seek(m, order, row, budget);
-    if (r == 0) {
+    int r = seek(m, order, row, budget, 0);
+    if (r == 0 || r == 2) {
         power_on(m, image);
         if (start_driver(m, SMS_REGION_BASE) != SMSM_OK) return SMSM_ERR_FAULT;
-        if (carry_instruments(m, order) != SMSM_OK) return SMSM_ERR_FAULT;
-        place_at_order(m, order);
+        if (carry_instruments(m, order, 0) != SMSM_OK) return SMSM_ERR_FAULT;
+        place_at_row(m, order, 0);
         *seek_mode = SMSM_SEEK_FROM_ORDER;
-        r = seek(m, order, row, budget);
+        const int order_budget = budget == 0 ? 0 : (budget < 16384 ? 16384 : budget);
+        r = seek(m, order, row, order_budget, 1);
+        if (r == 2) {
+            /* Row is unreachable behind a Bxx/Dxx in its own order: place directly at (order, row). */
+            power_on(m, image);
+            if (start_driver(m, SMS_REGION_BASE) != SMSM_OK) return SMSM_ERR_FAULT;
+            if (carry_instruments(m, order, row) != SMSM_OK) return SMSM_ERR_FAULT;
+            place_at_row(m, order, row);
+            r = 1;
+        }
     }
     if (r < 0) return r;
     if (r == 0) return SMSM_ERR_IMAGE;
@@ -624,6 +650,25 @@ static void refresh_instrument(SmsMachine* m, int c) {
         ch[BJC_GP1] = rec[BJI_FM_PRESET];
         ch[BJC_EVENTS] |= 0x04; /* CHAN_EVENT_VOLUME_CHANGE: the volume/voice register is rewritten */
     }
+}
+
+/* Target order of any BJ_ORDER_JUMP / BJ_ORDER_NEXT on row `row` of `order` (channels 0..channels-1, last wins),
+ * or -1 if the row does not jump. */
+static int row_jump_target(const uint8_t* region, const SmsImageInfo* info, int order, int row) {
+    int target = -1;
+    for (int c = 0; c < info->channels; ++c) {
+        uint32_t a = sms_track_row(region, sms_track(region, info, order, c), row);
+        if (!a) continue;
+        while (a < (uint32_t)SMS_REGION_BASE + SMS_REGION_SIZE) {
+            const uint8_t op = region[a - SMS_REGION_BASE];
+            if (op >= BJ_END_LINE && op < BJ_NOTE_ON) break;
+            if (op == BJ_ORDER_JUMP) target = region[a + 1 - SMS_REGION_BASE];
+            else if (op == BJ_ORDER_NEXT) target = order + 1 < info->orders ? order + 1 : 0;
+            const int n = sms_command_size(op);
+            a += (uint32_t)(n ? n : 1);
+        }
+    }
+    return target;
 }
 
 void smsm_apply_image(SmsMachine* m, const SmsImage* image) {
@@ -695,7 +740,21 @@ void smsm_apply_image(SmsMachine* m, const SmsImage* image) {
     s[BJ_ORDERS_LENGTH] = (uint8_t)ni->orders;
     s[BJ_ORDER] = (uint8_t)o;
     s[BJ_LINE] = (uint8_t)(ni->pattern_length - (r < 0 ? 0 : r));
-    if ((s[BJ_FLAGS] & BJ_STATE_ORDER_JUMP) && s[BJ_ORDER_JUMP_TARGET] >= ni->orders) s[BJ_ORDER_JUMP_TARGET] = (uint8_t)ni->loop;
+    if (r < 0) {
+        s[BJ_FLAGS] = (uint8_t)(s[BJ_FLAGS] & ~BJ_STATE_ORDER_JUMP);
+    } else {
+        int jump = row_jump_target(m->region, ni, o, r);
+        if (jump < 0 && r == ni->rows[o] - 1 &&
+            (ni->rows[o] < ni->pattern_length || (o == ni->orders - 1 && ni->loop != 0))) {
+            jump = o + 1 < ni->orders ? o + 1 : ni->loop;
+        }
+        if (jump >= 0) {
+            s[BJ_FLAGS] |= BJ_STATE_ORDER_JUMP;
+            s[BJ_ORDER_JUMP_TARGET] = (uint8_t)(jump < ni->orders ? jump : ni->loop);
+        } else {
+            s[BJ_FLAGS] = (uint8_t)(s[BJ_FLAGS] & ~BJ_STATE_ORDER_JUMP);
+        }
+    }
     if (r >= 0 && (clamped || os1 != ns1 || os2 != ns2)) {
         s[BJ_SPEED_1] = (uint8_t)ns1;
         s[BJ_SPEED_2] = (uint8_t)ns2;

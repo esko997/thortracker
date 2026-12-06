@@ -797,7 +797,8 @@ int nm_start_pcm(NesMachine* m, const NesImage* image, const NesPcmImage* pcm, i
         nes_pcm_carry(m->pcm, &m->mmc5, &v, order);
     }
     *seek_mode = NM_SEEK_FROM_ORDER;
-    r = fast_forward(m, order, row, budget);
+    const int order_budget = budget < 65536 ? 65536 : budget;
+    r = fast_forward(m, order, row, order_budget);
     return r < 0 ? r : r ? NM_OK : NM_ERR_IMAGE;
 }
 
@@ -1306,7 +1307,11 @@ void nm_apply_image(NesMachine* m, const NesImage* image) {
     if (p->expansion == NES_EXPANSION_EPSM) epsm_follow_instruments(m, &epsm);
     RAM(tempo_step_lo) = (uint8_t)ni->tempo_ntsc;
     RAM(tempo_step_hi) = (uint8_t)(ni->tempo_ntsc >> 8);
-    if (set_speed && !(RAM(song_speed) & 0x80)) RAM(song_speed) = (uint8_t)speed_new;
+    if (set_speed && !(RAM(song_speed) & 0x80)) {
+        RAM(song_speed) = (uint8_t)speed_new;
+        if (r < 0) RAM(tempo_acc_hi) = (uint8_t)speed_new;
+        else if (RAM(tempo_acc_hi) > (uint8_t)speed_new) RAM(tempo_acc_hi) = (uint8_t)speed_new;
+    }
     m->order = o;
     m->row = r;
     m->info = *ni;

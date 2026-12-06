@@ -134,7 +134,8 @@ int start(ChipMachine* opaque, const ChipImage* loaded, int order, int row, int 
     reset(m, *image(loaded));
     *mode = CHIP_SEEK_FROM_START;
     int ticks = 0;
-    while (m.order != order || m.row != row || m.tick) {
+    auto& l = m.player.mmLayerMain;
+    while (m.order != order || m.row != row || m.tick || l.pattdelay) {
         if (ticks >= max_ticks / 2) {
             reset(m, *image(loaded));
             m.player.mmSetPositionEx(unsigned(order), 0);
@@ -142,8 +143,19 @@ int start(ChipMachine* opaque, const ChipImage* loaded, int order, int row, int 
             *mode = CHIP_SEEK_FROM_ORDER;
             // Reconstruct this order's preceding rows, not just pattern bytes.
             int budget = max_ticks - ticks;
-            while (m.row != row || m.tick) {
+            bool reached = true;
+            while (m.row != row || m.tick || l.pattdelay) {
                 if (budget-- <= 0 || m.order != order || !driver_tick(m)) {
+                    reached = false;
+                    break;
+                }
+                report_position(m);
+            }
+            if (!reached) {
+                // Target row is behind Bxx/Dxx or exceeds budget: start cleanly at (order, row).
+                reset(m, *image(loaded));
+                m.player.mmSetPositionEx(unsigned(order), unsigned(row));
+                if (!m.player.mmLayerMain.isplaying) {
                     m.ready = false;
                     return CHIP_ERR_IMAGE;
                 }
@@ -211,8 +223,23 @@ void apply_image(ChipMachine* opaque, const ChipImage* loaded) {
     auto& p = m.player;
     auto& l = p.mmLayerMain;
     const auto& im = *image(loaded);
-    if (!m.auditioning && !position_valid(im, l.position, l.row)) return;
-    if (!m.auditioning && l.pattjump != 255 && l.pattjump > im.orders) return;
+    bool clamped = false;
+    unsigned next_pos = l.position;
+    unsigned next_row = l.row;
+    if (!m.auditioning) {
+        if (next_pos >= unsigned(im.orders)) {
+            next_pos = unsigned(im.orders - 1);
+            unsigned pat = im.bytes[im.module + 8 + 76 + next_pos];
+            next_row = unsigned(im.row_count[pat] - 1);
+            clamped = true;
+        } else {
+            unsigned pat = im.bytes[im.module + 8 + 76 + next_pos];
+            if (next_row >= im.row_count[pat]) {
+                next_row = unsigned(im.row_count[pat] - 1);
+                clamped = true;
+            }
+        }
+    }
     if (m.auditioning && m.instrument > im.instruments) return;
     const unsigned old_bpm = l.songadr->initial_tempo;
     const unsigned old_speed = l.songadr->initial_speed;
@@ -243,6 +270,21 @@ void apply_image(ChipMachine* opaque, const ChipImage* loaded) {
     if (old_speed != h->initial_speed) l.speed = h->initial_speed;
     if (old_volume != h->global_volume) l.global_volume = h->global_volume;
     if (!m.auditioning) {
+        if (clamped) {
+            l.position = uint8_t(next_pos);
+            l.row = uint8_t(next_row);
+            l.pattjump = 255;
+            l.pattjump_row = 0;
+            l.ploop_row = l.ploop_times = l.ploop_jump = 0;
+            l.pattdelay = l.fpattdelay = 0;
+            report_position(m);
+        } else if (l.pattjump != 255) {
+            const unsigned loop_pos = h->repeat_position < unsigned(im.orders) ? h->repeat_position : 0u;
+            if (l.pattjump > unsigned(im.orders)) l.pattjump = uint8_t(loop_pos);
+            const unsigned target_order = l.pattjump < unsigned(im.orders) ? l.pattjump : loop_pos;
+            const unsigned target_pat = h->sequence[target_order];
+            if (l.pattjump_row >= m.image.row_count[target_pat]) l.pattjump_row = 0;
+        }
         unsigned pat = h->sequence[l.position];
         l.nrows = uint8_t(m.image.row_count[pat] - 1);
         unsigned next = l.row + (l.tick || l.pattdelay ? 1u : 0u);

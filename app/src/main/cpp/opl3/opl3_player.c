@@ -465,21 +465,32 @@ void o3p_place(O3Player* p, const Opl3Image* image, int order) {
 }
 
 /* Ticks per row straight play has at (order, row): the order's start speed and the Fxx of the rows before
- * it (and of the row itself once it has started). */
+ * it (and of the row itself once it has started), stopping after any row with Bxx/Dxx. */
 static int speed_at(const Opl3Image* image, int order, int row, int started) {
     int s = image->info.start_speed[order];
     O3Cursor cur[O3_CHANNELS];
     for (int c = 0; c < O3_CHANNELS; ++c) cur[c] = (O3Cursor){o3_u16(image->bytes + O3_OFF_ORDERS + 2 * (O3_CHANNELS * order + c)), 0};
     const int last = started ? row : row - 1;
     for (int r = 0; r <= last; ++r) {
+        int row_ends = 0;
         for (int c = 0; c < O3_CHANNELS; ++c) {
             O3Row x;
             o3_next_row(image->bytes, &cur[c], &x);
-            for (int e = 0; e < x.effects; ++e)
+            for (int e = 0; e < x.effects; ++e) {
                 if (x.code[e] == O3_FX_SPEED) s = x.param[e];
+                if (x.code[e] == O3_FX_JUMP || x.code[e] == O3_FX_BREAK) row_ends = 1;
+            }
         }
+        if (row_ends) break;
     }
     return s;
+}
+
+void o3p_place_row(O3Player* p, const Opl3Image* image, int order, int row) {
+    o3p_place(p, image, order);
+    p->row = row;
+    p->tick = 0;
+    p->speed = speed_at(image, order, row, 0);
 }
 
 void o3p_relocate(O3Player* p, const Opl3Image* old, const Opl3Image* next) {
@@ -515,8 +526,8 @@ void o3p_relocate(O3Player* p, const Opl3Image* old, const Opl3Image* next) {
         if (ch->pending) {
             ch->row = row;
             const int g = row_delay(&row);
-            ch->pending = g >= p->tick;
-            ch->delay = g;
+            ch->delay = g >= p->tick ? g : p->tick;
+            ch->pending = 1;
         } else {
             ch->row = row;
         }

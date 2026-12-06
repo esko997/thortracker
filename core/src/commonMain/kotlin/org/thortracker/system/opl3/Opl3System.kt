@@ -111,28 +111,66 @@ object Opl3System : SoundSystem {
         }
         val loop = next[song.loopOrder].let { if (it >= 0) it else 0 }
         fun target(order: Int) = if (order in song.orders.indices) next[order].let { if (it >= 0) it else loop } else order
+        fun remapJumps(cell: Cell): Cell {
+            var out = cell
+            for (c in 0..cell.more.size) {
+                if (cell.effectCode(c) == Opl3Rules.FX_JUMP) {
+                    val param = cell.effectParam(c)
+                    val mapped = target(param)
+                    if (mapped != param) out = out.withEffect(c, Opl3Rules.FX_JUMP, mapped)
+                }
+            }
+            return out
+        }
         val patterns = song.patterns.map { p ->
-            val tracks = p.tracks.map { track -> track.map { c -> jumpTarget(c)?.let { withJumpTarget(c, target(it)) } ?: c } }
+            val tracks = p.tracks.map { track -> track.map(::remapJumps) }
             if (tracks == p.tracks) p else p.copy(tracks = tracks)
         }
         return song.copy(orders = played.map { song.orders[it] }, loopOrder = loop, patterns = patterns, parkedOrders = emptyList())
     }
 
     /**
-     * The order at [order] alone, looping: every `Bxx` in it aims at that one order (`B00`); `Dxx` already lands on
-     * "the next order", which is the loop.
+     * The order at [order] alone, looping, at the speed sequential straight play starts it with ([startSpeed]): every
+     * `Bxx` in it aims at that one order (`B00`); `Dxx` already lands on "the next order", which is the loop.
      */
     override fun patternLoop(song: Song, order: Int): Song {
-        val index = song.orders[order.coerceIn(0, song.orders.size - 1)]
+        val at = order.coerceIn(0, song.orders.size - 1)
+        val index = song.orders[at]
         val pattern = song.patterns[index]
         val tracks = pattern.tracks.map { track -> track.map { c -> if (jumpTarget(c) != null) withJumpTarget(c, 0) else c } }
         val patterns = if (tracks == pattern.tracks) song.patterns else song.patterns.toMutableList().also { it[index] = pattern.copy(tracks = tracks) }
-        return song.copy(orders = listOf(index), loopOrder = 0, patterns = patterns, parkedOrders = emptyList())
+        return song.copy(orders = listOf(index), loopOrder = 0, patterns = patterns, parkedOrders = emptyList(), ticksPerRow = startSpeed(song, at))
     }
 
-    /** `Bxx` jumps to order xx (absolute, B00 = the first order); the first `B` column of the cell. */
+    /**
+     * The speed sequential straight play starts order [order] of [song] with: the song's speed, then every order
+     * played before it (a parked order: none, it plays only on its own), each live row in order (stopping after any
+     * `Bxx`/`Dxx` row), channels then columns: the last `Fxx` wins.
+     */
+    fun startSpeed(song: Song, order: Int): Int {
+        var speed = song.ticksPerRow
+        val before = if (order in song.parkedOrders) emptyList() else Songs.playedOrders(song).filter { it < order }
+        for (o in before) {
+            val p = song.patterns.getOrNull(song.orders[o]) ?: continue
+            for (r in 0 until p.length) {
+                var endsOrder = false
+                for (track in p.tracks) {
+                    val c = track.getOrNull(r) ?: continue
+                    for (col in 0..c.more.size) {
+                        val code = c.effectCode(col)
+                        if (code == Opl3Rules.FX_SPEED && c.effectParam(col) > 0) speed = c.effectParam(col)
+                        if (code == Opl3Rules.FX_JUMP || code == Opl3Rules.FX_BREAK) endsOrder = true
+                    }
+                }
+                if (endsOrder) break
+            }
+        }
+        return speed
+    }
+
+    /** `Bxx` jumps to order xx (absolute, B00 = the first order); the last `B` column of the cell wins. */
     override fun jumpTarget(cell: Cell): Int? {
-        for (c in 0..cell.more.size) if (cell.effectCode(c) == Opl3Rules.FX_JUMP) return cell.effectParam(c)
+        for (c in cell.more.size downTo 0) if (cell.effectCode(c) == Opl3Rules.FX_JUMP) return cell.effectParam(c)
         return null
     }
 

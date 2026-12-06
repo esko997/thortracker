@@ -87,10 +87,19 @@ uint32_t ay_machine_tick_silent(AyMachine* m) {
 static int at(const AyPlayer* p, int order, int row) { return p->order == order && p->row == row && p->tick == 0; }
 
 /* Ticks the player (with the chip silently advanced) until the next tick starts (order, row): at most `bound` ticks,
- * never leaving `order` when `in_order`. Returns 1 when reached. */
+ * never leaving `order` or looping back over an already-visited row when `in_order`. Returns 1 when reached. */
 static int seek(AyMachine* m, int order, int row, int bound, int in_order) {
+    uint32_t seen[8] = {0};
     for (int n = 0; !at(&m->player, order, row); ++n) {
-        if (n >= bound || (in_order && m->player.order != order)) return 0;
+        if (n >= bound) return 0;
+        if (in_order) {
+            if (m->player.order != order) return 0;
+            if (m->player.tick == 0) {
+                const unsigned r = (unsigned)m->player.row;
+                if (r >= 256 || (seen[r >> 5] & (1u << (r & 31)))) return 0;
+                seen[r >> 5] |= 1u << (r & 31);
+            }
+        }
         run_tick(m, 0);
     }
     return 1;
@@ -107,14 +116,15 @@ int ay_machine_start(AyMachine* m, const AyImage* image, int order, int row, int
     send_writes(m);
     if (!seek(m, order, row, max_ticks < 0 ? 0 : max_ticks, 0)) {
         /* Replaying the order's earlier rows takes < 256 rows x 255 ticks, so it has its own bound instead of
-         * max_ticks. A row behind a Dxx/Bxx of the same order is unreachable. */
+         * max_ticks. A row behind a Dxx/Bxx of the same order falls back to direct placement at (order, row). */
         if (seek_mode) *seek_mode = AYM_SEEK_FROM_ORDER;
         machine_reset(m);
         ay_player_place(&m->player, &m->image, order);
         send_writes(m);
         if (!seek(m, order, row, 256 * 256, 1)) {
-            m->loaded = 0;
-            return AYM_ERR_IMAGE;
+            machine_reset(m);
+            ay_player_place_row(&m->player, &m->image, order, row);
+            send_writes(m);
         }
     }
     m->player.writes = 0;

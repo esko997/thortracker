@@ -158,8 +158,16 @@ static int at(const TiPlayer* p, int order, int row) { return p->order == order 
 static int find_ticks(TiPlayer* p, const TiaImage* image, int from_order, int order, int row, int bound) {
     if (from_order) tip_place(p, image, order);
     else tip_reset(p, image);
+    uint8_t seen[256] = {0};
     int n = 0;
-    while (!at(p, order, row) && n < bound && (!from_order || p->order == order)) {
+    while (!at(p, order, row) && n < bound) {
+        if (from_order) {
+            if (p->order != order) break;
+            if (p->tick == 0) {
+                if (seen[p->row & 255]) break;
+                seen[p->row & 255] = 1;
+            }
+        }
         tip_tick(p, image);
         ++n;
     }
@@ -168,24 +176,28 @@ static int find_ticks(TiPlayer* p, const TiaImage* image, int from_order, int or
 
 int tim_start(TiaMachine* m, const TiaImage* image, int order, int row, int max_ticks, int* seek_mode) {
     if (seek_mode) *seek_mode = TIM_SEEK_FROM_START;
+    m->loaded = 0;
     if (image->info.loaded != TI_LOADED || image->info.region != m->region || order < 0 || order >= image->info.orders ||
         row < 0 || row >= image->info.rows[order])
         return TIM_ERR_IMAGE;
     memcpy(&m->image, image, sizeof m->image);
-    m->loaded = 0;
     TiPlayer* p = &m->player;
-    int from_order = 0;
+    int from_order = 0, direct = 0;
     int ticks = find_ticks(p, &m->image, 0, order, row, max_ticks < 0 ? 0 : max_ticks);
     if (ticks < 0) {
         /* Replaying the order's earlier rows takes < 256 rows x 255 ticks, so it has its own bound instead of
-         * max_ticks. A row behind a Dxx/Bxx of the same order is unreachable. */
+         * max_ticks. If an earlier Bxx/Dxx in the order skips or loops past `row`, place directly at (order, row). */
         from_order = 1;
         if (seek_mode) *seek_mode = TIM_SEEK_FROM_ORDER;
         ticks = find_ticks(p, &m->image, 1, order, row, 256 * 256);
-        if (ticks < 0) return TIM_ERR_IMAGE;
+        if (ticks < 0) {
+            direct = 1;
+            ticks = 0;
+        }
     }
     /* The same ticks again, clocked as audible playback (chip, resampler), the output discarded. */
-    if (from_order) tip_place(p, &m->image, order);
+    if (direct) tip_place_row(p, &m->image, order, row);
+    else if (from_order) tip_place(p, &m->image, order);
     else tip_reset(p, &m->image);
     machine_reset(m);
     for (int t = 0; t < ticks; ++t) {

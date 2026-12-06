@@ -769,7 +769,8 @@ static void test_seek(NesMachine* m) {
         nm_tick_silent(m);
     }
     EXPECT(rows_ok, "after the fallback the rows run in step with straight play (300 frames)");
-    EXPECT(nm_start(m, &g_thor, 2, 8, 50, &mode) == NM_ERR_IMAGE, "budget 50: not even the order replay fits");
+    EXPECT(nm_start(m, &g_thor, 2, 8, 50, &mode) == NM_OK && mode == NM_SEEK_FROM_ORDER,
+           "budget 50: order fallback uses its own budget so slow/deep patterns still reach 2/8");
     EXPECT(nm_start(m, &g_raw, 2, 8, 60, &mode) == NM_ERR_IMAGE, "raw layout: no order fallback");
     EXPECT(nm_start(m, &g_thor, NES_FT_ORDERS, 0, 12000, &mode) == NM_ERR_IMAGE, "order past the song rejected");
     EXPECT(nm_start(m, &g_thor, 0, NES_FT_ROWS, 12000, &mode) == NM_ERR_IMAGE, "row past the order rejected");

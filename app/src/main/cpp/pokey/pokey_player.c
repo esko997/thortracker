@@ -457,7 +457,6 @@ static void process_row(PkPlayer* p, const PokeyImage* image, int l) {
         case PK_FX_VOLUME: lane->vol8 = v * 8; break;
         case PK_FX_FILTER: lane->has_filter = 1; lane->filter = (int8_t)v; break;
         case PK_FX_FINE: lane->fine = v - PK_FINE_CENTRE; break;
-        case PK_FX_CUT: lane->cut = v; break;
         case PK_FX_DISTORTION: lane->distortion = v; break;
         }
     }
@@ -510,6 +509,13 @@ static int row_delay(const PkRow* row) {
     return g;
 }
 
+static int row_cut(const PkRow* row) {
+    int s = -1;
+    for (int e = 0; e < row->effects; ++e)
+        if (row->code[e] == PK_FX_CUT) s = row->param[e];
+    return s;
+}
+
 static void row_start(PkPlayer* p, const PokeyImage* image) {
     read_rows(p, image);
     /* global effects: lanes, then columns; the last one wins */
@@ -530,7 +536,7 @@ static void row_start(PkPlayer* p, const PokeyImage* image) {
     derive_jump(p, image);
     for (int c = 0; c < PK_CHANNELS; ++c) {
         PkLane* lane = &p->lane[c];
-        lane->cut = -1;
+        lane->cut = row_cut(&lane->row);
         lane->pending = 0;
         const int g = row_delay(&lane->row);
         if (g) {
@@ -669,10 +675,12 @@ void pkp_place(PkPlayer* p, const PokeyImage* image, int order) {
     p->two_tone = image->info.start_two_tone[order];
 }
 
-/* Ticks per row straight play has at (order, row): the order's start speed and the Fxx of the rows before it (and of
- * the row itself once it has started). */
-static int speed_at(const PokeyImage* image, int order, int row, int started) {
+/* Speed, shared AUDCTL bits and two-tone state straight play has at (order, row): the order's start state and the
+ * global effects of the rows before it (and of the row itself once it has started). */
+static void global_state_at(const PokeyImage* image, int order, int row, int started, int* speed, int* audctl, int* two_tone) {
     int s = image->info.start_speed[order];
+    int a = image->info.start_audctl[order];
+    int w = image->info.start_two_tone[order];
     PkCursor cur[PK_CHANNELS];
     for (int c = 0; c < PK_CHANNELS; ++c) cur[c] = (PkCursor){pk_u16(image->bytes + PK_OFF_ORDERS + 2 * (PK_CHANNELS * order + c)), 0};
     const int last = started ? row : row - 1;
@@ -680,18 +688,32 @@ static int speed_at(const PokeyImage* image, int order, int row, int started) {
         for (int c = 0; c < PK_CHANNELS; ++c) {
             PkRow x;
             pk_next_row(image->bytes, &cur[c], &x);
-            for (int e = 0; e < x.effects; ++e)
-                if (x.code[e] == PK_FX_SPEED) s = x.param[e];
+            for (int e = 0; e < x.effects; ++e) {
+                const int v = x.param[e];
+                if (x.code[e] == PK_FX_SPEED) s = v;
+                else if (x.code[e] == PK_FX_CLOCK) a = (a & ~PK_AUDCTL_BASE15) | (v ? PK_AUDCTL_BASE15 : 0);
+                else if (x.code[e] == PK_FX_POLY) a = (a & ~PK_AUDCTL_POLY9) | (v ? PK_AUDCTL_POLY9 : 0);
+                else if (x.code[e] == PK_FX_TWO_TONE) w = v;
+            }
         }
     }
-    return s;
+    if (speed) *speed = s;
+    if (audctl) *audctl = a;
+    if (two_tone) *two_tone = w;
+}
+
+void pkp_place_row(PkPlayer* p, const PokeyImage* image, int order, int row) {
+    pkp_place(p, image, order);
+    p->row = row;
+    global_state_at(image, order, row, 0, &p->speed, &p->shared, &p->two_tone);
 }
 
 void pkp_relocate(PkPlayer* p, const PokeyImage* old, const PokeyImage* next) {
     if (p->audition) return;
     const PkInfo* info = &next->info;
     const int started = p->tick > 0;
-    const int old_speed = speed_at(old, p->order, p->row, started);
+    int old_speed = 0, old_audctl = 0, old_two_tone = 0;
+    global_state_at(old, p->order, p->row, started, &old_speed, &old_audctl, &old_two_tone);
     int clamped = 0;
     if (p->order >= info->orders) {
         p->order = info->orders - 1;
@@ -704,20 +726,28 @@ void pkp_relocate(PkPlayer* p, const PokeyImage* old, const PokeyImage* next) {
     p->cursor_order = p->cursor_row = -1;
     if (clamped) {
         p->jump = 0;
-        for (int c = 0; c < PK_CHANNELS; ++c) p->lane[c].pending = 0;
-        p->speed = speed_at(next, p->order, p->row, 1);
+        for (int c = 0; c < PK_CHANNELS; ++c) {
+            p->lane[c].pending = 0;
+            p->lane[c].cut = -1;
+        }
+        global_state_at(next, p->order, p->row, 1, &p->speed, &p->shared, &p->two_tone);
         if (!started) advance(p, next); /* the clamped row counts as played: the next row follows it */
         return;
     }
-    const int new_speed = speed_at(next, p->order, p->row, started);
+    int new_speed = 0, new_audctl = 0, new_two_tone = 0;
+    global_state_at(next, p->order, p->row, started, &new_speed, &new_audctl, &new_two_tone);
     if (new_speed != old_speed) p->speed = new_speed;
+    if (new_audctl != old_audctl) p->shared = new_audctl;
+    if (new_two_tone != old_two_tone) p->two_tone = new_two_tone;
     if (!started) return;
-    /* The row has started: its jump and any still-delayed rows come from the new data. */
+    /* The row has started: its jump, pending cuts and any still-delayed rows come from the new data. */
     for (int c = 0; c < PK_CHANNELS; ++c) {
         PkRow row;
         pk_read_row(next, p->order, c, p->row, &row, NULL);
         PkLane* lane = &p->lane[c];
         lane->row = row;
+        const int cut = row_cut(&row);
+        lane->cut = cut >= p->tick ? cut : -1;
         if (lane->pending) {
             const int g = row_delay(&row);
             lane->pending = g >= p->tick;

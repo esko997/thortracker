@@ -1486,7 +1486,7 @@ static void test_seek(void) {
         }
         EXPECT(ok && rows_seen == 3, "fallback then plays order 3 row by row (%d rows)", rows_seen);
     }
-    /* A row behind a Dxx of its own order is unreachable even from the order start. */
+    /* A row behind a Dxx of its own order falls back to direct placement at (order, row). */
     {
         int behind_order = -1, behind_row = -1;
         for (int o = 0; o < g_song.info.orders && behind_order < 0; ++o) {
@@ -1498,9 +1498,13 @@ static void test_seek(void) {
         }
         EXPECT(behind_order >= 0, "the song has a row behind a Dxx of its order");
         if (behind_order >= 0) {
-            int mode;
-            EXPECT(scm_start(m, &g_song, behind_order, behind_row, SEEK_BUDGET, &mode) == SCM_ERR_IMAGE,
-                   "%d/%d (behind its order's Dxx): unreachable, rejected", behind_order, behind_row);
+            int mode = -1, o = -1, r = -1, t = -1;
+            EXPECT(scm_start(m, &g_song, behind_order, behind_row, SEEK_BUDGET, &mode) == SCM_OK &&
+                       mode == SCM_SEEK_FROM_ORDER,
+                   "%d/%d (behind its order's Dxx): direct-place fallback succeeds", behind_order, behind_row);
+            scm_position(m, &o, &r, &t);
+            EXPECT(o == behind_order && r == behind_row && t == 0,
+                   "direct-place lands on %d/%d/0 (%d/%d/%d)", behind_order, behind_row, o, r, t);
         }
     }
     int mode;

@@ -166,13 +166,24 @@ void opnm_destroy(OpnMachine* m) {
 static int at(const OpnPlayer* p, int order, int row) { return p->order == order && p->row == row && p->tick == 0; }
 
 /* Puts the player at the song start (or at the order's row 0 with its start speed: from_order) and runs it alone
- * until the next tick starts (order, row) (at most `bound` ticks, never leaving the order from_order). Returns the
- * ticks run, or -1 if (order, row) was not reached. */
+ * until the next tick starts (order, row) (at most `bound` ticks, never leaving the order or looping back over an
+ * already-visited row from_order). Returns the ticks run, or -1 if (order, row) was not reached. */
 static int count_ticks(OpnPlayer* p, const OpnImage* image, int from_order, int order, int row, int bound) {
     if (from_order) opnp_place(p, image, order);
     else opnp_reset(p, image);
+    uint32_t seen[8] = {0};
     int n = 0;
-    for (; !at(p, order, row) && n < bound && (!from_order || p->order == order); ++n) opnp_tick(p, image);
+    for (; !at(p, order, row) && n < bound; ++n) {
+        if (from_order) {
+            if (p->order != order) break;
+            if (p->tick == 0) {
+                const unsigned r = (unsigned)p->row;
+                if (r >= 256 || (seen[r >> 5] & (1u << (r & 31)))) break;
+                seen[r >> 5] |= 1u << (r & 31);
+            }
+        }
+        opnp_tick(p, image);
+    }
     return at(p, order, row) ? n : -1;
 }
 
@@ -187,20 +198,21 @@ int opnm_start(OpnMachine* m, const OpnImage* image, int order, int row, int max
     m->loaded = 1;
     machine_reset(m);
     OpnPlayer* p = &m->player;
-    int from_order = 0;
+    int from_order = 0, direct = 0;
     int ticks = count_ticks(p, m->image, 0, order, row, max_ticks);
     if (ticks < 0) {
         /* Replaying the order's earlier rows takes < 256 rows x 255 ticks, so it has its own bound instead of
-         * max_ticks. A row behind a Dxx/Bxx of the same order is unreachable. */
+         * max_ticks. A row behind a Dxx/Bxx of the same order falls back to direct placement at (order, row). */
         from_order = 1;
         if (seek_mode) *seek_mode = OPNM_SEEK_FROM_ORDER;
         ticks = count_ticks(p, m->image, 1, order, row, 256 * 256);
         if (ticks < 0) {
-            m->loaded = 0;
-            return OPNM_ERR_IMAGE;
+            direct = 1;
+            ticks = 0;
         }
     }
-    if (from_order) opnp_place(p, m->image, order);
+    if (direct) opnp_place_row(p, m->image, order, row);
+    else if (from_order) opnp_place(p, m->image, order);
     else opnp_reset(p, m->image);
     send_writes(m);
     if (ticks == 0 && !from_order) return OPNM_OK; /* plain start at the song start: write[] = the init writes */

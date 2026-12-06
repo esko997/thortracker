@@ -335,21 +335,32 @@ void vbp_adopt_ram(VbPlayer* p, const VsuImage* image) {
 }
 
 /* Ticks per row straight play has at (order, row): the order's start speed and the Fxx of the rows before it (and
- * of the row itself once it has started). */
+ * of the row itself once it has started), stopping after any row with Bxx/Dxx. */
 static int speed_at(const VsuImage* image, int order, int row, int started) {
     int s = image->info.start_speed[order];
     VbCursor cur[VB_LANES];
     for (int c = 0; c < VB_LANES; ++c) cur[c] = (VbCursor){vb_pattern(image->bytes, order, c), 0};
     const int last = started ? row : row - 1;
     for (int r = 0; r <= last; ++r) {
+        int row_ends = 0;
         for (int c = 0; c < VB_LANES; ++c) {
             VbRow x;
             vb_next_row(image->bytes, &cur[c], &x);
-            for (int e = 0; e < x.effects; ++e)
+            for (int e = 0; e < x.effects; ++e) {
                 if (x.code[e] == VB_FX_SPEED) s = x.param[e];
+                if (x.code[e] == VB_FX_JUMP || x.code[e] == VB_FX_BREAK) row_ends = 1;
+            }
         }
+        if (row_ends) break;
     }
     return s;
+}
+
+void vbp_place_row(VbPlayer* p, const VsuImage* image, int order, int row) {
+    vbp_place(p, image, order);
+    p->row = row;
+    p->tick = 0;
+    p->speed = speed_at(image, order, row, 0);
 }
 
 void vbp_relocate(VbPlayer* p, const VsuImage* old, const VsuImage* next) {
@@ -385,8 +396,8 @@ void vbp_relocate(VbPlayer* p, const VsuImage* old, const VsuImage* next) {
         l->row = row;
         if (l->pending) {
             const int g = row_delay(&row);
-            l->pending = g >= p->tick;
-            l->delay = g;
+            l->delay = g >= p->tick ? g : p->tick;
+            l->pending = 1;
         }
     }
     derive_jump(p, next);

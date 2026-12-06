@@ -275,7 +275,9 @@ int ym_load_image(YmImage* image) {
             runs[c] = 0;
             if (offsets[c] >= size) return fail(image, "pattern offset past the data size", pattern_entry(o, c));
         }
+        int ended = 0;
         for (int r = 0; r < info->rows[o]; ++r) {
+            int row_ends = 0;
             for (int c = 0; c < YM_CHANNELS; ++c) {
                 if (runs[c]) { --runs[c]; continue; }
                 const int size = c < YM_TONAL_CHANNELS ? info->data_size : info->pcm_data_size;
@@ -307,10 +309,12 @@ int ym_load_image(YmImage* image) {
                     const int code = b[base + at], param = b[base + at + 1];
                     const char* why = "effect code above Z";
                     if (code > 35 || effect_problem(info, c, code, param, &why)) return fail(image, why, base + at);
-                    if (code == YM_FX_SPEED) speed = param; /* rows, then channels, then columns: the last F wins */
+                    if (code == YM_FX_SPEED && !ended) speed = param; /* rows, then channels, then columns: the last F wins */
+                    if (code == YM_FX_JUMP || code == YM_FX_BREAK) row_ends = 1;
                 }
                 offsets[c] = at;
             }
+            if (row_ends) ended = 1;
         }
     }
     info->loaded = YM_LOADED;

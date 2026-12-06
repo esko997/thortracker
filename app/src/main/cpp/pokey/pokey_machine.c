@@ -164,8 +164,16 @@ static int at(const PkPlayer* p, int order, int row) { return p->order == order 
 static int count_ticks(PkPlayer* p, const PokeyImage* image, int from_order, int order, int row, int bound) {
     if (from_order) pkp_place(p, image, order);
     else pkp_reset(p, image);
+    uint8_t seen[256] = {0};
     int n = 0;
-    while (!at(p, order, row) && n < bound && (!from_order || p->order == order)) {
+    while (!at(p, order, row) && n < bound) {
+        if (from_order) {
+            if (p->order != order) break;
+            if (p->tick == 0) {
+                if (seen[p->row & 255]) break;
+                seen[p->row & 255] = 1;
+            }
+        }
         pkp_tick(p, image);
         ++n;
     }
@@ -180,24 +188,25 @@ int pkm_start(PokeyMachine* m, const PokeyImage* image, int order, int row, int 
     memcpy(&m->image, image, sizeof m->image);
     m->loaded = 1;
     PkPlayer* p = &m->player;
-    int from_order = 0;
+    int from_order = 0, direct = 0;
     int ticks = count_ticks(p, &m->image, 0, order, row, max_ticks < 0 ? 0 : max_ticks);
     if (ticks < 0) {
         /* Replaying the order's earlier rows takes < 256 rows x 255 ticks, so it has its own bound instead of
-         * max_ticks. A row behind a Dxx/Bxx of the same order is unreachable. */
+         * max_ticks. If an earlier Bxx/Dxx in the order skips or loops past `row`, place directly at (order, row). */
         from_order = 1;
         if (seek_mode) *seek_mode = PKM_SEEK_FROM_ORDER;
         ticks = count_ticks(p, &m->image, 1, order, row, 256 * 256);
         if (ticks < 0) {
-            m->loaded = 0;
-            return PKM_ERR_IMAGE;
+            direct = 1;
+            ticks = 0;
         }
     }
     /* A fresh machine, then every tick as pkm_tick runs it, the frames discarded. */
     const PkmTraceFn trace = m->trace;
     m->trace = NULL;
     machine_reset(m);
-    if (from_order) pkp_place(p, &m->image, order);
+    if (direct) pkp_place_row(p, &m->image, order, row);
+    else if (from_order) pkp_place(p, &m->image, order);
     else pkp_reset(p, &m->image);
     send(m);
     for (int t = 0; t < ticks; ++t) {

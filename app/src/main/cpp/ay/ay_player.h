@@ -102,6 +102,8 @@ void ay_player_reset(AyPlayer* p, const AyImage* image);
 void ay_player_tick(AyPlayer* p, const AyImage* image);
 /* Reset, then start playing from (order, row 0) with the speed straight play starts that order with (seek fallback). */
 void ay_player_place(AyPlayer* p, const AyImage* image, int order);
+/* Reset, then start playing directly from (order, row) with its straight-play speed (unreachable-row seek fallback). */
+void ay_player_place_row(AyPlayer* p, const AyImage* image, int order, int row);
 /* Live edit at a tick boundary: positions kept (clamped), rows re-read from `next` (see the spec). */
 void ay_player_relocate(AyPlayer* p, const AyImage* old, const AyImage* next);
 /* Audition: reset, then key on `note` (0..95) on `channel` (0..2) with instrument `slot` (1..64) and its own settings,

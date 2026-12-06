@@ -278,7 +278,11 @@ static void stop(WsPlayer* p, int c) {
 static void off(WsPlayer* p, const WsImage* image, int c) {
     WsLane* ln = &p->lane[c];
     if (!ln->sounding) return;
-    const uint8_t* rec = raw_record(image, ln->slot);
+    const uint8_t* rec = instrument(image, ln->slot);
+    if (!rec || (rec[WS_I_FLAGS] & WS_KIND_MASK) != ln->kind) {
+        stop(p, c);
+        return;
+    }
     Envelope vol;
     envelope(rec, WS_ENV_VOLUME, &vol);
     if (vol.length && vol.release >= 0) {
@@ -320,7 +324,7 @@ static void key_on(WsPlayer* p, const WsImage* image, int c, int note) {
     ln->sounding = 1;
     ln->fresh = 1;
     ln->feeding = ln->kind == WS_KIND_SAMPLE && !ln->dma;
-    if (ln->feeding) ln->pos = 0x10000;
+    if (ln->feeding) ln->pos = 0;
 }
 
 static void run_row(WsPlayer* p, const WsImage* image, int c) {
@@ -363,7 +367,8 @@ static void run_row(WsPlayer* p, const WsImage* image, int c) {
     if (row->note == WS_NOTE_OFF) {
         off(p, image, c);
     } else if (has_note) {
-        if (ln->slide_mode == 3 && ln->sounding && (ln->kind == WS_KIND_TONE || (ln->kind == WS_KIND_SAMPLE && !ln->dma)))
+        if (ln->slide_mode == 3 && ln->sounding && !ln->released &&
+            (ln->kind == WS_KIND_TONE || (ln->kind == WS_KIND_SAMPLE && !ln->dma)))
             ln->target = row->note * 64;
         else
             key_on(p, image, c, row->note);
@@ -394,11 +399,23 @@ static void hv_frame(WsPlayer* p, const WsImage* image, const WsLane* ln, uint32
 static void update(WsPlayer* p, const WsImage* image, int c) {
     WsLane* ln = &p->lane[c];
     if (!ln->sounding) return;
-    const uint8_t* rec = raw_record(image, ln->slot);
+    const uint8_t* rec = instrument(image, ln->slot);
+    if (!rec || (rec[WS_I_FLAGS] & WS_KIND_MASK) != ln->kind ||
+        (ln->kind == WS_KIND_SAMPLE && ((rec[WS_I_FLAGS] & WS_FLAG_DMA) != 0) != ln->dma) ||
+        !fits(image, c, rec)) {
+        stop(p, c);
+        return;
+    }
     const int flags = rec[WS_I_FLAGS];
     Envelope env[WS_ENVELOPE_COUNT];
     for (int k = 0; k < WS_ENVELOPE_COUNT; ++k) envelope(rec, k, &env[k]);
     const int e_vol = env[WS_ENV_VOLUME].length ? env_byte(image, &env[WS_ENV_VOLUME], ln->env[WS_ENV_VOLUME]) : 15;
+    /* End only on the final zero itself, not when advancing toward it: keep the preceding tail tick intact. */
+    if (ln->released && env[WS_ENV_VOLUME].length && e_vol == 0 &&
+        ln->env[WS_ENV_VOLUME] >= env[WS_ENV_VOLUME].length - 1) {
+        stop(p, c);
+        return;
+    }
     const int arp_env =
         env[WS_ENV_ARPEGGIO].length ? (int8_t)env_byte(image, &env[WS_ENV_ARPEGGIO], ln->env[WS_ENV_ARPEGGIO]) : 0;
     int pitch_env = 0;
@@ -475,6 +492,7 @@ static void update(WsPlayer* p, const WsImage* image, int c) {
                 through(p, 0x6A, hv_control(vol, l, r, 0));
                 if (ln->fresh) hv_frame(p, image, ln, offset, 0, stereo);
             }
+            if (ln->fresh) ln->pos = ln->step;
         } else {
             const int rate = rec[WS_I_ROOT] & 3;
             const int loop = rec[WS_I_LOOP] ? 1 : 0, reverse = (flags & WS_FLAG_REVERSE) ? 1 : 0;
@@ -716,7 +734,7 @@ void wsp_place(WsPlayer* p, const WsImage* image, int order) {
 }
 
 /* Ticks per row straight play has at (order, row): the order's start speed and the Fxx of the rows before it (and of
- * the row itself once it has started). */
+ * the row itself once it has started), stopping after any row with Bxx/Dxx. */
 static int speed_at(const WsImage* image, int order, int row, int started) {
     int s = image->info.start_speed[order];
     WsCursor cur[WS_CHANNELS];
@@ -727,14 +745,25 @@ static int speed_at(const WsImage* image, int order, int row, int started) {
     }
     const int last = started ? row : row - 1;
     for (int r = 0; r <= last; ++r) {
+        int row_ends = 0;
         for (int c = 0; c < lanes; ++c) {
             WsRow x;
             ws_next_row(image->bytes, &cur[c], &x);
-            for (int e = 0; e < x.effects; ++e)
+            for (int e = 0; e < x.effects; ++e) {
                 if (x.code[e] == WS_FX_SPEED) s = x.param[e];
+                if (x.code[e] == WS_FX_JUMP || x.code[e] == WS_FX_BREAK) row_ends = 1;
+            }
         }
+        if (row_ends) break;
     }
     return s;
+}
+
+void wsp_place_row(WsPlayer* p, const WsImage* image, int order, int row) {
+    wsp_place(p, image, order);
+    p->row = row;
+    p->tick = 0;
+    p->speed = speed_at(image, order, row, 0);
 }
 
 /* The bytes Sound DMA reads for a DMA sample record on lane c: the unsigned bytes on CH2, the signed copy on Hyper
@@ -821,8 +850,8 @@ int wsp_relocate(WsPlayer* p, const WsImage* old, const WsImage* next, int32_t* 
         ln->row = row;
         if (ln->pending) {
             const int g = row_delay(&row);
-            ln->pending = g >= p->tick;
-            ln->delay = g;
+            ln->delay = g >= p->tick ? g : p->tick;
+            ln->pending = 1;
         }
     }
     derive_jump(p, next);
