@@ -109,6 +109,16 @@ class Transport(private val session: EditorSession, private val host: Host = obj
         requested = false
     }
 
+    /** Call when replacing the whole project (New / Open): stops playback and clears any armed pattern loop. */
+    fun songReplaced() {
+        requested = false
+        loopOrder = -1
+        loopPattern = -1
+        loopForParked = false
+        audio?.stop()
+        host.transportChanged(false)
+    }
+
     /**
      * Pattern loop on/off for document order [activeOrder]. Turning it on while that order plays keeps the current
      * row; while another order plays, the loop starts at row 00. Turning it off keeps playing on through the song

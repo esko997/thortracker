@@ -53,6 +53,11 @@ void ao_put(const float* samples, int bytes) {
         pending_end = extra;
     }
 }
+void ao_clear(void) { pending_start = pending_end = 0; }
+int ao_queued_frames(void) {
+    int bytes = pending_end - pending_start;
+    return bytes > 0 ? bytes / (2 * (int)sizeof(float)) : 0;
+}
 void ao_lock(void) { if (device) SDL_LockAudioDevice(device); }
 void ao_unlock(void) { if (device) SDL_UnlockAudioDevice(device); }
 void ao_close(void) {

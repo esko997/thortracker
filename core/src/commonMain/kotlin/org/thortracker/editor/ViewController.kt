@@ -1479,6 +1479,9 @@ class ViewController(val session: EditorSession, var state: ViewState) {
         return Follow.apply(state, session)
     }
 
+    /** Clears the last-followed playback order (e.g. when a pane swaps its ViewState). */
+    fun resetPlaybackFollow() { playOrderSeen = -1 }
+
     /**
      * Moves a following pattern view to the playing order when playback enters a new order. The
      * move waits while A, B or Y is held; once made, the user may navigate away until the next order.
@@ -1486,8 +1489,8 @@ class ViewController(val session: EditorSession, var state: ViewState) {
      */
     fun followPlayback(order: Int, playing: Boolean): Boolean {
         if (!playing) { playOrderSeen = -1; return false }
+        if (state.kind != ViewKind.PATTERN || !state.followPlayback) return false
         if (order == playOrderSeen) return false
-        if (state.kind != ViewKind.PATTERN || !state.followPlayback) { playOrderSeen = order; return false }
         if (holding) return false
         playOrderSeen = order
         if (order !in song.orders.indices || state.order == order) return false

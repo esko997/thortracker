@@ -53,6 +53,7 @@ class DeckShell(
     private val audio: DeckAudio,
     /** The output for the diagnostics: size, density, video driver. */
     private val display: () -> String,
+    private val onReplace: () -> Unit = {},
 ) : MenuHost {
     private val documents = platform.posix.getenv("THORTRACKER_DOCUMENTS")?.toKString() ?: "${Files.home}/ThorTracker"
     private val data = platform.posix.getenv("THORTRACKER_DATA")?.toKString() ?: "${Files.home}/.local/share/thortracker"
@@ -180,6 +181,7 @@ class DeckShell(
             runCatching { check(Files.writeProject(previous, session.song)) { "Cannot write previous project" } }
                 .onFailure { error("Previous-project backup failed: ${it.message}"); return }
         }
+        onReplace()
         documentId++
         dirtySince = 0uL
         session.replaceSong(song)
