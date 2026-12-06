@@ -383,7 +383,7 @@ void omp_place(OmPlayer* p, const OpmImage* image, int order) {
 }
 
 /* Ticks per row straight play has at (order, row): the order's start speed and the Fxx of the rows before
- * it (and of the row itself once it has started). */
+ * it (and of the row itself once it has started), stopping after any row with Bxx/Dxx. */
 static int speed_at(const OpmImage* image, int order, int row, int started) {
     int s = image->info.start_speed[order];
     OmCursor cur[OM_CHANNELS];
@@ -393,14 +393,25 @@ static int speed_at(const OpmImage* image, int order, int row, int started) {
     }
     const int last = started ? row : row - 1;
     for (int r = 0; r <= last; ++r) {
+        int row_ends = 0;
         for (int c = 0; c < OM_CHANNELS; ++c) {
             OmRow x;
             om_next_row(image->bytes, &cur[c], &x);
-            for (int e = 0; e < x.effects; ++e)
+            for (int e = 0; e < x.effects; ++e) {
                 if (x.code[e] == OM_FX_SPEED) s = x.param[e];
+                if (x.code[e] == OM_FX_JUMP || x.code[e] == OM_FX_BREAK) row_ends = 1;
+            }
         }
+        if (row_ends) break;
     }
     return s;
+}
+
+void omp_place_row(OmPlayer* p, const OpmImage* image, int order, int row) {
+    omp_place(p, image, order);
+    p->row = row;
+    p->tick = 0;
+    p->speed = speed_at(image, order, row, 0);
 }
 
 /* Shared state fields whose song-start (header) value the edit changed take the new value; the next tick's globals
@@ -449,8 +460,8 @@ void omp_relocate(OmPlayer* p, const OpmImage* old, const OpmImage* next) {
         ch->row = row;
         if (ch->pending) {
             const int g = row_delay(&row);
-            ch->pending = g >= p->tick;
-            ch->delay = g;
+            ch->delay = g >= p->tick ? g : p->tick;
+            ch->pending = 1;
         }
     }
     derive_jump(p, next);

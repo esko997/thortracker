@@ -405,7 +405,7 @@ void scp_place(ScPlayer* p, const SccImage* image, int order) {
 }
 
 /* Ticks per row straight play has at (order, row): the order's start speed and the Fxx of the rows before it (and of
- * the row itself once it has started). */
+ * the row itself once it has started), stopping after any row with Bxx/Dxx. */
 static int speed_at(const SccImage* image, int order, int row, int started) {
     int s = image->info.start_speed[order];
     ScCursor cur[SC_CHANNELS];
@@ -413,14 +413,25 @@ static int speed_at(const SccImage* image, int order, int row, int started) {
         cur[c] = (ScCursor){sc_u16(image->bytes + SC_OFF_ORDERS + 2 * (SC_CHANNELS * order + c)), 0};
     const int last = started ? row : row - 1;
     for (int r = 0; r <= last; ++r) {
+        int row_ends = 0;
         for (int c = 0; c < SC_CHANNELS; ++c) {
             ScRow x;
             sc_next_row(image->bytes, &cur[c], &x);
-            for (int e = 0; e < x.effects; ++e)
+            for (int e = 0; e < x.effects; ++e) {
                 if (x.code[e] == SC_FX_SPEED) s = x.param[e];
+                if (x.code[e] == SC_FX_JUMP || x.code[e] == SC_FX_BREAK) row_ends = 1;
+            }
         }
+        if (row_ends) break;
     }
     return s;
+}
+
+void scp_place_row(ScPlayer* p, const SccImage* image, int order, int row) {
+    scp_place(p, image, order);
+    p->row = row;
+    p->tick = 0;
+    p->speed = speed_at(image, order, row, 0);
 }
 
 void scp_relocate(ScPlayer* p, const SccImage* old, const SccImage* next) {
@@ -461,8 +472,8 @@ void scp_relocate(ScPlayer* p, const SccImage* old, const SccImage* next) {
         ch->row = row;
         if (ch->pending) {
             const int g = row_delay(&row);
-            ch->pending = g >= p->tick;
-            ch->delay = g;
+            ch->delay = g >= p->tick ? g : p->tick;
+            ch->pending = 1;
         }
     }
     derive_jump(p, next);

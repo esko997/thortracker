@@ -106,13 +106,22 @@ static void run_tick(PceMachine* m) {
 static int at(const PcPlayer* p, int order, int row) { return p->order == order && p->row == row && p->tick == 0; }
 
 /* Puts the player at the song start (or at the order's row 0 with its start speed: from_order) and runs it alone
- * until the next tick starts (order, row) - at most `bound` ticks, never leaving the order with from_order. Returns
- * the ticks run, or -1 if (order, row) was not reached. */
+ * until the next tick starts (order, row) - at most `bound` ticks, never leaving the order or looping back over an
+ * already-visited row with from_order. Returns the ticks run, or -1 if (order, row) was not reached. */
 static int find_ticks(PcPlayer* p, const PceImage* image, int from_order, int order, int row, int bound) {
     if (from_order) pcp_place(p, image, order);
     else pcp_reset(p, image);
+    uint32_t seen[8] = {0};
     int n = 0;
-    while (!at(p, order, row) && n < bound && (!from_order || p->order == order)) {
+    while (!at(p, order, row) && n < bound) {
+        if (from_order) {
+            if (p->order != order) break;
+            if (p->tick == 0) {
+                const unsigned r = (unsigned)p->row;
+                if (r >= 256 || (seen[r >> 5] & (1u << (r & 31)))) break;
+                seen[r >> 5] |= 1u << (r & 31);
+            }
+        }
         pcp_tick(p, image);
         ++n;
     }
@@ -127,18 +136,22 @@ int pcm_start(PceMachine* m, const PceImage* image, int order, int row, int max_
     memcpy(&m->image, image, sizeof m->image);
     m->loaded = 0;
     PcPlayer* p = &m->player;
-    int from_order = 0;
+    int from_order = 0, direct = 0;
     int ticks = find_ticks(p, &m->image, 0, order, row, max_ticks < 0 ? 0 : max_ticks);
     if (ticks < 0) {
         /* Replaying the order's earlier rows takes < 256 rows x 255 ticks, so it has its own bound instead of
-         * max_ticks. A row behind a Dxx/Bxx of the same order is unreachable. */
+         * max_ticks. A row behind a Dxx/Bxx of the same order falls back to direct placement at (order, row). */
         from_order = 1;
         if (seek_mode) *seek_mode = PCM_SEEK_FROM_ORDER;
         ticks = find_ticks(p, &m->image, 1, order, row, 256 * 256);
-        if (ticks < 0) return PCM_ERR_IMAGE;
+        if (ticks < 0) {
+            direct = 1;
+            ticks = 0;
+        }
     }
     /* The same ticks again, clocked as audible playback (chip, timer, resampler), the output discarded. */
-    if (from_order) pcp_place(p, &m->image, order);
+    if (direct) pcp_place_row(p, &m->image, order, row);
+    else if (from_order) pcp_place(p, &m->image, order);
     else pcp_reset(p, &m->image);
     machine_reset(m);
     for (int t = 0; t < ticks; ++t) {

@@ -87,6 +87,8 @@ void tip_reset(TiPlayer* p, const TiaImage* image);
 void tip_tick(TiPlayer* p, const TiaImage* image);
 /* Reset, then start from (order, row 0) with the speed straight play starts that order with (seek fallback). */
 void tip_place(TiPlayer* p, const TiaImage* image, int order);
+/* Reset, then start directly at (order, row) with straight play's speed at that row (unreachable-row fallback). */
+void tip_place_row(TiPlayer* p, const TiaImage* image, int order, int row);
 /* Live edit at a tick boundary: position kept (clamped), speed, a started row's jump and delayed rows re-read from
  * `next` (docs/AUDIO_ENGINE.md "Position, seek and live edits"). Sounding notes read their latched slot from the image
  * each tick; a slot no longer defined stops its note at the next update. Ignored in audition mode. */

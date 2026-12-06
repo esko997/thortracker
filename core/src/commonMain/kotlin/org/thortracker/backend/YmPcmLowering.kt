@@ -9,6 +9,7 @@ import org.thortracker.system.ym2612.YmPcmInstrument
 import org.thortracker.system.ym2612.YmPcmSample
 import org.thortracker.system.ym2612.YmSound
 import org.thortracker.system.ym2612.YmSystem
+import kotlin.concurrent.Volatile
 import kotlin.math.roundToLong
 
 /**
@@ -64,6 +65,7 @@ object YmPcmLowering {
     private class Memo(val inputs: Inputs, val bank: Bank?, val problem: String?)
 
     /** The last compilation: lowering, validation and auditions of an unchanged song share it (replaced whole, never mutated). */
+    @Volatile
     private var last: Memo? = null
 
     /**

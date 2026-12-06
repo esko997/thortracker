@@ -575,7 +575,7 @@ class Player:
         if note == NOTE_OFF:
             self.key_off(c)
         elif playing:
-            if ch.slide_mode == 3 and ch.keyed:
+            if ch.slide_mode == 3 and ch.keyed and not ch.released:
                 ch.target = note * UNITS_PER_SEMITONE
             else:
                 self.key_on(c, note)
@@ -596,6 +596,8 @@ class Player:
                 if env is not None and ch.env[k] >= env.length:
                     ch.env[k] = env.length - 1
             e = envs[0].values[ch.env[0]] if envs[0] else 15
+            if ch.released and envs[0] is not None and ch.env[0] == envs[0].length - 1 and e == 0:
+                ch.keyed = False
             a = envs[1].values[ch.env[1]] if envs[1] else 0
             v = envs[2].values[ch.env[2]] if envs[2] else 0
             m = envs[3].values[ch.env[3]] if envs[3] else 1

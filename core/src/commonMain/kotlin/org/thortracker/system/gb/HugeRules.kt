@@ -462,7 +462,13 @@ object HugeRules {
         val index = song.orders[order.coerceIn(0, song.orders.size - 1)]
         val pattern = song.patterns[index]
         val tracks = pattern.tracks.map { track ->
-            track.map { if (it.effect == FX_POSITION_JUMP && it.param > 1) it.copy(param = 1) else it }
+            track.map {
+                when {
+                    it.effect == FX_POSITION_JUMP && it.param > 1 -> it.copy(param = 1)
+                    it.effect == FX_PATTERN_BREAK && it.param > pattern.length -> it.copy(param = 1)
+                    else -> it
+                }
+            }
         }
         val patterns = if (tracks == pattern.tracks) song.patterns
         else song.patterns.toMutableList().also { it[index] = pattern.copy(tracks = tracks) }

@@ -94,13 +94,24 @@ void omm_destroy(OpmMachine* m) {
 static int at(const OmPlayer* p, int order, int row) { return p->order == order && p->row == row && p->tick == 0; }
 
 /* Puts the player at the song start (or at the order's row 0 with its start speed: from_order) and runs it alone
- * until the next tick starts (order, row): at most `bound` ticks, never leaving the order from_order. Returns the
- * ticks run, or -1 if (order, row) was not reached. */
+ * until the next tick starts (order, row): at most `bound` ticks, never leaving the order or looping back over an
+ * already-visited row from_order. Returns the ticks run, or -1 if (order, row) was not reached. */
 static int count_ticks(OmPlayer* p, const OpmImage* image, int from_order, int order, int row, int bound) {
     if (from_order) omp_place(p, image, order);
     else omp_reset(p, image);
+    uint32_t seen[8] = {0};
     int n = 0;
-    for (; !at(p, order, row) && n < bound && (!from_order || p->order == order); ++n) omp_tick(p, image);
+    for (; !at(p, order, row) && n < bound; ++n) {
+        if (from_order) {
+            if (p->order != order) break;
+            if (p->tick == 0) {
+                const unsigned r = (unsigned)p->row;
+                if (r >= 256 || (seen[r >> 5] & (1u << (r & 31)))) break;
+                seen[r >> 5] |= 1u << (r & 31);
+            }
+        }
+        omp_tick(p, image);
+    }
     return at(p, order, row) ? n : -1;
 }
 
@@ -114,25 +125,26 @@ int omm_start(OpmMachine* m, const OpmImage* image, int order, int row, int max_
     memcpy(&m->image, image, sizeof m->image);
     m->loaded = 1;
     OmPlayer* p = &m->player;
-    int from_order = 0;
+    int from_order = 0, direct = 0;
     /* The player alone (no chip) finds the tick count, so a target beyond the budget costs no chip time before the
      * fallback. */
     int ticks = count_ticks(p, &m->image, 0, order, row, max_ticks);
     if (ticks < 0) {
         /* Replaying the order's earlier rows takes < 256 rows x 255 ticks, so it has its own bound instead of
-         * max_ticks. A row behind a Dxx/Bxx of the same order is unreachable. */
+         * max_ticks. A row behind a Dxx/Bxx of the same order falls back to direct placement at (order, row). */
         from_order = 1;
         if (seek_mode) *seek_mode = OMM_SEEK_FROM_ORDER;
         ticks = count_ticks(p, &m->image, 1, order, row, 256 * 256);
         if (ticks < 0) {
-            m->loaded = 0;
-            return OMM_ERR_IMAGE;
+            direct = 1;
+            ticks = 0;
         }
     }
     /* Fully clocked: the same reset, writes, chip samples and resampler frames as straight play from the start (or
      * from the placement), output discarded, so the state at the target is straight play's in every respect. */
     chip_reset(m);
-    if (from_order) omp_place(p, &m->image, order);
+    if (direct) omp_place_row(p, &m->image, order, row);
+    else if (from_order) omp_place(p, &m->image, order);
     else omp_reset(p, &m->image);
     send_writes(m);
     for (int t = 0; t < ticks; ++t) {

@@ -92,6 +92,8 @@ void pcp_tick(PcPlayer* p, const PceImage* image);
 void pcp_timer(PcPlayer* p, const PceImage* image);
 /* Reset, then start from (order, row 0) with the speed straight play starts that order with (seek fallback). */
 void pcp_place(PcPlayer* p, const PceImage* image, int order);
+/* Reset, then start directly from (order, row) with its straight-play speed (unreachable-row seek fallback). */
+void pcp_place_row(PcPlayer* p, const PceImage* image, int order, int row);
 /* Live edit at a tick boundary: positions kept (clamped), rows re-read from `next`, loaded waves whose bytes changed
  * reload, shared fields whose header value changed take the new value (see the spec). */
 void pcp_relocate(PcPlayer* p, const PceImage* old, const PceImage* next);

@@ -131,13 +131,24 @@ static int at(const O3Player* p, int order, int row) { return p->order == order 
 
 /* Puts the player at the song start (or at the order's row 0 with its start speed: from_order) and runs it alone
  * for `ticks` ticks, or until the next tick starts (order, row) when ticks < 0 (at most `bound` ticks, never
- * leaving the order from_order). Returns the ticks run, or -1 if (order, row) was not reached. */
+ * leaving the order or looping back over an already-visited row from_order). Returns the ticks run, or -1 if
+ * (order, row) was not reached. */
 static int run_player(O3Player* p, const Opl3Image* image, int from_order, int order, int row, int ticks, int bound) {
     if (from_order) o3p_place(p, image, order);
     else o3p_reset(p, image);
+    uint32_t seen[8] = {0};
     int n = 0;
-    for (; ticks < 0 ? !at(p, order, row) && n < bound && (!from_order || p->order == order) : n < ticks; ++n)
+    for (; ticks < 0 ? !at(p, order, row) && n < bound : n < ticks; ++n) {
+        if (ticks < 0 && from_order) {
+            if (p->order != order) break;
+            if (p->tick == 0) {
+                const unsigned r = (unsigned)p->row;
+                if (r >= 256 || (seen[r >> 5] & (1u << (r & 31)))) break;
+                seen[r >> 5] |= 1u << (r & 31);
+            }
+        }
         o3p_tick(p, image);
+    }
     return ticks >= 0 || at(p, order, row) ? n : -1;
 }
 
@@ -156,13 +167,16 @@ int o3m_start(Opl3Machine* m, const Opl3Image* image, int order, int row, int ma
     int ticks = run_player(p, &m->image, 0, order, row, -1, max_ticks);
     if (ticks < 0) {
         /* Replaying the order's earlier rows takes < 256 rows x 255 ticks (~0.2 us each), so it has its own
-         * bound instead of max_ticks. A row behind a Dxx/Bxx of the same order is unreachable. */
+         * bound instead of max_ticks. A row behind a Dxx/Bxx of the same order falls back to direct placement. */
         from_order = 1;
         if (seek_mode) *seek_mode = O3M_SEEK_FROM_ORDER;
         ticks = run_player(p, &m->image, 1, order, row, -1, 256 * 256);
         if (ticks < 0) {
-            m->loaded = 0;
-            return O3M_ERR_IMAGE;
+            o3p_place_row(p, &m->image, order, row);
+            send_writes(m);
+            p->writes = p->offs = 0;
+            m->ticks = 0;
+            return O3M_OK;
         }
     }
     if (ticks == 0 && !from_order) {

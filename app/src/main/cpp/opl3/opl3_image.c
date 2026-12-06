@@ -143,7 +143,9 @@ int o3_load_image(Opl3Image* image) {
             runs[c] = 0;
             if (offsets[c] >= size) return fail(image, "pattern offset past the data size", O3_OFF_ORDERS + 2 * (O3_CHANNELS * o + c));
         }
+        int ended = 0;
         for (int r = 0; r < info->rows[o]; ++r) {
+            int row_ends = 0;
             for (int c = 0; c < O3_CHANNELS; ++c) {
                 if (runs[c]) { --runs[c]; continue; }
                 int at = offsets[c];
@@ -170,10 +172,12 @@ int o3_load_image(Opl3Image* image) {
                     const int code = b[O3_OFF_DATA + at], param = b[O3_OFF_DATA + at + 1];
                     const char* why = "effect code above Z";
                     if (code > 35 || effect_problem(info, code, param, &why)) return fail(image, why, O3_OFF_DATA + at);
-                    if (code == O3_FX_SPEED) speed = param; /* rows, then channels, then columns: the last F wins */
+                    if (code == O3_FX_SPEED && !ended) speed = param; /* rows, then channels, then columns: the last F wins */
+                    if (code == O3_FX_JUMP || code == O3_FX_BREAK) row_ends = 1;
                 }
                 offsets[c] = at;
             }
+            if (row_ends) ended = 1;
         }
     }
     info->loaded = O3_LOADED;

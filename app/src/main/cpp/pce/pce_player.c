@@ -251,7 +251,11 @@ static void stop(PcPlayer* p, int c) {
 static void off(PcPlayer* p, const PceImage* image, int c) {
     PcChannel* ch = &p->ch[c];
     if (!ch->sounding) return;
-    const uint8_t* rec = raw_record(image, ch->slot);
+    const uint8_t* rec = instrument(image, ch->slot);
+    if (!rec || (rec[PC_I_FLAGS] & PC_KIND_MASK) != ch->kind) {
+        stop(p, c);
+        return;
+    }
     Envelope vol;
     envelope(rec, PC_ENV_VOLUME, &vol);
     if (vol.length && vol.release >= 0) {
@@ -289,7 +293,7 @@ static void key_on(PcPlayer* p, const PceImage* image, int c, int note) {
     ch->sounding = 1;
     ch->fresh = 1;
     ch->dda = kind == PC_KIND_SAMPLE;
-    if (ch->dda) ch->pos = 0x10000;
+    if (ch->dda) ch->pos = 0;
 }
 
 static void process_row(PcPlayer* p, const PceImage* image, int c) {
@@ -351,7 +355,11 @@ static const uint8_t* sample_entry(const PceImage* image, const uint8_t* rec) {
 static void update(PcPlayer* p, const PceImage* image, int c) {
     PcChannel* ch = &p->ch[c];
     if (!ch->sounding) return;
-    const uint8_t* rec = raw_record(image, ch->slot);
+    const uint8_t* rec = instrument(image, ch->slot);
+    if (!rec || (rec[PC_I_FLAGS] & PC_KIND_MASK) != ch->kind) {
+        stop(p, c);
+        return;
+    }
     Envelope env[PC_ENVELOPE_COUNT];
     for (int k = 0; k < PC_ENVELOPE_COUNT; ++k) envelope(rec, k, &env[k]);
     const int volume = env[PC_ENV_VOLUME].length ? env_byte(image, &env[PC_ENV_VOLUME], ch->env[PC_ENV_VOLUME]) : 31;
@@ -400,7 +408,10 @@ static void update(PcPlayer* p, const PceImage* image, int c) {
         if (c >= PC_NOISE_FIRST) wr(p, c, R_NOISE, 0x00);
         wr(p, c, R_BALANCE, ch->pan);
         wr(p, c, R_CONTROL, 0xC0 | vol);
-        if (ch->fresh) wr_data(p, c, image->bytes[PC_OFF_DATA + pc_u32(sample_entry(image, rec))]);
+        if (ch->fresh) {
+            wr_data(p, c, image->bytes[PC_OFF_DATA + pc_u32(sample_entry(image, rec))]);
+            ch->pos = ch->step;
+        }
         break;
     }
     ch->fresh = 0;
@@ -422,8 +433,8 @@ void pcp_timer(PcPlayer* p, const PceImage* image) {
     for (int c = 0; c < PC_CHANNELS; ++c) {
         PcChannel* ch = &p->ch[c];
         if (!ch->dda) continue;
-        const uint8_t* rec = raw_record(image, ch->slot);
-        if ((rec[PC_I_FLAGS] & (PC_FLAG_DEFINED | PC_KIND_MASK)) != (PC_FLAG_DEFINED | PC_KIND_SAMPLE)) {
+        const uint8_t* rec = instrument(image, ch->slot);
+        if (!rec || (rec[PC_I_FLAGS] & PC_KIND_MASK) != PC_KIND_SAMPLE) {
             stop(p, c); /* the instrument is no longer a sample (live edit): as a one-shot's end */
             continue;
         }
@@ -591,7 +602,7 @@ void pcp_place(PcPlayer* p, const PceImage* image, int order) {
 }
 
 /* Ticks per row straight play has at (order, row): the order's start speed and the Fxx of the rows before
- * it (and of the row itself once it has started). */
+ * it (and of the row itself once it has started), stopping after any row with Bxx/Dxx. */
 static int speed_at(const PceImage* image, int order, int row, int started) {
     int s = image->info.start_speed[order];
     PcCursor cur[PC_CHANNELS];
@@ -601,14 +612,25 @@ static int speed_at(const PceImage* image, int order, int row, int started) {
     }
     const int last = started ? row : row - 1;
     for (int r = 0; r <= last; ++r) {
+        int row_ends = 0;
         for (int c = 0; c < PC_CHANNELS; ++c) {
             PcRow x;
             pc_next_row(image->bytes, &cur[c], &x);
-            for (int e = 0; e < x.effects; ++e)
+            for (int e = 0; e < x.effects; ++e) {
                 if (x.code[e] == PC_FX_SPEED) s = x.param[e];
+                if (x.code[e] == PC_FX_JUMP || x.code[e] == PC_FX_BREAK) row_ends = 1;
+            }
         }
+        if (row_ends) break;
     }
     return s;
+}
+
+void pcp_place_row(PcPlayer* p, const PceImage* image, int order, int row) {
+    pcp_place(p, image, order);
+    p->row = row;
+    p->tick = 0;
+    p->speed = speed_at(image, order, row, 0);
 }
 
 /* Shared fields whose song-start (header) value the edit changed take the new value; the next tick's globals write
@@ -662,8 +684,8 @@ void pcp_relocate(PcPlayer* p, const PceImage* old, const PceImage* next) {
         ch->row = row;
         if (ch->pending) {
             const int g = row_delay(&row);
-            ch->pending = g >= p->tick;
-            ch->delay = g;
+            ch->delay = g >= p->tick ? g : p->tick;
+            ch->pending = 1;
         }
     }
     derive_jump(p, next);

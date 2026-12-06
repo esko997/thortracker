@@ -143,7 +143,9 @@ int sc_load_image(SccImage* image) {
             runs[c] = 0;
             if (offsets[c] >= size) return reject(image, "pattern offset past the data size", field);
         }
+        int ended = 0;
         for (int r = 0; r < info->rows[o]; ++r) {
+            int row_ends = 0;
             for (int c = 0; c < SC_CHANNELS; ++c) {
                 if (runs[c]) {
                     --runs[c];
@@ -176,18 +178,22 @@ int sc_load_image(SccImage* image) {
                     const int where = SC_OFF_DATA + at, param_at = where + 1;
                     switch (code) {
                     case SC_FX_ARPEGGIO: case SC_FX_SLIDE_UP: case SC_FX_SLIDE_DOWN: case SC_FX_PORTAMENTO:
-                    case SC_FX_VIBRATO: case SC_FX_VOLUME_SLIDE: case SC_FX_BREAK: case SC_FX_DELAY: case SC_FX_FINE:
+                    case SC_FX_VIBRATO: case SC_FX_VOLUME_SLIDE: case SC_FX_DELAY: case SC_FX_FINE:
                     case SC_FX_CUT: case SC_FX_TEST:
+                        break;
+                    case SC_FX_BREAK:
+                        row_ends = 1;
                         break;
                     case SC_FX_JUMP:
                         if (param >= info->orders) return reject(image, "Bxx jumps past the last order", param_at);
+                        row_ends = 1;
                         break;
                     case SC_FX_VOLUME:
                         if (param > 0x0F) return reject(image, "Cxx volume above 0F", param_at);
                         break;
                     case SC_FX_SPEED:
                         if (!param) return reject(image, "F00: speed must be 1..FF", param_at);
-                        speed = param; /* rows, then channels, then columns: the last F wins */
+                        if (!ended) speed = param; /* rows, then channels, then columns: the last F wins */
                         break;
                     case SC_FX_WAVE:
                         if (param < 1 || param > info->waves)
@@ -200,6 +206,7 @@ int sc_load_image(SccImage* image) {
                 }
                 offsets[c] = at;
             }
+            if (row_ends) ended = 1;
         }
     }
     info->loaded = SC_LOADED;

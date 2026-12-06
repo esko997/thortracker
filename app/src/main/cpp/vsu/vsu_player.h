@@ -70,6 +70,9 @@ void vbp_tick(VbPlayer* p, const VsuImage* image);
 /* Reset (with the reset batch), then (order, row 0) with the speed straight play starts that order with (seek
  * fallback). */
 void vbp_place(VbPlayer* p, const VsuImage* image, int order);
+/* Reset (with the reset batch), then directly at (order, row) with its straight-play speed (unreachable-row seek
+ * fallback). */
+void vbp_place_row(VbPlayer* p, const VsuImage* image, int order, int row);
 /* Live edit at a tick boundary: positions kept (clamped), speed and the started row's jump and delays re-read from
  * `next` (docs: apply_image rules 1-3). Sounding notes keep what they were keyed with; the next key-on reads the
  * edited instrument by slot. Waves and modulation are the machine's (vbp_adopt_ram). */

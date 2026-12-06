@@ -95,7 +95,15 @@ object GbaSystem : SoundSystem {
     override fun patternLoop(song: Song, order: Int): Song {
         val index = song.orders[order.coerceIn(song.orders.indices)]
         val pattern = song.patterns[index]
-        val tracks = pattern.tracks.map { track -> track.map { c -> if (jumpTarget(c) != null) withJumpTarget(c, 0) else c } }
+        val tracks = pattern.tracks.map { track ->
+            track.map { c ->
+                when {
+                    jumpTarget(c) != null -> withJumpTarget(c, 0)
+                    c.effect == 13 && (c.param shr 4) * 10 + (c.param and 15) >= pattern.length -> c.copy(param = 0)
+                    else -> c
+                }
+            }
+        }
         val patterns = song.patterns.toMutableList().also { it[index] = pattern.copy(tracks = tracks) }
         return song.copy(orders = listOf(index), patterns = patterns, loopOrder = 0, parkedOrders = emptyList())
     }

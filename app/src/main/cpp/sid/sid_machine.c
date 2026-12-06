@@ -357,8 +357,12 @@ static void place_at_order(SidMachine* m, int order) {
     }
     const int funk = m->info.funk[order];
     if (funk) {
-        m->ram[SID_MT_FUNKTEMPOTBL] = m->ram[SID_MT_SPEEDLEFTTBL - 1 + funk];
-        m->ram[SID_MT_FUNKTEMPOTBL + 1] = m->ram[SID_MT_SPEEDRIGHTTBL - 1 + funk];
+        const uint8_t l = m->ram[SID_MT_SPEEDLEFTTBL - 1 + funk];
+        const uint8_t r = m->ram[SID_MT_SPEEDRIGHTTBL - 1 + funk];
+        if (l >= 2 && r >= 2) {
+            m->ram[SID_MT_FUNKTEMPOTBL] = l;
+            m->ram[SID_MT_FUNKTEMPOTBL + 1] = r;
+        }
     }
     m->order = order;
     m->row = -1;
@@ -378,7 +382,8 @@ int sm_start(SidMachine* m, const SidImage* image, int order, int row, int max_t
     if (sm_tick_silent(m) != SM_OK) return SM_ERR_FAULT; /* the init call's reset */
     place_at_order(m, order);
     *seek_mode = SM_SEEK_FROM_ORDER;
-    r = fast_forward(m, order, row, budget);
+    const int order_budget = budget < 32768 ? 32768 : budget;
+    r = fast_forward(m, order, row, order_budget);
     return r < 0 ? r : r ? SM_OK : SM_ERR_IMAGE;
 }
 
@@ -572,7 +577,7 @@ void sm_apply_image(SidMachine* m, const SidImage* image) {
                 CHN(CHNTEMPO, c) = 0; /* funktempo, from its first value */
             }
         }
-        if (new_tempo < 2 && new_funk) memcpy(m->ram + SID_MT_FUNKTEMPOTBL, new_pair, 2);
+        if (new_tempo < 2 && new_funk && new_pair[0] >= 2 && new_pair[1] >= 2) memcpy(m->ram + SID_MT_FUNKTEMPOTBL, new_pair, 2);
     }
     m->info = *ni;
 }
@@ -583,7 +588,7 @@ void sm_apply_image(SidMachine* m, const SidImage* image) {
 #define AUD_OL_REST (SID_AUDITION_RAM + 4)    /* pattern 1, $FF, restart 0 */
 #define AUD_PATT_NOTE (SID_AUDITION_RAM + 8)  /* instrument, FX 0, note, 63 rests, end */
 #define AUD_PATT_REST (SID_AUDITION_RAM + 16) /* FXONLY 0, 63 rests, end */
-#define AUD_PREROLL 64                         /* ticks until row 0 (7 at the default tempo) */
+#define AUD_PREROLL 140                        /* ticks until row 0 (up to tempo 128 + startup) */
 
 int sm_audition(SidMachine* m, const SidImage* image, int channel, int note, int instrument, int fine) {
     if (!loaded(image) || channel < 0 || channel >= SM_CHANNELS || note < 0 || note > GT_LASTNOTE - GT_NOTE ||

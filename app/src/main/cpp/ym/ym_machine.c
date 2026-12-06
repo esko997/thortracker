@@ -533,15 +533,26 @@ void ymm_destroy(YmMachine* m) {
 static int at(const YmPlayer* p, int order, int row) { return p->order == order && p->row == row && p->tick == 0; }
 
 /* The player alone from the song start (or at the order's row 0 with its start speed: from_order) until the next
- * tick starts (order, row), at most `bound` ticks (never leaving the order from_order). Returns the ticks, or -1 if
- * (order, row) was not reached. */
+ * tick starts (order, row), at most `bound` ticks (never leaving the order or looping back over an already-visited
+ * row from_order). Returns the ticks, or -1 if (order, row) was not reached. */
 static int ticks_to(YmMachine* m, int from_order, int order, int row, int bound) {
     YmPlayer* p = &m->player;
     const YmImage* image = m->img[m->cur];
     if (from_order) ymp_place(p, image, order);
     else ymp_reset(p, image);
+    uint32_t seen[8] = {0};
     int n = 0;
-    for (; !at(p, order, row) && n < bound && (!from_order || p->order == order); ++n) ymp_tick(p, image);
+    for (; !at(p, order, row) && n < bound; ++n) {
+        if (from_order) {
+            if (p->order != order) break;
+            if (p->tick == 0) {
+                const unsigned r = (unsigned)p->row;
+                if (r >= 256 || (seen[r >> 5] & (1u << (r & 31)))) break;
+                seen[r >> 5] |= 1u << (r & 31);
+            }
+        }
+        ymp_tick(p, image);
+    }
     return at(p, order, row) ? n : -1;
 }
 
@@ -572,17 +583,21 @@ int ymm_start(YmMachine* m, const YmImage* image, int order, int row, int max_ti
     m->loaded = 0;
     m->audition = m->released = m->release_ticks = 0;
     take_image(m, image);
-    int from_order = 0;
+    int from_order = 0, direct = 0;
     int ticks = ticks_to(m, 0, order, row, max_ticks);
     if (ticks < 0) {
-        /* A row behind a Dxx/Bxx of the same order is unreachable. */
+        /* A row behind a Dxx/Bxx of the same order falls back to direct placement at (order, row). */
         from_order = 1;
         if (seek_mode) *seek_mode = YMM_SEEK_FROM_ORDER;
         ticks = ticks_to(m, 1, order, row, YMM_ORDER_SEEK_TICKS);
-        if (ticks < 0) return YMM_ERR_IMAGE;
+        if (ticks < 0) {
+            direct = 1;
+            ticks = 0;
+        }
     }
     if (machine_reset(m, image->info.region)) return YMM_ERR_FAULT;
-    if (from_order) ymp_place(&m->player, m->img[m->cur], order);
+    if (direct) ymp_place_row(&m->player, m->img[m->cur], order, row);
+    else if (from_order) ymp_place(&m->player, m->img[m->cur], order);
     else ymp_reset(&m->player, m->img[m->cur]);
     clear_prefix(m);
     add_prefix(m, &m->player);
@@ -614,6 +629,13 @@ static int spare_image(const YmMachine* m) {
 static void install(YmMachine* m, int s) {
     ymp_relocate(&m->player, m->img[m->cur], m->img[s]);
     m->cur = s;
+    const int region = m->img[s]->info.region;
+    if (region != m->region) {
+        m->region = region;
+        m->mclk_per_tick = YMM_MCLK_PER_LINE * (region == YM_PAL ? YMM_LINES_PAL : YMM_LINES_NTSC);
+        const double mclk_hz = region == YM_PAL ? YMM_MCLK_PAL : YMM_MCLK_NTSC;
+        for (int k = 0; k < 2; ++k) blip_set_rates(m->blip[k], mclk_hz / YMM_MCLK_PER_Z80, m->rate);
+    }
     if (banks_equal(m->img[m->rom], m->img[s])) {
         m->rom = s;
     } else {

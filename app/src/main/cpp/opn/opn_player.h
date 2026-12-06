@@ -129,6 +129,8 @@ void opnp_reset(OpnPlayer* p, const OpnImage* image);
 void opnp_tick(OpnPlayer* p, const OpnImage* image);
 /* Start playing from (order, row 0) with the speed straight play starts that order with (seek fallback). */
 void opnp_place(OpnPlayer* p, const OpnImage* image, int order);
+/* Start playing directly from (order, row) with its straight-play speed (unreachable-row seek fallback). */
+void opnp_place_row(OpnPlayer* p, const OpnImage* image, int order, int row);
 /* Live edit at a tick boundary: positions kept (clamped), rows re-read from `next`; song-wide settings (LFO, timer A,
  * rhythm level) follow `next` from the next tick when they changed in the image header. The FM 3 mode is not taken
  * here: FM 3's next key-on reads it from the image it is given (a held FM 3 note keeps its own mode). */

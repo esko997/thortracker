@@ -89,6 +89,8 @@ void omp_reset(OmPlayer* p, const OpmImage* image);
 void omp_tick(OmPlayer* p, const OpmImage* image);
 /* Start playing from (order, row 0) with the speed straight play starts that order with (seek fallback). */
 void omp_place(OmPlayer* p, const OpmImage* image, int order);
+/* Start playing directly from (order, row) with its straight-play speed (unreachable-row seek fallback). */
+void omp_place_row(OmPlayer* p, const OpmImage* image, int order, int row);
 /* Live edit at a tick boundary: positions kept (clamped), rows re-read from `next`, shared state fields whose header
  * value changed take the new value (see the spec). */
 void omp_relocate(OmPlayer* p, const OpmImage* old, const OpmImage* next);

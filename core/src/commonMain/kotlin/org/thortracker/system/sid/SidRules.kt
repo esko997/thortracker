@@ -155,6 +155,11 @@ object SidRules {
                 "(${effectChar(cell.effect)}00 stops the program)"
         }
         if (cell.effect == FX_TONE_PORTA && cell.note < 0) return "${effectText(cell.effect, cell.param)} needs a note to glide to on its row"
+        if (cell.effect == FX_TEMPO && cell.param < 2 &&
+            song.patterns.none { p -> p.tracks.any { t -> (0 until p.length).any { t[it].effect == FX_FUNKTEMPO } } }
+        ) {
+            return "${effectText(cell.effect, cell.param)}: resumes funktempo, but the song has no Exy funktempo"
+        }
         return null
     }
 

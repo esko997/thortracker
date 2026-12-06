@@ -1205,7 +1205,11 @@ static void test_seek(void) {
     {
         int mode = -1;
         TiaMachine* u = tim_create(RATE, NTSC);
-        EXPECT(tim_start(u, &g_unreachable, 0, 2, SEEK_BUDGET, &mode) == TIM_ERR_IMAGE, "a row behind a D00 is unreachable");
+        int uo, ur, ut;
+        EXPECT(tim_start(u, &g_unreachable, 0, 2, SEEK_BUDGET, &mode) == TIM_OK && mode == TIM_SEEK_FROM_ORDER,
+               "a row behind a D00 places cleanly via order fallback");
+        tim_position(u, &uo, &ur, &ut);
+        EXPECT(uo == 0 && ur == 2 && ut == 0 && tim_tick(u, g_out) > 0, "direct fallback lands on 0/2 and plays");
         EXPECT(tim_start(u, &g_unreachable, 0, 0, SEEK_BUDGET, &mode) == TIM_OK && mode == TIM_SEEK_FROM_START, "its row 0 is");
         tim_destroy(u);
     }

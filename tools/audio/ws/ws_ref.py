@@ -442,7 +442,7 @@ class Player:
         ln.fresh = True
         ln.feeding = ln.kind == KIND_SAMPLE and not ln.dma
         if ln.feeding:
-            ln.pos = 0x10000
+            ln.pos = 0
 
     def stop(self, c):
         ln = self.lanes[c]
@@ -535,7 +535,7 @@ class Player:
         if row.note == NOTE_OFF:
             self.off(c)
         elif has_note:
-            if ln.slide_mode == 3 and ln.sounding and (ln.kind == KIND_TONE or (ln.kind == KIND_SAMPLE and not ln.dma)):
+            if ln.slide_mode == 3 and ln.sounding and not ln.released and (ln.kind == KIND_TONE or (ln.kind == KIND_SAMPLE and not ln.dma)):
                 ln.target = row.note * UNITS_PER_SEMITONE
             else:
                 self.key_on(c, row.note)
@@ -550,6 +550,9 @@ class Player:
         flags = rec[I_FLAGS]
         env = [Envelope(rec, k) for k in range(ENVELOPE_COUNT)]
         e_vol = env[ENV_VOLUME].value(im, ln.env[ENV_VOLUME]) if env[ENV_VOLUME].length else 15
+        if ln.released and env[ENV_VOLUME].length and e_vol == 0 and ln.env[ENV_VOLUME] >= env[ENV_VOLUME].length - 1:
+            self.stop(c)
+            return
         arp_env = env[ENV_ARPEGGIO].value(im, ln.env[ENV_ARPEGGIO], True) if env[ENV_ARPEGGIO].length else 0
         pitch_env = 0
         if env[ENV_PITCH].length:
@@ -624,6 +627,8 @@ class Player:
                     self.through(0x6A, hv_control(vol, l, r, 0))
                     if ln.fresh:
                         self.write_hv_frame(ln, offset, 0, stereo)
+                if ln.fresh:
+                    ln.pos = ln.step
             else:
                 rate = rec[I_ROOT] & 3
                 loop = 1 if rec[I_LOOP] else 0

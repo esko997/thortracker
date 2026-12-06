@@ -101,6 +101,9 @@ void pkp_irq(PkPlayer* p, const PokeyImage* image, uint8_t timers);
 /* Start playing from (order, row 0) with the speed, shared AUDCTL bits and two-tone state sequential straight play
  * starts that order with (seek fallback). write[] = the reset batch. */
 void pkp_place(PkPlayer* p, const PokeyImage* image, int order);
+/* Start directly at (order, row) with straight play's speed, shared AUDCTL bits and two-tone state at that row
+ * (unreachable-row fallback). write[] = the reset batch. */
+void pkp_place_row(PkPlayer* p, const PokeyImage* image, int order, int row);
 /* Live edit at a tick boundary: positions kept (clamped), rows re-read from `next` (see the spec). */
 void pkp_relocate(PkPlayer* p, const PokeyImage* old, const PokeyImage* next);
 /* Audition: reset, then key on `note` (0..107) on `lane` (0..3) with instrument `slot` and fine pitch `fine` (pitch

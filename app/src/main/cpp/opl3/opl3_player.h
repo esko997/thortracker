@@ -85,6 +85,8 @@ void o3p_reset(O3Player* p, const Opl3Image* image);
 void o3p_tick(O3Player* p, const Opl3Image* image);
 /* Start playing from (order, row 0) with the speed straight play starts that order with (seek fallback). */
 void o3p_place(O3Player* p, const Opl3Image* image, int order);
+/* Start playing directly from (order, row) with its straight-play speed (unreachable-row seek fallback). */
+void o3p_place_row(O3Player* p, const Opl3Image* image, int order, int row);
 /* Live edit at a tick boundary: positions kept (clamped), rows re-read from `next` (see the spec). */
 void o3p_relocate(O3Player* p, const Opl3Image* old, const Opl3Image* next);
 /* Audition: reset, then key on `note` (0..95) on `channel` with instrument `slot` and fine pitch `fine`

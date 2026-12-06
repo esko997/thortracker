@@ -543,21 +543,32 @@ void ymp_place(YmPlayer* p, const YmImage* image, int order) {
 }
 
 /* Ticks per row straight play has at (order, row): the order's start speed and the Fxx of the rows before it (and of
- * the row itself once it has started). */
+ * the row itself once it has started), stopping after any row with Bxx/Dxx. */
 static int speed_at(const YmImage* image, int order, int row, int started) {
     int s = image->info.start_speed[order];
     YmCursor cur[YM_CHANNELS];
     for (int c = 0; c < YM_CHANNELS; ++c) cur[c] = ym_pattern(image, order, c);
     const int last = started ? row : row - 1;
     for (int r = 0; r <= last; ++r) {
+        int row_ends = 0;
         for (int c = 0; c < YM_CHANNELS; ++c) {
             YmRow x;
             ym_next_row(image->bytes, &cur[c], &x);
-            for (int e = 0; e < x.effects; ++e)
+            for (int e = 0; e < x.effects; ++e) {
                 if (x.code[e] == YM_FX_SPEED) s = x.param[e];
+                if (x.code[e] == YM_FX_JUMP || x.code[e] == YM_FX_BREAK) row_ends = 1;
+            }
         }
+        if (row_ends) break;
     }
     return s;
+}
+
+void ymp_place_row(YmPlayer* p, const YmImage* image, int order, int row) {
+    ymp_place(p, image, order);
+    p->row = row;
+    p->tick = 0;
+    p->speed = speed_at(image, order, row, 0);
 }
 
 /* Slot sa of a and slot sb of b are the same kit: both PCM, at least one key mapped, every key unmapped in both or
@@ -595,6 +606,7 @@ static void relocate_pcm(YmChannel* ch, const YmImage* old, const YmImage* next)
 void ymp_relocate(YmPlayer* p, const YmImage* old, const YmImage* next) {
     if (p->audition) return;
     const YmInfo* info = &next->info;
+    p->region = info->region;
     if (info->lfo != old->info.lfo) p->lfo = info->lfo;
     p->fm3 = info->fm3;
     for (int c = YM_CH_PCM; c < YM_CHANNELS; ++c) relocate_pcm(&p->ch[c], old, next);
@@ -628,8 +640,8 @@ void ymp_relocate(YmPlayer* p, const YmImage* old, const YmImage* next) {
         ch->row = row;
         if (ch->pending) {
             const int g = row_delay(&row);
-            ch->pending = g >= p->tick;
-            ch->delay = g;
+            ch->delay = g >= p->tick ? g : p->tick;
+            ch->pending = 1;
         }
     }
     derive_jump(p, next);

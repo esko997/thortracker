@@ -125,7 +125,7 @@ static void process_row(SaPlayer* p, const SaaImage* image, int c) {
     if (row->note == SA_NOTE_OFF) {
         key_off(p, image, c);
     } else if (has_note) {
-        if (ch->slide_mode == 3 && ch->keyed) ch->target = 64 * row->note;
+        if (ch->slide_mode == 3 && ch->keyed && !ch->released) ch->target = 64 * row->note;
         else key_on(p, image, c, row->note);
     }
 }
@@ -171,7 +171,7 @@ static void update(SaPlayer* p, const SaaImage* image, int c) {
     const int chip = c / SA_CHIP_CHANNELS, l = c % SA_CHIP_CHANNELS;
     /* a sounding note whose slot a live edit removed is cut: amplitude 0, mixer bits 0, inactive */
     if (ch->active && !defined(image, ch->slot)) ch->active = ch->keyed = 0;
-    const int held = ch->active && ch->keyed;
+    int held = ch->active && ch->keyed;
     int amp = 0, m = 0, clock = 0;
     SaEnvelope env[ENVS];
     if (ch->active) {
@@ -182,6 +182,13 @@ static void update(SaPlayer* p, const SaaImage* image, int c) {
             if (!env[k].length) continue;
             const int raw = env[k].values[env_index(ch, k, &env[k])];
             value[k] = k == ENV_ARPEGGIO || k == ENV_PITCH ? (int8_t)raw : raw;
+        }
+        /* A release that has reached its final value 0 is over: clear keyed so mixer, noise and hardware envelope
+         * ownership are released on this tick (matching scc_player.c). */
+        if (ch->released && env[ENV_VOLUME].length && ch->env[ENV_VOLUME] == env[ENV_VOLUME].length - 1 &&
+            value[ENV_VOLUME] == 0) {
+            ch->keyed = 0;
+            held = 0;
         }
         m = ch->mixer >= 0 ? ch->mixer : value[ENV_MIXER];
         int q = 4 * value[ENV_PITCH];
@@ -438,21 +445,32 @@ void sap_place(SaPlayer* p, const SaaImage* image, int order) {
 }
 
 /* Ticks per row straight play has at (order, row): the order's start speed and the Fxx of the rows before it (and of
- * the row itself once it has started). */
+ * the row itself once it has started), stopping after any row with Bxx/Dxx. */
 static int speed_at(const SaaImage* image, int order, int row, int started) {
     int s = image->info.start_speed[order];
     SaCursor cur[SA_MAX_CHANNELS];
     for (int c = 0; c < image->info.channels; ++c) cur[c] = (SaCursor){sa_pattern(image, order, c), 0};
     const int last = started ? row : row - 1;
     for (int r = 0; r <= last; ++r) {
+        int row_ends = 0;
         for (int c = 0; c < image->info.channels; ++c) {
             SaRow x;
             sa_next_row(image->bytes, &cur[c], &x);
-            for (int e = 0; e < x.effects; ++e)
+            for (int e = 0; e < x.effects; ++e) {
                 if (x.code[e] == SA_FX_SPEED) s = x.param[e];
+                if (x.code[e] == SA_FX_JUMP || x.code[e] == SA_FX_BREAK) row_ends = 1;
+            }
         }
+        if (row_ends) break;
     }
     return s;
+}
+
+void sap_place_row(SaPlayer* p, const SaaImage* image, int order, int row) {
+    sap_place(p, image, order);
+    p->row = row;
+    p->tick = 0;
+    p->speed = speed_at(image, order, row, 0);
 }
 
 void sap_relocate(SaPlayer* p, const SaaImage* old, const SaaImage* next) {
@@ -490,8 +508,8 @@ void sap_relocate(SaPlayer* p, const SaaImage* old, const SaaImage* next) {
         ch->row = row;
         if (ch->pending) {
             const int g = row_delay(&row);
-            ch->pending = g >= p->tick;
-            ch->delay = g;
+            ch->delay = g >= p->tick ? g : p->tick;
+            ch->pending = 1;
         }
     }
     derive_jump(p, next);

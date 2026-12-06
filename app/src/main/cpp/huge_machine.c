@@ -241,10 +241,14 @@ static int copy_song(HugeMachine* m, const HugeImage* image) {
 
 static void set_position(HugeMachine* m, const u8* mem, int order, int row) {
     u8 order_cnt = mem[rd16(mem, HM_DESCRIPTOR + 1)];
+    int max_order = order_cnt / 2 - 1;
+    if (order < 0) order = 0;
+    else if (order > max_order) order = max_order;
+    if (row < 0) row = 0;
+    else if (row > 63) row = 63;
     u8 cur = (u8)(order * 2);
-    if (cur >= order_cnt) cur = (u8)(order_cnt - 2);
     poke(m, HUGE_VAR_CURRENTORDER, cur);
-    poke(m, HUGE_VAR_ROW, (u8)(row & 63));
+    poke(m, HUGE_VAR_ROW, (u8)row);
     poke(m, HUGE_VAR_TICK, 0);
     poke(m, HUGE_VAR_ROWBREAK, 0);
     poke(m, HUGE_VAR_NEXTORDER, 0);
@@ -278,8 +282,14 @@ int hm_start_song(HugeMachine* m, const HugeImage* image, int order, int row, in
     int r = load_and_init(m, image);
     if (r != HM_OK) return r;
     *seek_mode = HM_SEEK_FROM_START;
+    const u8 order_cnt = image->mem[rd16(image->mem, HM_DESCRIPTOR + 1)];
+    const int max_order = order_cnt / 2 - 1;
+    if (order < 0) order = 0;
+    else if (order > max_order) order = max_order;
+    if (row < 0) row = 0;
+    else if (row > 63) row = 63;
     const u8 target_order = (u8)(order * 2);
-    const u8 target_row = (u8)(row & 63);
+    const u8 target_row = (u8)row;
     for (int t = 0; t <= max_ticks; ++t) {
         if (hm_peek(m, HUGE_VAR_TICK) == 0 && hm_peek(m, HUGE_VAR_CURRENTORDER) == target_order &&
             hm_peek(m, HUGE_VAR_ROW) == target_row) {
@@ -304,7 +314,10 @@ int hm_start_song(HugeMachine* m, const HugeImage* image, int order, int row, in
     }
     if (hm_peek(m, HUGE_VAR_CURRENTORDER) != target_order || hm_peek(m, HUGE_VAR_ROW) != target_row ||
         hm_peek(m, HUGE_VAR_TICK) != 0) {
-        /* A break/jump inside the pattern skips the target row: start exactly there. */
+        /* A break/jump inside the pattern skips the target row: reset cleanly so skipped prefix
+         * APU registers/envelopes/tempo do not bleed into playback, then start at (order, row). */
+        r = load_and_init(m, image);
+        if (r != HM_OK) return r;
         set_position(m, image->mem, order, row);
     }
     discard_audio(m);

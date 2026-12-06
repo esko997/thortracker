@@ -92,6 +92,8 @@ void sap_reset(SaPlayer* p, const SaaImage* image);
 void sap_tick(SaPlayer* p, const SaaImage* image);
 /* Start playing from (order, row 0) with the speed straight play starts that order with (seek fallback). */
 void sap_place(SaPlayer* p, const SaaImage* image, int order);
+/* Start playing directly from (order, row) with its straight-play speed (unreachable-row seek fallback). */
+void sap_place_row(SaPlayer* p, const SaaImage* image, int order, int row);
 /* Live edit at a tick boundary: positions kept (clamped), rows re-read from `next` (see the spec). */
 void sap_relocate(SaPlayer* p, const SaaImage* old, const SaaImage* next);
 /* Audition: reset, then key on `note` (0..119) on `channel` (0..C - 1) with instrument `slot` and fine pitch `fine`

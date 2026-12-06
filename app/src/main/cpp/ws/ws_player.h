@@ -102,6 +102,8 @@ void wsp_tick(WsPlayer* p, const WsImage* image);
 void wsp_timer(WsPlayer* p, const WsImage* image);
 /* Reset, then start from (order, row 0) with the speed straight play starts that order with (seek fallback). */
 void wsp_place(WsPlayer* p, const WsImage* image, int order);
+/* Reset, then start directly from (order, row) with its straight-play speed (unreachable-row seek fallback). */
+void wsp_place_row(WsPlayer* p, const WsImage* image, int order, int row);
 /* Live edit at a tick boundary (see the spec): positions kept (clamped), rows re-read from `next`, loaded waves whose
  * bytes changed reload, header fields that changed take the new value. The DMA owner keeps playing only when its
  * slot is still the same kind of DMA sample with byte-identical bytes; returns 1 with *dma_delta = the bytes' move

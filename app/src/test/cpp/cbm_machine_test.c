@@ -1162,7 +1162,10 @@ static void test_seek(void) {
     cbm_position(m, &o, &r, &k);
     EXPECT(o == 1 && r == 4 && k == 0, "the fallback lands on its row");
     EXPECT(cbm_tick(m, g_tick) > 0, "and plays");
-    EXPECT(cbm_start(m, img, 0, 3, CBM_SEEK_TICKS, &mode) == CBM_ERR_IMAGE, "a row behind a Dxx of its own order is unreachable");
+    EXPECT(cbm_start(m, img, 0, 3, CBM_SEEK_TICKS, &mode) == CBM_OK && mode == CBM_SEEK_FROM_ORDER,
+           "a row behind a Dxx of its own order places cleanly via order fallback");
+    cbm_position(m, &o, &r, &k);
+    EXPECT(o == 0 && r == 3 && k == 0 && cbm_tick(m, g_tick) > 0, "direct fallback lands on 0/3 and plays");
     EXPECT(cbm_start(m, img, 2, 0, CBM_SEEK_TICKS, &mode) == CBM_ERR_IMAGE && cbm_start(m, img, 1, 8, CBM_SEEK_TICKS, &mode) == CBM_ERR_IMAGE &&
                cbm_start(m, img, -1, 0, CBM_SEEK_TICKS, &mode) == CBM_ERR_IMAGE,
            "targets outside the song rejected");

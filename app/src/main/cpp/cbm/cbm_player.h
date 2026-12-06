@@ -97,6 +97,8 @@ void cbp_tick(CbPlayer* p, const CbmImage* image);
 void cbp_timer(CbPlayer* p, const CbmImage* image);
 /* Reset, then start from (order, row 0) with the speed straight play starts that order with (seek fallback). */
 void cbp_place(CbPlayer* p, const CbmImage* image, int order);
+/* Reset, then start directly at (order, row) with straight play's speed at that row (unreachable-row fallback). */
+void cbp_place_row(CbPlayer* p, const CbmImage* image, int order, int row);
 /* Live edit at a tick boundary: positions kept (clamped), rows re-read from `next`, shared fields whose header value
  * changed take the new value (docs: "Position, seek and live edits"). */
 void cbp_relocate(CbPlayer* p, const CbmImage* old, const CbmImage* next);

@@ -269,7 +269,8 @@ static void key_on_ssg(OpnPlayer* p, const OpnImage* image, OpnChannel* ch, int 
             ch->env_period = v << 8;
         }
     }
-    if (ch->env_shape) wr_force(p, 0, 0x0D, ch->env_shape); /* restarts the shared envelope generator */
+    /* Defer $0D restart to update_ssg() so an immediate cut on the same tick (S00) does not disturb other channels. */
+    ch->key_pending = ch->env_shape != 0;
 }
 
 /* Key on `note` with the channel's instrument; `row` gives this row's locks and pan (NULL: none). */
@@ -416,7 +417,7 @@ static int auto_period(int tp, int octave) {
 
 /* The three SSG channels and the registers they share: noise period $06, envelope period $0B/$0C, mixer $07. */
 static void update_ssg(OpnPlayer* p) {
-    int noise = p->noise_period, hw_period = -1, mix = 0;
+    int noise = p->noise_period, hw_period = -1, mix = 0, hw_shape = 0;
     for (int i = 0; i < OPN_SSG; ++i) {
         OpnChannel* ch = &p->ch[p->fm_channels + i];
         if (!ch->active) {
@@ -443,7 +444,11 @@ static void update_ssg(OpnPlayer* p) {
         const int level = (ch->level * (ch->vol8 >> 3) + 7) / 15;
         wr(p, 0, 0x08 + i, ch->env_shape ? (level > 0 ? 0x10 : 0) : level);
         if (sounding && env[OPNP_ENV_NOISE].length) noise = env[OPNP_ENV_NOISE].value[ch->pos[OPNP_ENV_NOISE]];
-        if (sounding && ch->env_shape) hw_period = ch->env_auto ? auto_period(tp, ch->env_octave) : ch->env_period;
+        if (sounding && ch->env_shape) {
+            hw_period = ch->env_auto ? auto_period(tp, ch->env_octave) : ch->env_period;
+            if (ch->key_pending) hw_shape = ch->env_shape;
+        }
+        ch->key_pending = 0;
         if (ch->mixer == OPN_MIX_NOISE || ch->mixer == OPN_MIX_NONE) mix |= 1 << i;
         if (ch->mixer == OPN_MIX_TONE || ch->mixer == OPN_MIX_NONE) mix |= 8 << i;
         advance_effects(ch, 120);
@@ -454,6 +459,7 @@ static void update_ssg(OpnPlayer* p) {
         wr(p, 0, 0x0B, hw_period & 0xFF);
         wr(p, 0, 0x0C, hw_period >> 8);
     }
+    if (hw_shape) wr_force(p, 0, 0x0D, hw_shape);
     wr(p, 0, 0x07, mix);
 }
 
@@ -798,7 +804,7 @@ void opnp_place(OpnPlayer* p, const OpnImage* image, int order) {
 }
 
 /* Ticks per row straight play has at (order, row): the order's start speed and the Fxx of the rows before it (and of
- * the row itself once it has started). */
+ * the row itself once it has started), stopping after any row with Bxx/Dxx. */
 static int speed_at(const OpnImage* image, int order, int row, int started) {
     int s = image->info.start_speed[order];
     const int channels = image->info.channels;
@@ -806,14 +812,25 @@ static int speed_at(const OpnImage* image, int order, int row, int started) {
     for (int c = 0; c < channels; ++c) cur[c] = opn_pattern(image, order, c);
     const int last = started ? row : row - 1;
     for (int r = 0; r <= last; ++r) {
+        int row_ends = 0;
         for (int c = 0; c < channels; ++c) {
             OpnRow x;
             opn_next_row(image->bytes, &cur[c], &x);
-            for (int e = 0; e < x.effects; ++e)
+            for (int e = 0; e < x.effects; ++e) {
                 if (x.code[e] == OPN_FX_SPEED) s = x.param[e];
+                if (x.code[e] == OPN_FX_JUMP || x.code[e] == OPN_FX_BREAK) row_ends = 1;
+            }
         }
+        if (row_ends) break;
     }
     return s;
+}
+
+void opnp_place_row(OpnPlayer* p, const OpnImage* image, int order, int row) {
+    opnp_place(p, image, order);
+    p->row = row;
+    p->tick = 0;
+    p->speed = speed_at(image, order, row, 0);
 }
 
 void opnp_relocate(OpnPlayer* p, const OpnImage* old, const OpnImage* next) {
@@ -852,8 +869,8 @@ void opnp_relocate(OpnPlayer* p, const OpnImage* old, const OpnImage* next) {
         ch->row = row;
         if (ch->pending) {
             const int g = row_delay(&row);
-            ch->pending = g >= p->tick;
-            ch->delay = g;
+            ch->delay = g >= p->tick ? g : p->tick;
+            ch->pending = 1;
         }
     }
     derive_jump(p, next);

@@ -123,12 +123,22 @@ static int read_frames(VsuMachine* m, float* out) {
 static int at(const VbPlayer* p, int order, int row) { return p->order == order && p->row == row && p->tick == 0; }
 
 /* Ticks the player alone needs from the song start (or the order's row 0: from_order) until the next tick starts
- * (order, row): at most `bound`, never leaving the order from_order. -1 if not reached. */
+ * (order, row): at most `bound`, never leaving the order or looping back over an already-visited row from_order. -1
+ * if not reached. */
 static int count_ticks(VbPlayer* p, const VsuImage* image, int from_order, int order, int row, int bound) {
     if (from_order) vbp_place(p, image, order);
     else vbp_reset(p, image);
+    uint32_t seen[8] = {0};
     int n = 0;
-    while (!at(p, order, row) && n < bound && (!from_order || p->order == order)) {
+    while (!at(p, order, row) && n < bound) {
+        if (from_order) {
+            if (p->order != order) break;
+            if (p->tick == 0) {
+                const unsigned r = (unsigned)p->row;
+                if (r >= 256 || (seen[r >> 5] & (1u << (r & 31)))) break;
+                seen[r >> 5] |= 1u << (r & 31);
+            }
+        }
         vbp_tick(p, image);
         ++n;
     }
@@ -143,17 +153,17 @@ int vbm_start(VsuMachine* m, const VsuImage* image, int order, int row, int max_
     memcpy(&m->image, image, sizeof m->image);
     m->loaded = 1;
     VbPlayer* p = &m->player;
-    int from_order = 0;
+    int from_order = 0, direct = 0;
     int ticks = count_ticks(p, &m->image, 0, order, row, max_ticks < 0 ? 0 : max_ticks);
     if (ticks < 0) {
         /* Replaying the order's earlier rows takes < 256 rows x 255 ticks, so it has its own bound instead of
-         * max_ticks. A row behind a Dxx/Bxx of the same order is unreachable. */
+         * max_ticks. A row behind a Dxx/Bxx of the same order falls back to direct placement at (order, row). */
         from_order = 1;
         if (seek_mode) *seek_mode = VBM_SEEK_FROM_ORDER;
         ticks = count_ticks(p, &m->image, 1, order, row, 256 * 256);
         if (ticks < 0) {
-            m->loaded = 0;
-            return VBM_ERR_IMAGE;
+            direct = 1;
+            ticks = 0;
         }
     }
     /* A fresh machine, then every tick fully clocked; the output path only for the last VBM_OUTPUT_TICKS. */
@@ -162,7 +172,8 @@ int vbm_start(VsuMachine* m, const VsuImage* image, int order, int row, int max_
     m->trace_tick = NULL;
     m->trace_sample = NULL;
     machine_reset(m);
-    if (from_order) vbp_place(p, &m->image, order);
+    if (direct) vbp_place_row(p, &m->image, order, row);
+    else if (from_order) vbp_place(p, &m->image, order);
     else vbp_reset(p, &m->image);
     send(m);
     const int quiet = ticks > VBM_OUTPUT_TICKS ? ticks - VBM_OUTPUT_TICKS : 0;

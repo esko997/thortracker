@@ -363,13 +363,19 @@ static int start(ChipMachine *m,const ChipImage *s,int order,int row,int max_tic
     if(reset(m,s)!=CHIP_OK)return CHIP_ERR_IMAGE;
     int rows=row; for (int i=0;i<order;i++) rows+=s->data[1072+s->data[816+i]];
     /* Chase all historical musical settings even on long seeks. Only the bounded last rows
-     * reconstruct DSP time; older oscillator, filter and envelope state is approximate. */
+     * reconstruct DSP time; skip note attacks/releases during zero-DSP fast-chase so ancient
+     * un-released notes do not start from sample 0 when DSP playback enters the replay window. */
     int replay=max_ticks>0 ? max_ticks/s->data[5] : 0;
     if (mode) *mode=rows<=replay ? CHIP_SEEK_FROM_START : CHIP_SEEK_FROM_ORDER;
+    if (rows>0 && replay<1) replay=1;
     float scratch[2*CHIP_MAX_TICK_FRAMES];
     while (rows>0) {
         if (rows>replay) {
-            enter_row(m); while (m->cursor<m->end) dispatch(m,event(m,m->cursor++));
+            enter_row(m);
+            while (m->cursor<m->end) {
+                const uint8_t *e=event(m,m->cursor++);
+                if (e[3]!=ATTACK && e[3]!=RELEASE && e[3]!=CUT) dispatch(m,e);
+            }
             m->fraction=(m->fraction+m->rate*m->speed)%HZ; next_row(m);
         } else { do { tick(m,scratch); } while (m->tick); }
         rows--;

@@ -163,7 +163,9 @@ int sa_load_image(SaaImage* image) {
             runs[c] = 0;
             if (offsets[c] >= size) return reject(image, "pattern offset past the data size", field);
         }
+        int ended = 0;
         for (int r = 0; r < info->rows[o]; ++r) {
+            int row_ends = 0;
             for (int c = 0; c < info->channels; ++c) {
                 if (runs[c]) {
                     --runs[c];
@@ -196,11 +198,15 @@ int sa_load_image(SaaImage* image) {
                     const int where = SA_OFF_DATA + at, param_at = where + 1;
                     switch (code) {
                     case SA_FX_ARPEGGIO: case SA_FX_SLIDE_UP: case SA_FX_SLIDE_DOWN: case SA_FX_PORTAMENTO:
-                    case SA_FX_VIBRATO: case SA_FX_PAN: case SA_FX_VOLUME_SLIDE: case SA_FX_BREAK: case SA_FX_DELAY:
+                    case SA_FX_VIBRATO: case SA_FX_PAN: case SA_FX_VOLUME_SLIDE: case SA_FX_DELAY:
                     case SA_FX_FINE: case SA_FX_CUT:
+                        break;
+                    case SA_FX_BREAK:
+                        row_ends = 1;
                         break;
                     case SA_FX_JUMP:
                         if (param >= info->orders) return reject(image, "Bxx jumps past the last order", param_at);
+                        row_ends = 1;
                         break;
                     case SA_FX_VOLUME:
                         if (param > 0x0F) return reject(image, "Cxx volume above 0F", param_at);
@@ -211,7 +217,7 @@ int sa_load_image(SaaImage* image) {
                         break;
                     case SA_FX_SPEED:
                         if (!param) return reject(image, "F00: speed must be 1..FF", param_at);
-                        speed = param; /* rows, then channels, then columns: the last F wins */
+                        if (!ended) speed = param; /* rows, then channels, then columns: the last F wins */
                         break;
                     case SA_FX_MIXER:
                         if (param > 3) return reject(image, "Mxx mixer above 03", param_at);
@@ -229,6 +235,7 @@ int sa_load_image(SaaImage* image) {
                 }
                 offsets[c] = at;
             }
+            if (row_ends) ended = 1;
         }
     }
     info->loaded = SA_LOADED;

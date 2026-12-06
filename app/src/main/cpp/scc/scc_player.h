@@ -84,6 +84,8 @@ void scp_reset(ScPlayer* p, const SccImage* image);
 void scp_tick(ScPlayer* p, const SccImage* image);
 /* Start playing from (order, row 0) with the speed straight play starts that order with (seek fallback). */
 void scp_place(ScPlayer* p, const SccImage* image, int order);
+/* Start playing directly from (order, row) with its straight-play speed (unreachable-row seek fallback). */
+void scp_place_row(ScPlayer* p, const SccImage* image, int order, int row);
 /* Live edit at a tick boundary: positions kept (clamped), rows re-read from `next` (see the spec). */
 void scp_relocate(ScPlayer* p, const SccImage* old, const SccImage* next);
 /* Audition: reset, then key on `note` (0..95) on `channel` (0..4) with instrument `slot` and fine pitch `fine`
