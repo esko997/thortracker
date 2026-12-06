@@ -321,8 +321,7 @@ class MidiAudio internal constructor(
         position = PlaybackPosition(pending = true)
         submit {
             if (!currentRequest(request)) return@submit
-            halt()
-            position = PlaybackPosition(pending = true)
+            halt(preservePending = true)
             val document = requireNotNull(song)
             val invalid = document.system.errors(document).firstOrNull()
             if (!currentRequest(request)) return@submit
@@ -502,7 +501,7 @@ class MidiAudio internal constructor(
         studio?.releaseAudition()
         notes.keys.toList().forEach { release(it, -1) }
     }
-    private fun halt() {
+    private fun halt(preservePending: Boolean = false) {
         generation++
         studio?.stop()
         studio?.releaseAudition()
@@ -521,7 +520,7 @@ class MidiAudio internal constructor(
         loweredExpression.forEach { attempt { send(it.port, 0xb0 + it.channel, 11, 127) } }
         levels.clear(); loweredExpression.clear()
         started.clear(); notes.clear(); sustain.clear(); bent.clear()
-        position = position.copy(playing = false, pending = false)
+        position = position.copy(playing = false, pending = preservePending)
         failure?.let { problem = "USB cleanup failed: ${it.message}. Rebind and use Panic on the receiver."; report(problem!!) }
     }
     @Synchronized fun panic() {

@@ -8,12 +8,15 @@
 // audition sounds.
 #include "deck_audio.h"
 #include "audio_output.h"
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include "chip_engine.h"
 #include "studio/studio_runtime.h"
 
 #define RATE 48000
+#define ROW_RING 64
+#define MIX_CHUNK 512
 
 static const ChipEngineOps* ops;
 static ChipMachine* song_machine;
@@ -36,12 +39,29 @@ static int audition_channel;
 static int borrowed_channel = -1;   /* channel muted on the song machine */
 static float song_buf[CHIP_MAX_TICK_FRAMES * 2];
 static float audition_buf[CHIP_MAX_TICK_FRAMES * 2];
-static volatile int pos_order, pos_row;
-static volatile float peak;   /* loudest rendered sample since the last da_peak (diagnostics) */
+static float mix_buf[MIX_CHUNK * 2];
+static int song_pos, song_len;
+static int aud_pos, aud_len;
+static uint64_t frames_rendered;
+static uint64_t ring_frame[ROW_RING];
+static uint32_t ring_pos[ROW_RING];
+static uint32_t ring_head;
+static uint32_t play_session;
+static uint32_t last_row_serial;
+static int have_row_serial;
+static int pos_order, pos_row;
+static float peak;   /* loudest rendered sample since the last da_peak (diagnostics) */
 /* da_stats (diagnostics): device buffer, callbacks, late ones while sounding, the slowest, driver faults. */
 static int device_frames;
-static volatile long long callbacks, late_callbacks, worst_callback_ns, faults;
+static long long callbacks, late_callbacks, worst_callback_ns, faults;
 static uint64_t last_callback_ns;
+
+static void record_row(uint64_t frame, int order, int row) {
+    const uint32_t idx = ring_head % ROW_RING;
+    ring_frame[idx] = frame;
+    ring_pos[idx] = ((play_session & 0xFFFFu) << 16) | (((uint32_t)order & 0xFFu) << 8) | ((uint32_t)row & 0xFFu);
+    ring_head++;
+}
 
 static void feed(int additional) {
     const uint64_t started = ao_ticks_ns();
@@ -51,53 +71,102 @@ static void feed(int additional) {
         started - last_callback_ns > 2 * (uint64_t)device_frames * 1000000000ULL / RATE)
         ++late_callbacks;
     last_callback_ns = started;
-    while (additional > 0) {
-        if (!playing && !tailing && !auditioning) {
-            static const float silence[512 * 2];
-            int n = additional < (int)sizeof silence ? additional : (int)sizeof silence;
-            ao_put(silence, n);
-            additional -= n;
+
+    const int frame_bytes = 2 * (int)sizeof(float);
+    int want_frames = (additional + frame_bytes - 1) / frame_bytes;
+    while (want_frames > 0) {
+        int chunk = want_frames < MIX_CHUNK ? want_frames : MIX_CHUNK;
+        if (!playing && !tailing && !auditioning && song_pos >= song_len && aud_pos >= aud_len) {
+            static const float silence[MIX_CHUNK * 2];
+            ao_put(silence, chunk * frame_bytes);
+            frames_rendered += (uint64_t)chunk;
+            want_frames -= chunk;
             continue;
         }
-        int frames = 0;
-        if (playing || tailing) {
-            int order, row, tick;
-            /* Borrowing changes at a tick boundary, as audio_engine.cpp does. */
-            const int desired = auditioning ? audition_channel : -1;
-            if (desired != borrowed_channel) {
-                if (borrowed_channel >= 0) ops->mute(song_machine, borrowed_channel, 0);
-                if (desired >= 0) ops->mute(song_machine, desired, 1);
-                borrowed_channel = desired;
+        memset(mix_buf, 0, sizeof(float) * 2 * (size_t)chunk);
+
+        int i = 0;
+        while ((playing || tailing || song_pos < song_len) && i < chunk) {
+            if (song_pos >= song_len) {
+                if (!playing && !tailing) break;
+                int order = 0, row = 0, tick = 0;
+                /* Borrowing changes at a tick boundary, as audio_engine.cpp does. */
+                const int desired = auditioning ? audition_channel : -1;
+                if (desired != borrowed_channel) {
+                    if (borrowed_channel >= 0) ops->mute(song_machine, borrowed_channel, 0);
+                    if (desired >= 0) ops->mute(song_machine, desired, 1);
+                    borrowed_channel = desired;
+                }
+                ops->position(song_machine, &order, &row, &tick);
+                if (playing) {
+                    pos_order = order;
+                    pos_row = row;
+                    int rec = (tick == 0);
+                    if (rec && ops->row_serial) {
+                        uint32_t rs = ops->row_serial(song_machine);
+                        if (have_row_serial && rs == last_row_serial) rec = 0;
+                        else { last_row_serial = rs; have_row_serial = 1; }
+                    }
+                    if (rec) record_row(frames_rendered + (uint64_t)i, order, row);
+                }
+                int k = ops->tick(song_machine, song_buf);
+                if (k <= 0) {
+                    if (k < 0) ++faults;
+                    playing = tailing = 0;
+                    song_pos = song_len = 0;
+                    break;
+                }
+                song_len = k;
+                song_pos = 0;
             }
-            ops->position(song_machine, &order, &row, &tick);
-            if (playing) {
-                pos_order = order;
-                pos_row = row;
-            }
-            frames = ops->tick(song_machine, song_buf);
-            if (frames <= 0) { if (frames < 0) ++faults; playing = tailing = 0; frames = 0; }
+            int n = chunk - i;
+            if (song_len - song_pos < n) n = song_len - song_pos;
+            const float* src = song_buf + 2 * song_pos;
+            float* dst = mix_buf + 2 * i;
+            for (int j = 0; j < 2 * n; ++j) dst[j] += src[j];
+            i += n;
+            song_pos += n;
         }
-        if (auditioning) {
-            int n = ops->tick(audition_machine, audition_buf);
-            /* n == 0: a released note has ended. */
-            if (n <= 0) {
-                if (n < 0) ++faults;
-                auditioning = 0;
-            } else if (!audition_releasing && --audition_ticks_left <= 0) {
-                if (ops->stop_tail && ops->release(audition_machine)) audition_releasing = 1;
-                else auditioning = 0;
+
+        i = 0;
+        while ((auditioning || aud_pos < aud_len) && i < chunk) {
+            if (aud_pos >= aud_len) {
+                if (!auditioning) break;
+                int n = ops->tick(audition_machine, audition_buf);
+                /* n == 0: a released note has ended. */
+                if (n <= 0) {
+                    if (n < 0) ++faults;
+                    auditioning = 0;
+                    aud_pos = aud_len = 0;
+                    break;
+                }
+                if (!audition_releasing && --audition_ticks_left <= 0) {
+                    if (ops->stop_tail && ops->release(audition_machine)) audition_releasing = 1;
+                    else auditioning = 0;
+                }
+                aud_len = n;
+                aud_pos = 0;
             }
-            if (n > 0) {
-                if (frames == 0) { memset(song_buf, 0, sizeof(float) * 2 * (size_t)n); frames = n; }
-                int m = n < frames ? n : frames;
-                for (int i = 0; i < m * 2; i++) song_buf[i] += audition_buf[i];
-            }
+            int n = chunk - i;
+            if (aud_len - aud_pos < n) n = aud_len - aud_pos;
+            const float* src = audition_buf + 2 * aud_pos;
+            float* dst = mix_buf + 2 * i;
+            for (int j = 0; j < 2 * n; ++j) dst[j] += src[j];
+            i += n;
+            aud_pos += n;
         }
-        if (frames == 0) continue;
-        for (int i = 0; i < frames * 2; i++) { float a = song_buf[i] < 0 ? -song_buf[i] : song_buf[i]; if (a > peak) peak = a; }
-        int bytes = frames * 2 * (int)sizeof(float);
-        ao_put(song_buf, bytes);
-        additional -= bytes;
+
+        for (int j = 0; j < chunk * 2; ++j) {
+            float v = mix_buf[j];
+            if (v > 1.0f) v = 1.0f;
+            else if (v < -1.0f) v = -1.0f;
+            mix_buf[j] = v;
+            float a = v < 0 ? -v : v;
+            if (a > peak) peak = a;
+        }
+        ao_put(mix_buf, chunk * frame_bytes);
+        frames_rendered += (uint64_t)chunk;
+        want_frames -= chunk;
     }
     const long long took = (long long)(ao_ticks_ns() - started);
     if (took > worst_callback_ns) worst_callback_ns = took;
@@ -113,6 +182,12 @@ int da_open(const char* system_id) {
     song_spare = ops->create(RATE);
     audition_spare = ops->create(RATE);
     if (!image || !spare || !song_machine || !audition_machine || !song_spare || !audition_spare) return -3;
+    song_pos = song_len = aud_pos = aud_len = 0;
+    frames_rendered = 0;
+    ring_head = 0;
+    play_session = 0;
+    have_row_serial = 0;
+    last_row_serial = 0;
     if (ao_open(RATE, feed, &device_frames) != 0) return -4;
     return 0;
 }
@@ -146,15 +221,22 @@ int da_play(int order, int row, int max_ticks) {
     if (!has_image) return -1;
     int seek = 0;
     int r = ops->start(song_spare, image, order, row, max_ticks, &seek);
+    int o = order, rw = row, t = 0;
+    if (r == CHIP_OK) ops->position(song_spare, &o, &rw, &t);
     ao_lock();
     if (r == CHIP_OK) {
         swap(&song_machine, &song_spare);
-        pos_order = order;
-        pos_row = row;
+        pos_order = o;
+        pos_row = rw;
+        song_pos = song_len = 0;
+        have_row_serial = 0;
+        last_row_serial = 0;
+        play_session++;
+        ao_clear();
     }
     playing = r == CHIP_OK;
     tailing = 0;
-    if (ops->stop_tail) auditioning = 0; /* fresh Studio starts do not inherit audition effects */
+    if (ops->stop_tail) { auditioning = 0; aud_pos = aud_len = 0; } /* fresh Studio starts do not inherit audition effects */
     borrowed_channel = -1;   /* start resets the machine: nothing is muted */
     ao_unlock();
     return r;
@@ -163,9 +245,10 @@ int da_play(int order, int row, int max_ticks) {
 void da_stop(void) {
     ao_lock();
     if (playing) tailing = ops->stop_tail && ops->stop_tail(song_machine);
+    if (!tailing) song_pos = song_len = 0;
     if (auditioning && ops->stop_tail && !audition_stopped) {
         audition_releasing = audition_stopped = 1;
-        if (!ops->stop_tail(audition_machine)) auditioning = 0;
+        if (!ops->stop_tail(audition_machine)) { auditioning = 0; aud_pos = aud_len = 0; }
     }
     playing = 0;
     ao_unlock();
@@ -174,6 +257,8 @@ void da_stop(void) {
 void da_panic(void) {
     ao_lock();
     playing = tailing = auditioning = 0;
+    song_pos = song_len = aud_pos = aud_len = 0;
+    ao_clear();
     ao_unlock();
 }
 
@@ -183,6 +268,7 @@ int da_audition(int channel, int note, int instrument, int fine, int ticks) {
     ao_lock();
     if (r == CHIP_OK) swap(&audition_machine, &audition_spare);
     auditioning = r == CHIP_OK;
+    aud_pos = aud_len = 0;
     audition_ticks_left = ticks;
     audition_releasing = audition_stopped = 0;
     audition_channel = channel;
@@ -195,7 +281,7 @@ void da_release_audition(void) {
     /* Chips with a release phase keep sounding until their tick reports the end. */
     if (auditioning && (!audition_releasing || !ops->stop_tail)) {
         if (ops->stop_tail) audition_releasing = 1;
-        if (!ops->release(audition_machine)) auditioning = 0;
+        if (!ops->release(audition_machine)) { auditioning = 0; aud_pos = aud_len = 0; }
     }
     ao_unlock();
 }
@@ -207,16 +293,51 @@ int da_audition_active(void) {
     return active;
 }
 
-int da_playing(void) { return playing; }
-float da_peak(void) { float p = peak; peak = 0; return p; }
-
-void da_stats(long long* out, int count) {
-    const long long v[DA_STATS] = {RATE, device_frames, callbacks, late_callbacks, worst_callback_ns, faults};
-    for (int i = 0; i < count && i < DA_STATS; ++i) out[i] = v[i];
+long long da_position(void) {
+    ao_lock();
+    int p = playing;
+    int o = pos_order;
+    int r = pos_row;
+    if (p) {
+        int64_t latency = (int64_t)ao_queued_frames() + (device_frames > 0 ? (int64_t)device_frames : 0);
+        int64_t presented = (int64_t)frames_rendered - latency;
+        const uint32_t sess = play_session & 0xFFFFu;
+        int64_t best = -1, earliest = -1;
+        for (uint32_t k = 1; k <= ROW_RING && k <= ring_head; ++k) {
+            const uint32_t idx = (ring_head - k) % ROW_RING;
+            const uint32_t rp = ring_pos[idx];
+            if ((rp >> 16) != sess) break;
+            earliest = (int64_t)rp;
+            if ((int64_t)ring_frame[idx] <= presented) { best = (int64_t)rp; break; }
+        }
+        const int64_t chosen = best >= 0 ? best : earliest;
+        if (chosen >= 0) {
+            o = (int)((chosen >> 8) & 0xFF);
+            r = (int)(chosen & 0xFF);
+        }
+    }
+    ao_unlock();
+    return ((long long)(p ? 1 : 0) << 40) | ((long long)(o & 0xFF) << 16) | (long long)(r & 0xFF);
 }
 
-int da_order(void) { return pos_order; }
-int da_row(void) { return pos_row; }
+int da_playing(void) { return (int)((da_position() >> 40) & 1LL); }
+int da_order(void) { return (int)((da_position() >> 16) & 0xFFLL); }
+int da_row(void) { return (int)(da_position() & 0xFFLL); }
+
+float da_peak(void) {
+    ao_lock();
+    float p = peak;
+    peak = 0;
+    ao_unlock();
+    return p;
+}
+
+void da_stats(long long* out, int count) {
+    ao_lock();
+    const long long v[DA_STATS] = {RATE, device_frames, callbacks, late_callbacks, worst_callback_ns, faults};
+    ao_unlock();
+    for (int i = 0; i < count && i < DA_STATS; ++i) out[i] = v[i];
+}
 
 void da_close(void) {
     ao_close();
@@ -236,5 +357,6 @@ void da_close(void) {
     ops = NULL;
     has_image = playing = tailing = auditioning = 0;
     audition_releasing = audition_stopped = 0;
+    song_pos = song_len = aud_pos = aud_len = 0;
     borrowed_channel = -1;
 }

@@ -126,7 +126,7 @@ class ChipAudio(
     }
 
     override fun play(order: Int, row: Int) = post(transport = true) {
-        retryFailedImage()
+        retryFailedImage(ignoreAudition = true)
         imageSong?.let { if (refuseModular(it, null)) return@post }
         val h = readyHandle() ?: return@post
         val engine = system?.engine ?: return@post   // set whenever readyHandle has a handle
@@ -300,13 +300,13 @@ class ChipAudio(
         }
     }
 
-    private fun retryFailedImage() {
-        retrySong?.let { applySong(it) }
+    private fun retryFailedImage(ignoreAudition: Boolean = false) {
+        retrySong?.let { applySong(it, ignoreAudition) }
     }
 
-    private fun applySong(song: Song) {
+    private fun applySong(song: Song, ignoreAudition: Boolean = false) {
         retrySong = null
-        if (refuseModular(song, reservedAuditionSlot())) return
+        if (refuseModular(song, if (ignoreAudition) null else reservedAuditionSlot())) return
         val h = engineFor(song.system)
         if (h == 0L) {
             retrySong = song
@@ -321,7 +321,8 @@ class ChipAudio(
                 songError = e.message ?: "Invalid Studio project"
                 return
             }
-            songError = "Playing the last playable version, not your latest edits: ${e.message ?: "invalid song"}"
+            val reason = e.message ?: "invalid song"
+            songError = if (hasImage) "Playing the last playable version, not your latest edits: $reason" else reason
             return
         }
         imageVersion++
@@ -353,7 +354,9 @@ class ChipAudio(
                 songError = "Studio player rejected its image (layout error $result)"
                 return
             }
-            songError = "Playing the last playable version, not your latest edits: the player rejected the song data (layout error $result)"
+            songError = if (hasImage)
+                "Playing the last playable version, not your latest edits: the player rejected the song data (layout error $result)"
+            else "The player rejected the song data (layout error $result)"
         }
     }
 

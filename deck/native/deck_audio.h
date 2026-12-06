@@ -13,6 +13,8 @@ int da_audition_active(void);                              /* includes release a
 int da_playing(void);
 int da_order(void);                                        /* played-order position of the row heard */
 int da_row(void);
+/* Atomic packed playhead: bit 40 = playing, bits 16..23 = order, bits 0..7 = row. */
+long long da_position(void);
 #define DA_STATS 6
 /* Diagnostics since launch: sample rate, device buffer frames, callbacks, late callbacks while sounding (likely
  * underruns), slowest callback (ns), driver faults; writes min(count, DA_STATS) values. Any thread. */

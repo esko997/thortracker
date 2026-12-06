@@ -143,6 +143,8 @@ private:
     // Queue cursors are for whole-tick chip drivers; Studio only uses aud_buf_ as mix scratch.
     int play_len_ = 0, play_pos_ = 0, aud_len_ = 0, aud_pos_ = 0;
     uint64_t frames_rendered_ = 0;
+    uint32_t last_row_serial_ = 0;
+    bool have_row_serial_ = false;
     int32_t previous_xruns_ = 0;  // callback-owned; reset before starting a newly opened stream
 
     // Single callback writer, nonblocking diagnostic readers. Lifetime is one engine, even

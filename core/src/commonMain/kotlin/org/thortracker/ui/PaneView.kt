@@ -40,6 +40,7 @@ class PaneView(
             cancelInteraction()
             field = value
             controller.state = value
+            controller.resetPlaybackFollow()
             seenSelection = session.selectionVersion
             seenKind = value.kind
             touchScrolled = false

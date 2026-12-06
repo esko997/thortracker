@@ -105,7 +105,7 @@ class DeckApp(private val platform: Platform, appDir: String, opened: Song?, den
     var running = true
     val shell = DeckShell(session, pane, popups, input, appDir, panes, quit = { running = false }, audio = audio, display = {
         "${output.width}x${output.height} px at density $density, SDL video ${platform.videoDriver}"
-    })
+    }, onReplace = { transport.songReplaced() })
     val menus = AppMenus(session, panes, transport, popups, shell)
     private var repeatCode = 0
     private var repeatAt = 0uL

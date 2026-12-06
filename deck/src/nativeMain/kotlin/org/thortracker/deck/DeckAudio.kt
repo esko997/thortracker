@@ -40,7 +40,7 @@ class DeckAudio(private val audioDriver: () -> String) : TrackerAudio {
     override fun update(song: Song) {
         refusedSong = null
         if (refuseModular(song, reservedAuditionSlot())) return
-        val engine = open(song.system) ?: return
+        val engine = open(song.system) ?: run { refusedSong = song; return }
         songError = try {
             engine.lower(song, image)
             val studio=song.sound as? org.thortracker.system.studio.StudioSound
@@ -91,7 +91,14 @@ class DeckAudio(private val audioDriver: () -> String) : TrackerAudio {
     }
 
     override fun releaseAudition() { commandError = null; if (system != null) da_release_audition() }
-    override fun position() = PlaybackPosition(da_playing() != 0, da_order(), da_row())
+    override fun position(): PlaybackPosition {
+        val packed = da_position()
+        return PlaybackPosition(
+            playing = ((packed shr 40) and 1L) == 1L,
+            order = ((packed shr 16) and 0xFFL).toInt(),
+            row = (packed and 0xFFL).toInt(),
+        )
+    }
     override fun error(): String? = deviceError ?: commandError ?: songError
     override fun close() = da_close()
 

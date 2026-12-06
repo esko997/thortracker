@@ -105,20 +105,22 @@ Engine::~Engine() {
 
 int Engine::set_image(const uint8_t* bytes, size_t size, uint32_t version) {
     const bool studio = ops_ == &studio_mono_ops;
-    const int loaded = studio ? studio_load_score(control_image_.data, bytes, size, &studio_bank_, &studio_graphs_) :
-        ops_->load_image(control_image_.data, bytes, size);
-    if (loaded != CHIP_OK || (studio && studio_prepare_waves(control_image_.data, &studio_waves_,
+    // Load into the triple-buffer back slot first so a rejected non-Studio image preserves
+    // control_image_ and has_image_ (keeping "playing the last playable version" valid).
+    ImageSlot* back = images_.back();
+    const int loaded = studio ? studio_load_score(back->data, bytes, size, &studio_bank_, &studio_graphs_) :
+        ops_->load_image(back->data, bytes, size);
+    if (loaded != CHIP_OK || (studio && studio_prepare_waves(back->data, &studio_waves_,
                                                             slot_storage_[0].machine) != CHIP_OK)) {
-        has_image_ = false;
+        if (studio) has_image_ = false;
         return CHIP_ERR_IMAGE;
     }
-    control_image_.version = version;
-    ImageSlot* back = images_.back();
-    std::memcpy(back->data, control_image_.data, ops_->image_storage);
     if (studio && studio_live_prepare(&back->studio, back->data, kSampleRate) != CHIP_OK) {
         has_image_ = false;
         return CHIP_ERR_IMAGE;
     }
+    std::memcpy(control_image_.data, back->data, ops_->image_storage);
+    control_image_.version = version;
     back->version = version;
     images_.publish();
     has_image_ = true;
@@ -132,6 +134,9 @@ int Engine::play(int order, int row, int max_ticks) {
     int mode = CHIP_SEEK_FROM_START;
     int r = ops_->start(slot->machine, control_image_.data, order, row, max_ticks, &mode);
     if (r != CHIP_OK) return r;
+    // If AAudio reported stream death during the seek, reopen before publishing so the new
+    // slot->seq is strictly after ensure_stream()'s stop_seq_ and never lands on a dead stream.
+    if (stream_dead_.load(std::memory_order_acquire) && ensure_stream() != AAUDIO_OK) return CHIP_ERR_FAULT;
     slot->seq = ++seq_;
     slot->channel = -1;
     slot->image_version = control_image_.version;
@@ -181,77 +186,95 @@ void Engine::close_stream_locked() {
     AAudioStream_close(stream_);
     stream_ = nullptr;
     stream_started_ = false;
+    last_latency_frames_.store(0, std::memory_order_relaxed);
+    raw_latency_frames_.store(0, std::memory_order_relaxed);
 }
 
 int Engine::ensure_stream() {
     std::lock_guard<std::mutex> lock(stream_mutex_);
-    if (stream_dead_.exchange(false)) {
+    if (stream_dead_.exchange(false, std::memory_order_acq_rel)) {
         // Device lost (e.g. output route change): transport and audition are stopped, not
         // resumed behind the user's back when the stream is reopened.
         close_stream_locked();
         stop_seq_.store(++seq_, std::memory_order_release);
         release_seq_.store(++seq_, std::memory_order_release);
-    }
-    if (!stream_) {
-        aaudio_result_t result = AAUDIO_ERROR_INTERNAL;
-        for (int attempt = 0; attempt < 2 && !stream_; ++attempt) {
-            AAudioStreamBuilder* builder = nullptr;
-            result = AAudio_createStreamBuilder(&builder);
-            if (result != AAUDIO_OK) return result;
-            AAudioStreamBuilder_setDirection(builder, AAUDIO_DIRECTION_OUTPUT);
-            AAudioStreamBuilder_setPerformanceMode(builder, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
-            request_game_usage(builder);
-            AAudioStreamBuilder_setSharingMode(
-                builder, attempt == 0 ? AAUDIO_SHARING_MODE_EXCLUSIVE : AAUDIO_SHARING_MODE_SHARED);
-            AAudioStreamBuilder_setFormat(builder, AAUDIO_FORMAT_PCM_FLOAT);
-            AAudioStreamBuilder_setChannelCount(builder, 2);
-            AAudioStreamBuilder_setSampleRate(builder, kSampleRate);
-            AAudioStreamBuilder_setDataCallback(builder, data_callback, this);
-            AAudioStreamBuilder_setErrorCallback(builder, error_callback, this);
-            AAudioStream* stream = nullptr;
-            result = AAudioStreamBuilder_openStream(builder, &stream);
-            AAudioStreamBuilder_delete(builder);
-            if (result != AAUDIO_OK) continue;
-            if (AAudioStream_getSampleRate(stream) != kSampleRate ||
-                AAudioStream_getChannelCount(stream) != 2 ||
-                AAudioStream_getFormat(stream) != AAUDIO_FORMAT_PCM_FLOAT) {
-                AAudioStream_close(stream);
-                result = AAUDIO_ERROR_INVALID_FORMAT;
-                continue;
-            }
-            // Begin at two bursts; the callback grows only on observed underruns.
-            AAudioStream_setBufferSizeInFrames(stream, AAudioStream_getFramesPerBurst(stream) * 2);
-            previous_xruns_ = std::max(0, AAudioStream_getXRunCount(stream));
-            stream_ = stream;
-        }
-        if (!stream_) return result;
-    }
-    if (!stream_started_) {
-        aaudio_result_t result = AAudioStream_requestStart(stream_);
-        if (result != AAUDIO_OK) {
+    } else if (stream_) {
+        const aaudio_stream_state_t state = AAudioStream_getState(stream_);
+        if (state == AAUDIO_STREAM_STATE_DISCONNECTED || state == AAUDIO_STREAM_STATE_CLOSED ||
+            state == AAUDIO_STREAM_STATE_CLOSING || state == AAUDIO_STREAM_STATE_UNINITIALIZED) {
             close_stream_locked();
-            return result;
         }
-        stream_started_ = true;
     }
-    return AAUDIO_OK;
+    for (int start_try = 0; start_try < 2; ++start_try) {
+        if (!stream_) {
+            aaudio_result_t result = AAUDIO_ERROR_INTERNAL;
+            // Attempt 0: low-latency exclusive; 1: low-latency shared; 2: standard shared (allows AudioFlinger resampling).
+            for (int attempt = 0; attempt < 3 && !stream_; ++attempt) {
+                AAudioStreamBuilder* builder = nullptr;
+                result = AAudio_createStreamBuilder(&builder);
+                if (result != AAUDIO_OK) return result;
+                AAudioStreamBuilder_setDirection(builder, AAUDIO_DIRECTION_OUTPUT);
+                AAudioStreamBuilder_setPerformanceMode(
+                    builder, attempt < 2 ? AAUDIO_PERFORMANCE_MODE_LOW_LATENCY : AAUDIO_PERFORMANCE_MODE_NONE);
+                request_game_usage(builder);
+                AAudioStreamBuilder_setSharingMode(
+                    builder, attempt == 0 ? AAUDIO_SHARING_MODE_EXCLUSIVE : AAUDIO_SHARING_MODE_SHARED);
+                AAudioStreamBuilder_setFormat(builder, AAUDIO_FORMAT_PCM_FLOAT);
+                AAudioStreamBuilder_setChannelCount(builder, 2);
+                AAudioStreamBuilder_setSampleRate(builder, kSampleRate);
+                AAudioStreamBuilder_setDataCallback(builder, data_callback, this);
+                AAudioStreamBuilder_setErrorCallback(builder, error_callback, this);
+                AAudioStream* stream = nullptr;
+                result = AAudioStreamBuilder_openStream(builder, &stream);
+                AAudioStreamBuilder_delete(builder);
+                if (result != AAUDIO_OK) continue;
+                if (AAudioStream_getSampleRate(stream) != kSampleRate ||
+                    AAudioStream_getChannelCount(stream) != 2 ||
+                    AAudioStream_getFormat(stream) != AAUDIO_FORMAT_PCM_FLOAT) {
+                    AAudioStream_close(stream);
+                    result = AAUDIO_ERROR_INVALID_FORMAT;
+                    continue;
+                }
+                // Begin at two bursts; the callback grows only on observed underruns.
+                AAudioStream_setBufferSizeInFrames(stream, AAudioStream_getFramesPerBurst(stream) * 2);
+                previous_xruns_ = std::max(0, AAudioStream_getXRunCount(stream));
+                stream_ = stream;
+            }
+            if (!stream_) return result;
+        }
+        const aaudio_stream_state_t state = AAudioStream_getState(stream_);
+        if (!stream_started_ ||
+            (state != AAUDIO_STREAM_STATE_STARTED && state != AAUDIO_STREAM_STATE_STARTING)) {
+            aaudio_result_t result = AAudioStream_requestStart(stream_);
+            if (result != AAUDIO_OK) {
+                close_stream_locked();
+                if (start_try == 0) continue;
+                return result;
+            }
+            stream_started_ = true;
+        }
+        return AAUDIO_OK;
+    }
+    return AAUDIO_ERROR_INTERNAL;
 }
 
 bool Engine::suspend_if_idle() {
     std::lock_guard<std::mutex> lock(stream_mutex_);
-    if (!stream_ || !stream_started_ || start_pending() || playing_.load() || auditioning_.load() || tailing_.load()) return false;
-    AAudioStream_requestStop(stream_);
-    stream_started_ = false;
+    if (!stream_ || !stream_started_ || start_pending() ||
+        playing_.load(std::memory_order_acquire) || audition_active() ||
+        tailing_.load(std::memory_order_acquire)) {
+        return false;
+    }
+    // Close cleanly instead of leaving a half-stopped stream open: avoids both INVALID_STATE on
+    // rapid restart and post-stop/start AAudio timestamp vs getFramesWritten divergence.
+    close_stream_locked();
     return true;
 }
 
 void Engine::on_error(aaudio_result_t error) {
     // Not the data callback: flag only; the control thread reopens on the next command.
     LOGW("AAudio stream error %d (%s)", error, AAudio_convertResultToText(error));
-    stream_dead_.store(true);
-    playing_.store(false);
-    auditioning_.store(false);
-    tailing_.store(false);
+    stream_dead_.store(true, std::memory_order_release);
 }
 
 void Engine::record_row(uint64_t frame, int order, int row) {
@@ -286,8 +309,10 @@ aaudio_data_callback_result_t Engine::render(AAudioStream* stream, float* out, i
         play_len_ = play_pos_ = 0;
         play_tailing_ = false;
         borrowed_channel_ = -1;
-        session_.fetch_add(1, std::memory_order_relaxed);
-        session_start_.store(ring_head_.load(std::memory_order_relaxed), std::memory_order_relaxed);
+        have_row_serial_ = false;
+        last_row_serial_ = 0;
+        session_.fetch_add(1, std::memory_order_release);
+        session_start_.store(ring_head_.load(std::memory_order_relaxed), std::memory_order_release);
     }
     const uint32_t stop = stop_seq_.load(std::memory_order_acquire);
     const uint32_t panic = panic_seq_.load(std::memory_order_acquire);
@@ -332,6 +357,7 @@ aaudio_data_callback_result_t Engine::render(AAudioStream* stream, float* out, i
             ChipMachine* m = play_->machine;
             const bool boundary = !studio || studio_tick_boundary(m);
             int order = 0, row = 0, tick = 0;
+            bool record = false;
             if (boundary) {
                 if (front_image_ && after(front_image_->version, play_->image_version)) {
                     const int64_t a0 = now_ns();
@@ -345,7 +371,17 @@ aaudio_data_callback_result_t Engine::render(AAudioStream* stream, float* out, i
                     borrowed_channel_ = desired_borrow;
                 }
                 ops_->position(m, &order, &row, &tick);
-                if (!studio && !play_tailing_ && tick == 0)
+                record = !play_tailing_ && tick == 0;
+                if (record && ops_->row_serial) {
+                    const uint32_t rs = ops_->row_serial(m);
+                    if (have_row_serial_ && rs == last_row_serial_) {
+                        record = false;
+                    } else {
+                        last_row_serial_ = rs;
+                        have_row_serial_ = true;
+                    }
+                }
+                if (!studio && record)
                     record_row(frames_rendered_ + static_cast<uint64_t>(i), order, row);
             }
             const int k = studio ? studio_render_frames(m, out + 2 * i, frames - i) : ops_->tick(m, play_buf_);
@@ -357,7 +393,7 @@ aaudio_data_callback_result_t Engine::render(AAudioStream* stream, float* out, i
             if (probe) rendered_frames += k;
             if (boundary && !play_tailing_) {
                 // A Studio row starts at its first produced sample, not at each continuation pull.
-                if (studio && tick == 0) record_row(frames_rendered_ + static_cast<uint64_t>(i), order, row);
+                if (studio && record) record_row(frames_rendered_ + static_cast<uint64_t>(i), order, row);
                 last_position_.store(pack_position(false, order, row), std::memory_order_relaxed);
             }
             if (studio) {
@@ -413,9 +449,9 @@ aaudio_data_callback_result_t Engine::render(AAudioStream* stream, float* out, i
 
     for (int j = 0; j < 2 * frames; ++j) out[j] = std::clamp(out[j], -1.0f, 1.0f);
 
-    playing_.store(play_ != nullptr && !play_tailing_, std::memory_order_relaxed);
-    tailing_.store(play_ != nullptr && play_tailing_, std::memory_order_relaxed);
-    auditioning_.store(aud_ != nullptr, std::memory_order_relaxed);
+    playing_.store(play_ != nullptr && !play_tailing_, std::memory_order_release);
+    tailing_.store(play_ != nullptr && play_tailing_, std::memory_order_release);
+    auditioning_.store(aud_ != nullptr, std::memory_order_release);
     // Acknowledge only the slot actually consumed, after its playing/ended state is visible.
     // A newer published start must stay pending, including when this one ended on its first tick.
     if (consumed_play) acknowledged_play_seq_.store(consumed_play_seq, std::memory_order_release);
@@ -467,13 +503,23 @@ aaudio_data_callback_result_t Engine::render(AAudioStream* stream, float* out, i
 int64_t Engine::presented_frame_locked() {
     const int64_t written = frames_written_.load(std::memory_order_acquire);
     if (!stream_) return written;
+    int64_t buf = AAudioStream_getBufferSizeInFrames(stream_);
+    if (buf < 0) buf = 0;
+    const int64_t cap = AAudioStream_getBufferCapacityInFrames(stream_);
+    const int64_t max_latency = std::max<int64_t>(cap > 0 ? cap * 4LL : 0, kSampleRate / 2LL);
+    const int64_t prev = last_latency_frames_.load(std::memory_order_relaxed);
+    int64_t latency = (prev >= buf && prev <= max_latency) ? prev : buf;
     int64_t frame_pos = 0, time_ns = 0;
-    int64_t latency = AAudioStream_getBufferSizeInFrames(stream_);
-    if (AAudioStream_getTimestamp(stream_, CLOCK_MONOTONIC, &frame_pos, &time_ns) == AAUDIO_OK) {
-        const int64_t presented_now = frame_pos + (now_ns() - time_ns) * kSampleRate / 1000000000LL;
-        const int64_t measured = AAudioStream_getFramesWritten(stream_) - presented_now;
-        raw_latency_frames_.store(measured, std::memory_order_relaxed);
-        if (measured >= 0) latency = measured;
+    if (AAudioStream_getTimestamp(stream_, CLOCK_MONOTONIC, &frame_pos, &time_ns) == AAUDIO_OK &&
+        time_ns > 0 && frame_pos >= 0) {
+        const int64_t delta_ns = now_ns() - time_ns;
+        // Reject stale/bogus >1s timestamps and avoid signed int64 overflow on delta_ns * kSampleRate.
+        if (delta_ns >= -1000000000LL && delta_ns <= 1000000000LL) {
+            const int64_t presented_now = frame_pos + (delta_ns * kSampleRate) / 1000000000LL;
+            const int64_t measured = AAudioStream_getFramesWritten(stream_) - presented_now;
+            raw_latency_frames_.store(measured, std::memory_order_relaxed);
+            if (measured >= 0 && measured <= max_latency) latency = measured;
+        }
     }
     last_latency_frames_.store(latency, std::memory_order_relaxed);
     return written - latency;
@@ -499,7 +545,7 @@ int64_t Engine::position() {
         const int64_t last = last_position_.load();
         return last < 0 ? -1 : (last & ~kPlayingBit);
     }
-    if (!playing_.load()) {
+    if (!playing_.load(std::memory_order_acquire)) {
         const int64_t last = last_position_.load();
         return last < 0 ? (pending ? pending : -1) : ((last & ~kPlayingBit) | pending);
     }
@@ -510,17 +556,21 @@ int64_t Engine::position() {
         std::unique_lock<std::mutex> lock(stream_mutex_, std::try_to_lock);
         presented = lock.owns_lock()
                         ? presented_frame_locked()
-                        : frames_written_.load(std::memory_order_acquire) - last_latency_frames_.load();
+                        : frames_written_.load(std::memory_order_acquire) - last_latency_frames_.load(std::memory_order_relaxed);
     }
-    const uint32_t session = session_.load() & 0xFFFF;
+    // Acquire ring_head_ before session_ (render updates session_ before publishing ring_head_).
     const uint32_t head = ring_head_.load(std::memory_order_acquire);
+    const uint32_t session = session_.load(std::memory_order_acquire) & 0xFFFF;
     int64_t best = -1, earliest = -1;
     for (uint32_t k = 1; k <= static_cast<uint32_t>(kRing) && k <= head; ++k) {
-        const uint32_t idx = (head - k) % kRing;
+        const uint32_t entry = head - k;
+        const uint32_t idx = entry % kRing;
         const uint32_t pos = ring_pos_[idx].load(std::memory_order_relaxed);
+        const int64_t frame = static_cast<int64_t>(ring_frame_[idx].load(std::memory_order_relaxed));
+        if (ring_head_.load(std::memory_order_acquire) - entry > static_cast<uint32_t>(kRing)) break;
         if ((pos >> 16) != session) break;
         earliest = pos;
-        if (static_cast<int64_t>(ring_frame_[idx].load(std::memory_order_relaxed)) <= presented) {
+        if (frame <= presented) {
             best = pos;
             break;
         }

@@ -208,16 +208,20 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
     private val audioManager by lazy { getSystemService(AudioManager::class.java) }
     private val audioFocusRequest by lazy {
         AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-            .setWillPauseWhenDucked(true)
+            .setWillPauseWhenDucked(false)
             .setOnAudioFocusChangeListener({ change ->
                 if (change < 0) {
                     hasAudioFocus = false
                     transport.halt()
-                    hosts.values.forEach { it.tracker.cancelInteraction() }
+                    hosts.values.forEach {
+                        it.tracker.cancelInteraction()
+                        it.tracker.playback = PlaybackPosition()
+                    }
                     releaseAudition()
                     statusMessage = "Playback paused: another app requested audio"
+                    session.note(statusMessage)
                     refresh()
                 }
             }, main).build()
@@ -256,8 +260,11 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
             if (position != null) hosts.values.forEach { it.tracker.playback = position }
             if (position?.playing == true || position?.pending == true) {
                 hosts.values.forEach { it.transport.text = if (transport.requested) "Stop" else "Play" }
-                main.postDelayed(this, 32)
-            } else hosts.values.forEach { it.transport.text = "Play" }
+                main.postDelayed(this, 16)
+            } else {
+                hosts.values.forEach { it.transport.text = "Play" }
+                refresh()
+            }
             if (audio?.error() != null) updateStatus()
         }
     }
@@ -439,6 +446,7 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
         main.removeCallbacks(tick)
         main.removeCallbacks(statusCheck)
         transport.halt()
+        hosts.values.forEach { it.tracker.playback = PlaybackPosition() }
         if (hasAudioFocus) audioManager.abandonAudioFocusRequest(audioFocusRequest)
         hasAudioFocus = false
         if (documentReady) projectStore.autosave(session.song, immediate = true)
@@ -818,6 +826,7 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
             audioManager.requestAudioFocus(audioFocusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         if (!hasAudioFocus) {
             statusMessage = "Audio is in use by another app"
+            session.note(statusMessage)
             refresh()
         }
         return hasAudioFocus
@@ -1317,7 +1326,7 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
 
     private fun replace(song: Song, uri: Uri? = null) {
         documentGeneration++
-        transport.stop()
+        transport.songReplaced()
         projectStore.archive(session.song)
         session.replaceSong(song)
         currentUri = uri
