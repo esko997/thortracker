@@ -60,6 +60,7 @@ Each row has **4 effect columns**, evaluated left to right (later commands in th
 
 - Android runs **48 ticks/s** with 4 rows per quarter note (**speed 6 = 120 BPM**). **Gate** is a percentage of each strike.
 - **MIDI Clock** sends 6 pulses per row to each bound port. Starting from the cursor begins a new external Start; pattern/song loops keep clock running. Song Position Pointer and Continue are not sent.
+- Entering a pattern loop first restores earlier controller values from played orders. Parked orders are skipped. Repeating the loop keeps the new values.
 - **No offline WAV export** for USB MIDI output.
 
 ## Mixed Studio + USB MIDI projects
@@ -67,6 +68,7 @@ Each row has **4 effect columns**, evaluated left to right (later commands in th
 Choose **Files → New Studio song** and open **Studio tracks and destinations…** to assign each of its 1–8 tracks to **Internal instruments** or **USB MIDI**. See [Studio instruments](MANUAL.md#studio-internal-instruments).
 
 - Internal patches/samples live in the shared instrument bank; USB bank, program and CC bindings stay on the track. Track insert pedals do not process USB MIDI tracks.
+- Editing local gain, pan, sends, inserts or parameter assignments keeps the USB transport running. Changing a USB destination or clock setting stops playback and releases active notes.
 - The internal audio engine drives the row clock and paces USB output against presentation time (not guaranteed sample-accurate on external receivers). A missing or failed route/clock halts both destinations. USB MIDI playback is Android-only.
 
 ## Lifecycle & reliability notes

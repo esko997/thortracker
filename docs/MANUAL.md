@@ -27,17 +27,22 @@ Official APKs use the Thor Tracker release key (certificate SHA-256 `d12064692cb
 
 First launch opens the Game Boy demo **Thor Groove**; subsequent launches reopen your working document. Use **Menu → Files → New blank song** or **Load demo** to pick any [sound system](https://esko997.github.io/thortracker/systems/).
 
+For Android USB MIDI tracks, see [USB MIDI](USB_MIDI.md) and the [example Shuttle Control pitch, gate, modulation and clock setup](USB_MIDI.md#eurorack-example-with-endorphines-shuttle-control).
+
 ## Converting between systems
 
 **Menu → Files → Convert to system…** previews converting the current song to another system without modifying it until you choose **Apply conversion** and confirm the previous-project backup.
 
-- **Inspect before applying:** use **Read complete report** to review lane mappings, replacements, losses and blockers, or **Save report as .txt** to export it. Canceling leaves the song untouched; editing the song invalidates an open preview.
+- **Check what changes.** The preview counts dropped pitched notes once per stored pattern, including unused patterns and rows beyond the pattern length. **Go to first dropped note** takes you to the original cell if it appears in the arrangement. **Changes by cause** groups the details and gives the count and first affected position where available. In a group, choose **Go to first affected cell** to inspect it. A jump leaves the preview.
+- **Choose parts.** Lanes with content take priority over empty ones. If the destination has fewer lanes, open **Choose lanes to keep…**, mark the parts you need and choose **Update preview**. Remaining lanes fill automatically. Apply is blocked if the entire played arrangement would lose its pitched notes.
+- **Listen first.** In **Compare pattern A/B…**, choose **A · Original** or **B · Converted**. Each switch starts the selected pattern at the current row. It can retrigger notes. **Back** stops the comparison. Your editor selections, project and Undo history stay intact.
+- **Inspect the details.** Use **Read complete report** or **Save report as .txt…** to review every lane, replacement and warning. Canceling leaves the song untouched. An intervening edit invalidates the preview.
 - **What transfers:** arrangement, hidden rows, unused patterns and instrument identities transfer where the target supports them. Capacity overflow blocks Apply instead of truncating. Same-family upgrades (NES → expansions, WonderSwan → Color, OPN → OPNA, compatible Sega PSG) preserve compatible sound data.
 - **Cross-family approximations:** incompatible voices map to audible target presets (never empty sample/firmware banks). Pitch ranges, noise keys, effect columns, envelopes and microtuning accuracy can differ—review the report, listen and save under a new name.
 
 ## Steam Deck
 
-Thor Tracker runs natively on Steam Deck and x86_64 Linux with one view at a time. See [`deck/README.md`](../deck/README.md) for file locations, keyboard shortcuts and platform notes.
+Thor Tracker runs natively on Steam Deck and x86_64 Linux with one view at a time. On desktop, click a cell, drag across the grid to mark a block or use the wheel to move through rows. Right-click opens the menu or goes back one level. Click a menu item to choose it. See [`deck/README.md`](../deck/README.md) for file locations, keyboard shortcuts and platform notes.
 
 1. In **Desktop Mode**, download `thor-tracker-<version>-x86_64.AppImage` from [Releases](https://github.com/esko997/thortracker/releases) (e.g. into `~/Applications`).
 2. Make it executable and symlink a stable name so Steam's shortcut survives upgrades:
@@ -83,10 +88,11 @@ Themes apply immediately across both displays and save as a workspace preference
 
 ## View zoom
 
-**Menu → Focused view zoom** sets the focused view to **75%, 100%, 125% or 150%** (plus **Reset to 100%**). Menus and shell touch targets stay at normal physical size.
+Open **Menu → Focused view zoom** for the current pane. Menus and shell touch targets keep their own sizing.
 
-- **Cartridge:** renders on an integer-scaled pixel canvas (at least 320×240 canvas pixels). **75%** drops one integer scale step to show more channels and rows; **125%** and **150%** draw as 100%.
-- **Classic looks:** scales text and grid cells up or down directly.
+- **Cartridge** shows the pixel scale that fits the window. A second choice appears only when it changes the scale. In Pattern the preview also shows visible rows and lanes. A 640×456 window can use a 320×228 grid at 2×. Other editors still aim for at least 320×240.
+- In **Pattern inspector**, choose **Auto**, **Hide** or **Show**. Show requires room for the inspector and an editable lane. **Hide pattern hints** frees the bottom strip until a status message needs it.
+- **Classic looks** scale text and grid cells to 75%, 100%, 125% or 150%.
 
 Zoom is a per-pane workspace preference (saved across restarts and display swaps; single-view on Linux). **Zoom in**, **Zoom out** and **Reset view zoom** can be bound in **Menu → Controls** (unbound by default).
 
@@ -101,7 +107,7 @@ Zoom is a per-pane workspace preference (saved across restarts and display swaps
 4. **Arrange:** open Song (**R2+A**). Use **Repeat** to reuse a pattern, **Clone** for an independent copy, or **New** for a blank one. Set **Loop here** and use **Menu → Play from song start** to hear the full arrangement. See [Song view](#song-view-arrangement-loop-point-and-parked-orders).
 5. **Save and export:** save your editable master with **Menu → Files → Save as…** (`.thor`). Check **Help → Check** for errors, then export a system format or **Export .wav…**.
 
-Default physical bindings are shown above; check **Menu → Controls** for active mappings. On Android, use the touch **Menu** drawer, tap editors directly, or use the on-screen controller dock. See [Views and displays](#views-and-displays).
+Default physical bindings are shown above; check **Menu → Controls** for active mappings. On Android, tap **Menu** for app actions or the current view name for Navigation. Tap editors directly or use the on-screen controller dock. See [Views and displays](#views-and-displays).
 
 ## A quick tour
 
@@ -443,7 +449,7 @@ Open **Menu → Views / layout** (or Android toolbar's **Pinned / Context**) for
 
 **Platform menus and touch:**
 
-- **Android:** persistent **Menu / Play** header opens the touch drawer (**Settings, controls and help** opens the full menu). An on-screen controller dock appears automatically when no physical controller is connected (targets primary display; tap **Select/L2/R2/L3** to latch/unlatch modifiers). **Select+Start** reveals/focuses the overlay toolbar (secondary display also has a top-centre pull handle that auto-hides after 6 s).
+- **Android** shows touch controls on the primary screen when a physical controller is absent. Both **Menu** buttons open the same app menu. Tap the adjacent view name for Navigation. Tap **Select/L2/R2/L3** to latch or release a modifier. On short, wide phones the controls move to the sides, leaving the middle for the editor. Connecting a controller hides the touch header, dock and toolbar handles.
 - **Steam Deck / Brick:** **Select+Start** (or Brick **Menu** / mapped back grip) opens the application menu directly; no overlay toolbar or touch dock.
 - **Hint bar:** always starts with **L2+R2 Views**, shows active controls and battery status (cyan charging, red ≤15%). Hold any modifier briefly with nothing pressed to show its full chord overlay.
 
@@ -503,7 +509,9 @@ Each channel shows note, instrument and system-specific effect columns; the insp
 1. Open Pattern (**R2+Up**). Move with **D-pad** (channels with **L1/R1**); hold **A+D-pad** to edit or tap **A** on an empty note to repeat the last note with the current entry instrument.
 2. Set auto-advance with **Menu → Entry step** (`Stay`, `1`, `2`, `4`, `8`, `16`), octave with **Select+L1/R1**, and audition with **X**.
 3. For piano-style entry, open **Keyboard** (**R2+Y**), toggle **Write** with **Y**, and enter notes (or **B** for OFF).
-4. **Blocks & rows:** hold **Y + D-pad** to mark a block; **Select+X / A / B** copies, pastes or cuts cells with instruments and **all** effect columns; **Select+Y** duplicates below; **Select+Up/Down** inserts/deletes rows in the selected channels.
+4. Hold **Y + D-pad** to mark a block. **Select+X / A / B** copies, pastes or cuts cells with instruments and all compatible effect columns. **Select+Y** duplicates below. **Select+Up/Down** inserts or deletes rows in the selected channels.
+   - When pasting into a different system or type of lane, the shortcut keeps notes and OFF. It substitutes the destination default for incompatible sounds and reports skipped commands and clipping. A skipped effect-only cell leaves the existing destination cell alone.
+   - After copying cells, **Menu → Paste options…** in Pattern offers notes and OFF only, matching effects and USB CC numbers, or raw values. Review the counts before choosing. Raw effects can have a different meaning or send hardware controls and require confirmation. Undo reverses the whole paste.
 5. **Clear & OFF:** **B** clears the focused field or block. On an empty note cell it writes **OFF** (on Game Boy, clear an existing effect first since OFF uses the effect slot). **L2+A / L2+B** undo/redo.
 6. **Transport:** **Start** plays from order row 00 or stops; **L2+Start** plays from cursor; **L2+Y** loops the current pattern; **Menu → Play from song start** plays from order 0.
 
@@ -617,10 +625,12 @@ Use **Menu → Files → Save / Save as…** to save editable **`.thor` projects
 - **Steam Deck / Linux:** in-app file browser starting in `~/ThorTracker`.
 - **Brick Hammer:** `/mnt/SDCARD/ThorTunez`.
 
-**Recovery is crash protection, not version history:**
+**Keep a named copy of work you want to retain.**
 
-- Working edits auto-save to app-private recovery after a brief delay (and on Android pause). This does **not** replace saving named `.thor` files.
-- Replacing a song saves one backup slot via **Menu → Files → Recover previous project** (overwritten on the next replacement).
+- Thor Tracker autosaves edits privately after a short delay, on Android pause and on desktop Quit. A clean, unchanged restore leaves the files alone. **Save as…** writes a self-contained, portable `.thor` file.
+- For Studio projects with recorded samples, autosave can reuse an unchanged sample bank. The current edit may be in `recovery.thor.edits` beside `recovery.thor` on Android, or `working.thor.edits` beside `working.thor` on Linux. Keep both files together when backing up private data. Use **Save as…** before downgrading to a version that cannot read the companion.
+- **Menu → Files → Recover previous project** restores the single backup slot. The next replacement backs up the outgoing song first. If that backup fails, the song and its Undo history stay open. If you edit during an Android Open or backup, repeat the request when ready.
+- When opening another file from Linux, choose **Resume working project**, **Back up and open** or **Quit**. A second window sharing the same recovery directory cannot autosave. Use **Save as…** to keep its edits.
 - Android quarantines unreadable recovery files intact and reports their path. Undo history is session-only and not saved in `.thor`. Back up projects before uninstalling or clearing app data. See [Project compatibility](#project-compatibility).
 
 ## Project compatibility
