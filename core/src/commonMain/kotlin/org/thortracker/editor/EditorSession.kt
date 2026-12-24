@@ -504,7 +504,9 @@ class EditorSession(initial: Song) {
     fun copyBlock(pattern: Int, block: Block) {
         val p = song.patterns[pattern]
         val b = clampBlock(pattern, block)
-        clipboard = Clip.Cells(List(b.width) { c -> p.tracks[b.firstChannel + c].subList(b.firstRow, b.lastRow + 1).toList() })
+        val lanes = b.firstChannel..b.lastChannel
+        clipboard = Clip.Cells(lanes.map { p.tracks[it].subList(b.firstRow, b.lastRow + 1).toList() },
+            lanes = lanes.map(song::clipboardLane))
         note("Copied ${b.width}×${b.height} cells")
     }
 
@@ -529,8 +531,7 @@ class EditorSession(initial: Song) {
     fun pasteCells(pattern: Int, channel: Int, row: Int): Block? {
         val clip = clipboard as? Clip.Cells ?: run { note("Clipboard holds no pattern cells"); return null }
         val b = pasteBlock(pattern, clip, channel, row) ?: return null
-        apply("Paste cells") { s -> s.withPattern(pattern, pasted(s.patterns[pattern], clip, b)) }
-        note("Pasted ${b.width}×${b.height} cells")
+        paste(pattern, clip, b, PasteMode.SAFE)
         return b
     }
 
@@ -543,10 +544,7 @@ class EditorSession(initial: Song) {
         val clip = clipboard as? Clip.Cells ?: run { note("Clipboard holds no pattern cells"); return null }
         val scale = clip.scale ?: return pasteCells(pattern, 0, 0)
         val b = Block(0, minOf(song.channelCount(), clip.width) - 1, 0, clip.height - 1)
-        apply("Paste pattern") { s ->
-            s.withPattern(pattern, pasted(s.patterns[pattern], clip, b).copy(scale = scale, length = clip.height))
-        }
-        note("Pasted pattern into ${hex2(pattern)}")
+        paste(pattern, clip, b, PasteMode.SAFE, scale)
         return b
     }
 
@@ -556,12 +554,41 @@ class EditorSession(initial: Song) {
         return if (lastC < channel || lastR < row) null else Block(channel, lastC, row, lastR)
     }
 
-    private fun pasted(p: Pattern, clip: Clip.Cells, b: Block): Pattern = p.copy(tracks = p.tracks.mapIndexed { c, track ->
-        if (c !in b.firstChannel..b.lastChannel) track
-        else track.mapIndexed { r, cell ->
-            if (r in b.firstRow..b.lastRow) normaliseCell(clip.tracks[c - b.firstChannel][r - b.firstRow], song.system, c) else cell
+    private fun paste(pattern: Int, clip: Clip.Cells, b: Block, mode: PasteMode, scale: Scale? = null) {
+        val plan = CellPaste(song, clip, b, mode)
+        val output = plan.preview(song.patterns[pattern])
+        val whole = scale != null
+        apply(if (whole) "Paste pattern" else "Paste cells") { s ->
+            s.withPattern(pattern, if (scale != null) output.copy(scale = scale, length = clip.height) else output)
         }
-    })
+        val message = if (whole) "Pasted pattern into ${hex2(pattern)}" else "Pasted ${b.width}×${b.height} cells"
+        note(plan.summary().ifEmpty { message })
+    }
+
+    /** Explicit alternatives for the Pattern menu. The shortcut always uses SAFE. */
+    internal fun pasteOptions(pattern: Int, channel: Int, row: Int) {
+        val clip = clipboard as? Clip.Cells ?: return
+        val block = pasteBlock(pattern, clip, channel, row) ?: return
+        val revision = documentVersion
+        fun commit(mode: PasteMode) {
+            if (revision != documentVersion || clip !== clipboard) note("Paste cancelled. Song or clipboard changed.")
+            else paste(pattern, clip, block, mode)
+        }
+        requestMenu { menu ->
+            val options = listOf(PasteMode.NOTES to "Notes and OFF", PasteMode.MATCH to "Match FX and USB CCs",
+                PasteMode.RAW to "Raw values…")
+            menu.menu("Paste ${block.width}×${block.height} cells", options.map { (mode, label) ->
+                val plan = CellPaste(song, clip, block, mode)
+                plan.preview(song.patterns[pattern])
+                listOf(label, plan.summary()).filter { it.isNotEmpty() }.joinToString(" · ") to {
+                    if (mode == PasteMode.RAW) {
+                        menu.menu("Raw FX can change meaning or send USB controls", listOf(
+                            "Cancel" to {}, "Paste raw values" to { commit(mode) }))
+                    } else commit(mode)
+                }
+            })
+        }
+    }
 
     /**
      * Repeats [block] directly below itself (clipped at the pattern end) without touching the
@@ -707,7 +734,7 @@ class EditorSession(initial: Song) {
     /** Copies a whole pattern's played rows, with its editor-only scale, to the cell clipboard. */
     fun copyPattern(pattern: Int) {
         val p = song.patterns[pattern]
-        clipboard = Clip.Cells(p.tracks.map { it.subList(0, p.length) }, p.scale)
+        clipboard = Clip.Cells(p.tracks.map { it.subList(0, p.length).toList() }, p.scale, p.tracks.indices.map(song::clipboardLane))
         note("Copied pattern ${hex2(pattern)}")
     }
 

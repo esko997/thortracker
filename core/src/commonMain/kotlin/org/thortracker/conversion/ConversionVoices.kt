@@ -109,29 +109,36 @@ internal object ConversionVoices {
         val available = target.channels.indices.filterNot { reserved(blank.sound, it) }.toMutableSet()
         val assigned = mutableMapOf<Int, Int>()
         val roles = source.system.channels.indices.map { sourceRole(source, it) }
-        // Noise-capable multifunction lanes are scarce: reserve them before ordinary wave voices.
-        for (ch in source.system.channels.indices.filter { roles[it] == ChannelKind.NOISE } +
-            source.system.channels.indices.filter { roles[it] != ChannelKind.NOISE }) {
-            val kind = roles[ch]
-            val to = available.firstOrNull {
-                if (kind == ChannelKind.NOISE) noiseCapable(blank.sound, it) else target.channels[it].kind == kind
-            } ?: continue
-            assigned[ch] = to
-            available.remove(to)
+        // Give each populated lane its chance at both passes before allocating silent lanes.
+        // Include unused patterns, hidden rows and commands without notes.
+        val (occupied, empty) = source.system.channels.indices.partition { ch ->
+            source.patterns.any { pattern -> pattern.tracks[ch].any { !it.isBlank } }
         }
-        for (ch in source.system.channels.indices) {
-            if (ch in assigned) continue
-            val tonal = roles[ch] != ChannelKind.NOISE && roles[ch] != ChannelKind.SAMPLE
-            val to = available.minByOrNull { lane ->
-                val dst = target.channels[lane]
-                when {
-                    tonal == dst.tonal -> 0
-                    dst.tonal -> 2
-                    else -> 3
-                }
-            } ?: continue
-            assigned[ch] = to
-            available.remove(to)
+        for (group in listOf(occupied, empty)) {
+            // Noise-capable multifunction lanes are scarce: reserve them before ordinary wave voices.
+            for (ch in group.filter { roles[it] == ChannelKind.NOISE } +
+                group.filter { roles[it] != ChannelKind.NOISE }) {
+                val kind = roles[ch]
+                val to = available.firstOrNull {
+                    if (kind == ChannelKind.NOISE) noiseCapable(blank.sound, it) else target.channels[it].kind == kind
+                } ?: continue
+                assigned[ch] = to
+                available.remove(to)
+            }
+            for (ch in group) {
+                if (ch in assigned) continue
+                val tonal = roles[ch] != ChannelKind.NOISE && roles[ch] != ChannelKind.SAMPLE
+                val to = available.minByOrNull { lane ->
+                    val dst = target.channels[lane]
+                    when {
+                        tonal == dst.tonal -> 0
+                        dst.tonal -> 2
+                        else -> 3
+                    }
+                } ?: continue
+                assigned[ch] = to
+                available.remove(to)
+            }
         }
         return assigned.entries.sortedBy { it.key }.map { ConversionLane(it.key, it.value) }
     }

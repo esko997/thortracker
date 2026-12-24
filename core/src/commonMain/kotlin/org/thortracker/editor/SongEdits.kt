@@ -75,7 +75,7 @@ data class Block(val firstChannel: Int, val lastChannel: Int, val firstRow: Int,
  * clips (sounds, wave tables).
  */
 interface Clip {
-    data class Cells(val tracks: List<List<Cell>>, val scale: Scale? = null) : Clip {
+    data class Cells(val tracks: List<List<Cell>>, val scale: Scale? = null, val lanes: List<ClipboardLane> = emptyList()) : Clip {
         val width: Int get() = tracks.size
         val height: Int get() = tracks.firstOrNull()?.size ?: 0
     }

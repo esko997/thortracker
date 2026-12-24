@@ -341,6 +341,12 @@ class AppMenus(
             add(PopupItem("Copy selection") { host.editAction(Action.COPY) })
             add(PopupItem("Cut selection") { host.editAction(Action.CUT) })
             add(PopupItem("Paste") { host.editAction(Action.PASTE) })
+            if (panes.focused.kind == ViewKind.PATTERN && session.clipboard is org.thortracker.editor.Clip.Cells) {
+                add(PopupItem("Paste options…") {
+                    val state = panes.focused
+                    session.pasteOptions(session.song.orders[state.order], state.channel, state.row)
+                })
+            }
             add(PopupItem("Duplicate") { host.editAction(Action.DUPLICATE) })
             add(PopupItem("Entry step", value = if (session.step == 0) "Stay" else "${session.step}") {
                 choose("Advance after note entry", listOf("Stay", "1 row", "2 rows", "4 rows", "8 rows", "16 rows")) {

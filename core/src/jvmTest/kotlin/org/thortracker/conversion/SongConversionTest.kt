@@ -30,6 +30,37 @@ class SongConversionTest {
         return put(song, 0, 0, 4, Cell(Cell.CUT))
     }
 
+    @Test fun emptyLanesCannotCrowdOutTheOnlyVoice() {
+        val source = put(Opl3System.blank(), 0, 8, 0, Cell(57, 1))
+        for (target in listOf(GbSystem, org.thortracker.system.opm.OpmSystem)) {
+            val result = SongConversion.preview(source, target)
+            assertTrue(result.canApply)
+            val converted = requireNotNull(result.song)
+            assertEquals(1, converted.patterns.single().tracks.count { it.first().note >= 0 })
+            assertTrue(converted.system.errors(converted).isEmpty())
+        }
+    }
+
+    @Test fun n163DemosKeepPopulatedLanesWhenConvertingToTwoVoices() {
+        for (count in 5..8) {
+            val source = org.thortracker.system.nes.NesN163System.of(count).demo()
+            val result = SongConversion.preview(source, TiaNtscSystem)
+            assertTrue(result.canApply)
+            assertEquals(143, requireNotNull(result.song).patterns.sumOf { p -> p.tracks.sumOf { t -> t.count { it.note >= 0 } } })
+        }
+    }
+
+    @Test fun hiddenCommandsAndUnarrangedPatternsParticipateInAllocation() {
+        val source = Opl3System.blank()
+        val hidden = put(source, 0, 8, 63, Cell(effect = 1, param = 2)).patterns.first().copy(length = 8)
+        val edited = source.copy(patterns = source.patterns + hidden)
+        val lanes = ConversionVoices.lanes(edited, TiaNtscSystem)
+        assertTrue(lanes.any { it.source == 8 })
+        val result = SongConversion.preview(edited, org.thortracker.system.opm.OpmSystem)
+        val destination = result.lanes.single { it.source == 8 }.target
+        assertTrue(requireNotNull(result.song).patterns.last().tracks[destination][63].hasEffect)
+    }
+
     @Test fun everyTargetReceivesAValidatedAudibleMelodyAndExplicitOff() {
         val source = melody()
         val original = ProjectCodec.encode(source)
@@ -104,7 +135,8 @@ class SongConversionTest {
     }
 
     @Test fun droppedLaneReportIncludesHiddenGlobalEffectsAndExactCoordinates() {
-        val sounding = melody(Opl3System)
+        // Both available voices must be in use for the command-only third lane to be dropped.
+        val sounding = put(melody(Opl3System), 0, 1, 0, Cell(57, 1))
         val short = sounding.copy(patterns = sounding.patterns.map { it.copy(length = 8) })
         val source = put(short, 0, 8, 63, Cell(effect = 15, param = 9))
         val result = SongConversion.preview(source, TiaNtscSystem)
