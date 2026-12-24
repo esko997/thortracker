@@ -135,11 +135,22 @@ class MidiAudio internal constructor(
     @Synchronized override fun update(song: Song) {
         val next = song.sound as? StudioSound
         val previous = submittedStudio
-        val routesChanged = next != null && (previous == null || next.tracks != previous.tracks || next.clock != previous.clock)
+        val routesChanged = next != null && (previous == null || next.clock != previous.clock ||
+            next.tracks.size != previous.tracks.size || next.tracks.indices.any { i ->
+                val a = next.tracks[i]
+                val b = previous.tracks[i]
+                // The internal strip, inserts, sends and patch controls follow the renderer.
+                a.target != b.target || a.midi.id != b.midi.id ||
+                    (a.target == StudioTarget.USB_MIDI && a.midi != b.midi)
+            })
         submittedStudio = next
         if (routesChanged) transportRequest.incrementAndGet()
         submit {
-            val soundChanged = if (next == null) this.song?.sound != song.sound else routesChanged
+            val soundChanged = if (next == null) {
+                val old = this.song?.sound as? MidiSound
+                val current = song.sound as MidiSound
+                old == null || old.clock != current.clock || old.tracks != current.tracks
+            } else routesChanged
             if (soundChanged) halt()
             this.song = song
             usb = next?.tracks?.filter { it.target == StudioTarget.USB_MIDI }?.map { it.midi } ?: (song.sound as MidiSound).tracks
@@ -293,8 +304,13 @@ class MidiAudio internal constructor(
         val final = mutableMapOf<Control, ControlWrite>()
         val units = rowTimeUnits(doc)
         var fraction = 0L
-        for (orderIndex in 0..order) {
-            val pattern = doc.orders[orderIndex]
+        val prefix = when (val sound = doc.sound) {
+            is StudioSound -> sound.previewPrefix
+            is MidiSound -> sound.previewPrefix
+            else -> emptyList()
+        }
+        for (orderIndex in -prefix.size..order) {
+            val pattern = if (orderIndex < 0) prefix[prefix.size + orderIndex] else doc.orders[orderIndex]
             val length = if (orderIndex == order) row else doc.patterns[pattern].length
             for (r in 0 until length) {
                 if (!currentRequest(request)) return null

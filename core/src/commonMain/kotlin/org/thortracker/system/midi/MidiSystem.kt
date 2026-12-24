@@ -28,7 +28,9 @@ data class MidiTrack(
 
 @Serializable
 data class MidiSound(val tracks: List<MidiTrack> = listOf(MidiTrack(1, 0)), val clock: Boolean = false,
-    val nextId: Int = 2) : SystemSound {
+    val nextId: Int = 2,
+    /** Played patterns before a temporary pattern loop. Used once for controller chase. */
+    @Transient val previewPrefix: List<Int> = emptyList()) : SystemSound {
     init {
         require(tracks.size in 1..64 && tracks.distinctBy { it.id }.size == tracks.size)
         require(tracks.all { it.id < nextId })
@@ -58,6 +60,11 @@ class MidiSystem(state: MidiSound) : TrackSystem(state.tracks) {
     override val soundSerializer = MidiSound.serializer()
     override val driverDescription = "Android USB MIDI 1.0"
     override fun blank() = Song(patterns = listOf(Pattern.blank(1)), orders = listOf(0), sound = MidiSound())
+    override fun patternLoop(song: Song, order: Int): Song {
+        val target = order.coerceIn(song.orders.indices)
+        val prefix = (0 until target).filterNot { it in song.parkedOrders }.map { song.orders[it] }
+        return super.patternLoop(song, target).copy(sound = (song.sound as MidiSound).copy(previewPrefix = prefix))
+    }
     companion object { const val ID = "android-usb-midi" }
 }
 

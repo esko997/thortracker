@@ -347,6 +347,51 @@ class MidiTimelineTest {
             assertEquals(0, audio.position().row)
         }
     }
+    @Test fun loopsChaseEarlierControlsOnceIgnoringParkedOrdersOnBothUsbPaths() {
+        val midi = MidiTrack(2, 4, "port")
+        val studio = StudioSound(listOf(StudioTrack(MidiTrack(1, 0)), StudioTrack(midi, StudioTarget.USB_MIDI)),
+            clock = true, nextId = 3)
+        for (mixed in listOf(false, true)) {
+            val clock = Clock()
+            val receiver = Receiver()
+            fun single(cell: Cell): Pattern {
+                val tracks = listOf(List(Songs.ROWS) { Cell.BLANK }, List(Songs.ROWS) { if (it == 0) cell else Cell.BLANK })
+                return Pattern(tracks = if (mixed) tracks else tracks.takeLast(1), length = 1)
+            }
+            val full = Song(patterns = listOf(single(Cell(effect = 9, param = 78)), single(Cell(effect = 9, param = 1)),
+                single(Cell(note = 48))), orders = listOf(0, 1, 2), parkedOrders = listOf(1),
+                sound = if (mixed) studio else MidiSound(listOf(midi), clock = true, nextId = 3))
+            val loop = full.system.patternLoop(full, 2)
+            val master = object : TrackerAudio {
+                override fun update(song: Song) {}
+                override fun play(order: Int, row: Int) {}
+                override fun stop() {}
+                override fun audition(channel: Int, note: Int, instrument: Int, detune: Int) {}
+                override fun releaseAudition() {}
+                override fun position() = PlaybackPosition(playing = true)
+                override fun error(): String? = null
+                override fun close() {}
+            }
+            val timeline = if (!mixed) null else StudioTimeline(master) { cursor, data ->
+                data[0] = cursor + 1
+                data[1] = 0
+                data[2] = 0
+                data[3] = (cursor + 1) * 125_000_000L
+                loop
+            }
+            MidiAudio(clock, { clock.now }, { _, _ -> receiver }, timeline) { fail(it) }.use { audio ->
+                audio.update(loop)
+                audio.play()
+                clock.advance(125_000_000)
+                val messages = receiver.trace.map { it.bytes }
+                assertEquals(listOf(listOf(0xb4, 1, 78)), messages.filter { it.take(2) == listOf(0xb4, 1) })
+                assertTrue(messages.indexOf(listOf(0xb4, 1, 78)) < messages.indexOf(listOf(0xfa)))
+                assertEquals(2, messages.count { it == listOf(0x94, 60, 100) })
+                assertEquals(7, messages.count { it == listOf(0xf8) })
+            }
+        }
+    }
+
     @Test fun mixedUsbWaitsForRenderedRowAndCancelsAtRouteChange() {
         val clock = Clock()
         val receiver = Receiver()
@@ -379,7 +424,15 @@ class MidiTimelineTest {
         MidiAudio(clock, { clock.now }, { _, _ -> receiver }, timeline) { failures += it }.use { audio ->
             audio.update(song); audio.play()
             clock.advance(39_999_999); assertTrue(receiver.trace.isEmpty())
+            clock.advance(40_000_000)
+            val mixed = state.copy(tracks = listOf(state.tracks[0].copy(gain = 89, pan = -20), state.tracks[1]))
+            audio.update(song.copy(sound = mixed))
+            assertTrue(playing)
+            assertTrue(audio.position().playing)
             clock.advance(189_999_999)
+            assertEquals(6, receiver.trace.count { it.bytes == listOf(0xf8) })
+            assertEquals(1, receiver.trace.count { it.bytes == listOf(0xfa) })
+            assertFalse(receiver.trace.any { it.bytes == listOf(0xfc) })
             assertEquals(listOf(Message(40_000_000, listOf(0x94, 60, 100))), receiver.trace.filter { it.bytes[0] shr 4 == 9 })
             clock.advance(190_000_000)
             assertEquals(Message(190_000_000, listOf(0x94, 61, 100)), receiver.trace.last())

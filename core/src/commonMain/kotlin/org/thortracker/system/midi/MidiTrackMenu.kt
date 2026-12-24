@@ -36,7 +36,7 @@ fun midiTrackMenu(session: EditorSession, menu: MenuContext, ports: List<Pair<St
     val clock = studio?.clock ?: requireNotNull(legacy).clock
     val count = song.system.channels.size
     val maxTracks = if (studio == null) 64 else StudioSound.MAX_TRACKS
-    menu.menu("${if (studio == null) "MIDI" else "Studio"} track ${track.id} of $count", buildList {
+    menu.menu("${if (studio == null) "MIDI" else "Studio"} track ${track.id} · $count active", buildList {
         if (count < maxTracks) add("Add track" to {
             session.apply("Add track") { if (studio != null) it.addStudioTrack() else it.addMidiTrack() }; Unit
         })
