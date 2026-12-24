@@ -72,10 +72,11 @@ class Platform(width: Int, height: Int, fullscreen: Boolean) {
                 }
                 SDL_EVENT_WINDOW_EXPOSED, SDL_EVENT_WINDOW_RESTORED -> app.invalidate()
                 SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP -> {
-                    if (e.button.button.toInt() == SDL_BUTTON_LEFT.toInt()) {
-                        pointer(e.button.x, e.button.y) { x, y ->
+                    when (e.button.button.toInt()) {
+                        SDL_BUTTON_LEFT.toInt() -> pointer(e.button.x, e.button.y) { x, y ->
                             if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) app.mouseDown(x, y) else app.mouseUp(x, y)
                         }
+                        SDL_BUTTON_RIGHT.toInt() -> if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) app.mouseMenu()
                     }
                 }
                 SDL_EVENT_MOUSE_MOTION -> if (app.pane.touchActive) {

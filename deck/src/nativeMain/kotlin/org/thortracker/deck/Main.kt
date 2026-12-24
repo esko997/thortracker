@@ -260,6 +260,14 @@ class DeckApp(private val platform: Platform, appDir: String, songPath: String?,
         } else if (!popups.isOpen) pane.touchUp(x, y)
     }
 
+    /** A secondary click opens the same actions as Menu, or backs out one popup at a time. */
+    fun mouseMenu() {
+        if (pane.touchActive || pressedPopup != null) return
+        wheelRemainder = 0f
+        if (popups.isOpen) popups.back() else menus.appMenu()
+        invalidate()
+    }
+
     fun mouseWheel(delta: Float) {
         if (!delta.isFinite() || pane.touchActive) return
         wheelRemainder = (wheelRemainder + delta).coerceIn(-16f, 16f)
