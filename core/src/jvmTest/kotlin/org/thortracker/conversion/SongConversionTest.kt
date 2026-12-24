@@ -50,6 +50,29 @@ class SongConversionTest {
         }
     }
 
+    @Test fun prioritiesCanKeepTheLeadAndDoNotDependOnSelectionOrder() {
+        val source = org.thortracker.system.nes.NesN163System.of(5).demo()
+        val result = SongConversion.preview(source, TiaNtscSystem, setOf(5, 3))
+        assertTrue(result.canApply)
+        assertEquals(result, SongConversion.preview(source, TiaNtscSystem, setOf(3, 5)))
+        assertEquals(setOf(3, 5), result.lanes.map { it.source }.toSet())
+        val notes = ConversionNotes(source, result.lanes)
+        assertEquals(295, notes.total)
+        assertEquals(117, notes.total - notes.dropped)
+        assertNotNull(notes.first?.order)
+    }
+
+    @Test fun hiddenOrEffectOnlyChoicesCannotEraseTheOnlyArrangedNotes() {
+        var source = put(Opl3System.blank(), 0, 8, 0, Cell(57, 1))
+        source = put(source, 0, 0, 0, Cell(effect = 15, param = 6))
+        source = put(source, 0, 1, 0, Cell(instrument = 1))
+        val blocked = SongConversion.preview(source, TiaNtscSystem, setOf(0, 1))
+        assertFalse(blocked.canApply)
+        assertTrue(blocked.issues.any { "No notes" in it.detail })
+        assertTrue(SongConversion.preview(source, TiaNtscSystem, setOf(8)).canApply)
+        assertTrue(SongConversion.preview(Opl3System.blank(), TiaNtscSystem).canApply)
+    }
+
     @Test fun hiddenCommandsAndUnarrangedPatternsParticipateInAllocation() {
         val source = Opl3System.blank()
         val hidden = put(source, 0, 8, 63, Cell(effect = 1, param = 2)).patterns.first().copy(length = 8)

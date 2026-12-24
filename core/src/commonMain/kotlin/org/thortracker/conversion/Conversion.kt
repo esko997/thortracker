@@ -7,7 +7,11 @@ import org.thortracker.system.EffectSpec
 import org.thortracker.system.SoundSystem
 
 enum class ConversionImpact { CHANGE, LOSS, BLOCKER }
-data class ConversionIssue(val impact: ConversionImpact, val location: String, val detail: String)
+enum class ConversionCause(val label: String) {
+    VALIDATION("Validation"), LANES("Unmapped lanes"), CONTENT("Dropped cells"), VOICES("Sounds and slots"),
+    PITCH("Pitch and key-on"), EFFECTS("Effects"), RELEASES("Note releases"), TIMING("Timing and order")
+}
+data class ConversionIssue(val cause: ConversionCause, val impact: ConversionImpact, val location: String, val detail: String)
 data class ConversionLane(val source: Int, val target: Int)
 data class ConversionResult(val song: Song?, val lanes: List<ConversionLane>, val issues: List<ConversionIssue>) {
     val canApply: Boolean get() = song != null && issues.none { it.impact == ConversionImpact.BLOCKER }
@@ -15,19 +19,19 @@ data class ConversionResult(val song: Song?, val lanes: List<ConversionLane>, va
 
 /** Pure conversion: the original document and its immutable sound resources are never edited. */
 object SongConversion {
-    fun preview(source: Song, target: SoundSystem): ConversionResult {
+    fun preview(source: Song, target: SoundSystem, preferred: Set<Int> = emptySet()): ConversionResult {
         if (source.system.id == target.id) return ConversionResult(source,
             source.system.channels.indices.map { ConversionLane(it, it) }, emptyList())
         val issues = mutableListOf<ConversionIssue>()
-        fun block(location: String, detail: String) { issues += ConversionIssue(ConversionImpact.BLOCKER, location, detail) }
+        fun block(location: String, detail: String) { issues += ConversionIssue(ConversionCause.VALIDATION, ConversionImpact.BLOCKER, location, detail) }
         source.system.structuralErrors(source).forEach { block("Source", it) }
         if (issues.isNotEmpty()) return ConversionResult(null, emptyList(), issues)
-        val lanes = ConversionVoices.lanes(source, target)
+        val lanes = ConversionVoices.lanes(source, target, preferred)
         if (source.orders.size > target.maxOrders) block("Arrangement",
             "${source.orders.size} orders exceed ${target.name}'s ${target.maxOrders}-order capacity; no orders were removed.")
         for (channel in source.system.channels.indices.filter { ch -> lanes.none { it.source == ch } }) {
             val name = source.system.channels[channel].name
-            issues += ConversionIssue(ConversionImpact.LOSS, "Channel ${channel + 1}: $name", "No compatible destination lane; this entire lane is dropped.")
+            issues += ConversionIssue(ConversionCause.LANES, ConversionImpact.LOSS, "Channel ${channel + 1}: $name", "No compatible destination lane; this entire lane is dropped.")
             source.patterns.forEachIndexed { p, pattern -> pattern.tracks[channel].forEachIndexed { row, cell ->
                 if (!cell.isBlank) {
                     val parts = mutableListOf<String>()
@@ -38,10 +42,23 @@ object SongConversion {
                         val param = cell.effectParam(column)
                         if (code != 0 || param != 0) parts += "effect ${column + 1}: ${EffectSpec.charOf(code)}${param.toString(16).uppercase().padStart(2, '0')} (${source.system.describeEffect(source, channel, code, param)})"
                     }
-                    issues += ConversionIssue(ConversionImpact.LOSS, location(p, channel, row),
+                    issues += ConversionIssue(ConversionCause.CONTENT, ConversionImpact.LOSS, location(p, channel, row),
                         "Dropped lane content, including any song-wide control: ${parts.joinToString("; ")}.")
                 }
             } }
+        }
+        // A command-only or hidden lane can still displace the entire played melody.
+        // Never offer Apply in that case. A truly blank project remains convertible.
+        if (lanes.size < source.system.channels.size) {
+            val mapped = lanes.mapTo(mutableSetOf()) { it.source }
+            val live = source.orders.indices.filterNot { it in source.parkedOrders }.map { source.orders[it] }.distinct()
+            fun hasNotes(kept: Boolean) = live.any { p ->
+                val pattern = source.patterns[p]
+                pattern.tracks.indices.any { ch -> (ch in mapped) == kept &&
+                    (0 until pattern.length).any { row -> pattern.tracks[ch][row].note >= 0 } }
+            }
+            if (!hasNotes(true) && hasNotes(false))
+                block("Arrangement", "No notes from played orders would remain. Choose a lane with notes to keep.")
         }
         val voices = ConversionVoices.prepare(source, target, lanes, issues)
         if (issues.any { it.impact == ConversionImpact.BLOCKER }) return ConversionResult(null, lanes, issues)
@@ -102,7 +119,7 @@ object SongConversion {
         if (structural.isEmpty()) {
             target.errors(destination).distinct().forEach { block("Destination", it) }
             target.warnings(destination).distinct().forEach {
-                issues += ConversionIssue(ConversionImpact.CHANGE, "Destination warning", it)
+                issues += ConversionIssue(ConversionCause.VALIDATION, ConversionImpact.CHANGE, "Destination warning", it)
             }
         }
         return ConversionResult(if (issues.any { it.impact == ConversionImpact.BLOCKER }) null else destination, lanes, issues)
@@ -119,6 +136,11 @@ object SongConversion {
         appendLine(if (source.system.id == target.id) "Unchanged: same system." else if (result.canApply) "Ready to apply after explicit confirmation." else "BLOCKED: cannot apply.")
         appendLine("The source document remains unchanged until Apply. Cross-chip sound is not rendered-audio equivalence.")
         appendLine()
+        if (result.lanes.isNotEmpty()) {
+            val notes = ConversionNotes(source, result.lanes)
+            appendLine("Notes dropped: ${notes.dropped} of ${notes.total} stored notes (each pattern counted once, including hidden rows).")
+            appendLine()
+        }
         appendLine("Lane mapping")
         for (lane in result.lanes) appendLine("${lane.source + 1}: ${source.system.channels[lane.source].name} -> ${lane.target + 1}: ${target.channels[lane.target].name}")
         for (channel in target.channels.indices.filter { ch -> result.lanes.none { it.target == ch } })

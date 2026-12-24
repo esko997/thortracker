@@ -43,6 +43,38 @@ class Transport(private val session: EditorSession, private val host: Host = obj
     /** The loop was started only to hear a parked order (not by the loop control), so stopping playback ends it. */
     private var loopForParked = false
 
+    // While comparing a conversion, only the audio engine sees the alternate pattern.
+    // Keep the user's armed loop, document, selection and Undo history untouched.
+    private var comparisonOrder = -1
+
+    fun comparePattern(song: Song, order: Int, row: Int): Boolean {
+        val engine = audio
+        if (engine == null) { host.audioMissing(); return false }
+        if (order !in song.orders.indices || !host.mayPlay()) return false
+        val current = position()?.takeIf { it.playing && it.order == order }
+        val pattern = song.patterns[song.orders[order]]
+        val startRow = (current?.row ?: row).coerceIn(0, pattern.length - 1)
+        engine.stop()
+        comparisonOrder = order
+        engine.update(song.system.patternLoop(song, order))
+        requested = true
+        engine.play(0, startRow)
+        host.transportChanged(true)
+        return true
+    }
+
+    fun endComparison() {
+        if (comparisonOrder < 0) return
+        halt()
+        host.transportChanged(false)
+    }
+
+    private fun restoreComparison() {
+        if (comparisonOrder < 0) return
+        comparisonOrder = -1
+        audio?.update(heard(session.song))
+    }
+
     /** What the engine plays: the song, or only the looped order ([org.thortracker.system.SoundSystem.patternLoop]). */
     fun heard(song: Song): Song = if (loopOrder >= 0) song.system.patternLoop(song, loopOrder) else song
 
@@ -66,7 +98,8 @@ class Transport(private val session: EditorSession, private val host: Host = obj
      */
     fun position(): PlaybackPosition? = audio?.position()?.let {
         if (!it.playing && !it.pending) requested = false
-        if (loopOrder >= 0) it.copy(order = loopOrder, looping = true)
+        if (comparisonOrder >= 0) it.copy(order = comparisonOrder, looping = true)
+        else if (loopOrder >= 0) it.copy(order = loopOrder, looping = true)
         else if (session.song.parkedOrders.isEmpty()) it
         else {
             val order = documentOrder(session.song, it.order)
@@ -76,6 +109,7 @@ class Transport(private val session: EditorSession, private val host: Host = obj
 
     /** Call for every document change: the loop follows its pattern, and the engine gets the new song. */
     fun songChanged(song: Song) {
+        endComparison()
         if (loopOrder >= 0 && song.orders.getOrNull(loopOrder) != loopPattern) {
             val moved = Songs.nearestOrderPlaying(song.orders, loopPattern, loopOrder)
             loopOrder = if (moved >= 0) moved else loopOrder.coerceIn(0, song.orders.size - 1)
@@ -88,6 +122,7 @@ class Transport(private val session: EditorSession, private val host: Host = obj
     fun toggle(order: Int, row: Int) = if (requested) stop() else start(order, row)
 
     fun start(order: Int, row: Int) {
+        endComparison()
         val engine = audio ?: return host.audioMissing()
         if (!host.mayPlay()) return
         requested = true
@@ -111,6 +146,7 @@ class Transport(private val session: EditorSession, private val host: Host = obj
     }
 
     fun stop() {
+        if (comparisonOrder >= 0) return endComparison()
         requested = false
         audio?.stop()
         if (loopForParked) {
@@ -125,10 +161,12 @@ class Transport(private val session: EditorSession, private val host: Host = obj
     fun halt() {
         audio?.stop()
         requested = false
+        restoreComparison()
     }
 
     /** Call when replacing the whole project (New / Open): stops playback and clears any armed pattern loop. */
     fun songReplaced() {
+        comparisonOrder = -1
         requested = false
         loopOrder = -1
         loopPattern = -1
@@ -143,6 +181,7 @@ class Transport(private val session: EditorSession, private val host: Host = obj
      * from the same row (or stops, if the looped order is parked). Stopped, it only arms the loop for the next Play.
      */
     fun toggleLoop(activeOrder: Int) {
+        endComparison()
         val engine = audio ?: return host.audioMissing()
         val playing = requested
         val heardNow = position()

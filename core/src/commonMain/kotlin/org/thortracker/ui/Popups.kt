@@ -60,6 +60,8 @@ class PopupSpec(
     val capture: ((code: Int, down: Boolean) -> Unit)? = null,
     selected: Int = 0,
     val shortcuts: PopupShortcuts? = null,
+    /** End a temporary activity when leaving this menu, including Back or closing the entire stack. */
+    val onDismiss: (() -> Unit)? = null,
 ) {
     var selected = selected
     val entries: Int get() = items.size + if (text != null) 1 else 0
@@ -110,13 +112,13 @@ class Popups(private val layers: (Int) -> PopupView?, private val displays: () -
     /** Leaves the top popup, revealing the one underneath (or closing). */
     fun back() {
         if (stack.isEmpty()) return
-        stack.removeAt(stack.lastIndex)
+        stack.removeAt(stack.lastIndex).onDismiss?.invoke()
         render()
     }
 
     fun closeAll() {
         if (stack.isEmpty()) return
-        stack.clear()
+        while (stack.isNotEmpty()) stack.removeAt(stack.lastIndex).onDismiss?.invoke()
         render()
     }
 
@@ -158,7 +160,7 @@ class Popups(private val layers: (Int) -> PopupView?, private val displays: () -
         val depth = stack.size
         action()
         // A final choice closes everything; one that opened a popup keeps its menu as the Back target.
-        if (stack.size <= depth && stack.lastOrNull() === spec) stack.clear()
+        if (stack.size <= depth && stack.lastOrNull() === spec) return closeAll()
         render()
     }
 
