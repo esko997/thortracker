@@ -11,7 +11,7 @@ import org.thortracker.editor.Action
  * [org.thortracker.ui.cart.CartPopup], which is told everything this class is told. The state below is kept either
  * way, so changing the look with a popup open carries on with the same popup.
  */
-class DrawnPopup(private val ink: Ink) : PopupView {
+class DrawnPopup(private val ink: Ink, private val invalidate: () -> Unit = {}) : PopupView {
     var palette: Palette
         get() = ink.palette
         set(value) { ink.palette = value }
@@ -35,7 +35,7 @@ class DrawnPopup(private val ink: Ink) : PopupView {
 
     /**
      * For a host that draws only when asked: called once for each frame in which the Cartridge popup is still moving
-     * (its window opening, a chosen row flashing) and when popup state changes.
+     * (its window opening, a chosen row flashing). State changes use [invalidate] even in Basic.
      */
     var requestFrame: (() -> Unit)? = null
         set(value) { field = value; cartPopup?.requestFrame = value }
@@ -57,7 +57,7 @@ class DrawnPopup(private val ink: Ink) : PopupView {
     override val fieldFocused: Boolean get() = editing && spec?.text != null
 
     override fun show(spec: PopupSpec, hasParent: Boolean, popups: Popups) {
-        requestFrame?.invoke()
+        invalidate()
         cartPopup?.show(spec, hasParent, popups)
         if (spec !== this.spec) {
             scroll = 0f
@@ -72,27 +72,27 @@ class DrawnPopup(private val ink: Ink) : PopupView {
     }
 
     override fun hide() {
-        requestFrame?.invoke()
+        invalidate()
         cartPopup?.hide()
         spec = null; owner = null; editing = false
         messageText = null; messageLines = emptyList()
     }
 
     override fun select(entry: Int) {
-        requestFrame?.invoke()
+        invalidate()
         cartPopup?.select(entry)
         cursor = entry; editing = editing && entry == 0; revealCursor = true
     }
 
     override fun page(direction: Int) {
-        requestFrame?.invoke()
+        invalidate()
         cartPopup?.page(direction)
         scroll += direction * ink.dp(200f)
         revealCursor = false
     }
 
     override fun focusField() {
-        requestFrame?.invoke()
+        invalidate()
         cartPopup?.focusField()
         editing = spec?.text != null
     }

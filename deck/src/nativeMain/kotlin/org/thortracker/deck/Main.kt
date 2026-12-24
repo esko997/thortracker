@@ -97,7 +97,7 @@ class DeckApp(private val platform: Platform, appDir: String, songPath: String?,
     fun invalidate() { dirty = true }
     val pane = PaneView(session, panes.focused, density, SdlSurface(), clock = { platform.ticks().toLong() }, invalidate = ::invalidate)
     private val popupInk = org.thortracker.ui.Ink(density, pane.surface)
-    private val popup = DrawnPopup(popupInk)
+    private val popup = DrawnPopup(popupInk, ::invalidate)
     val popups = Popups({ if (it == 0) popup else null }, { listOf(0) })
     val input = HostInput()
     var running = true
