@@ -1,6 +1,21 @@
 # Thor Tracker verification — 2026-12-24
 
-## Working copies, MIDI and tracker editing (unreleased)
+## 1.4.0 — Compare patterns before converting a song
+
+Open **Menu → Files → Convert to system…** and choose **Compare pattern A/B…** to switch between the original and converted versions of a pattern. When a system has fewer voices, choose which lanes to keep, see how many notes would be lost and jump to the first affected cell. You can leave the preview without changing the song.
+
+- **Paste across systems.** The paste shortcut checks pitches, sounds and effect meanings. If no notes fit, it leaves the destination intact. A raw paste requires confirmation.
+- **Protect your work.** Linux asks whether to resume or back up the working project before opening a different file. Android keeps the current song open if the backup fails or the song changes during the operation.
+- **Keep the rack in sync.** Studio mix edits keep USB notes and clock running on Android. Starting a pattern loop restores prior controller values. The [USB MIDI guide](https://github.com/esko997/thortracker/blob/v1.4.0/docs/USB_MIDI.md#eurorack-example-with-endorphines-shuttle-control) includes a suggested Shuttle Control patch.
+- **Make room for editing.** Preview visible rows and lanes when zooming, adjust the Pattern inspector and hints, and use 2× Pattern zoom at 640×456. Android touch menus scroll more reliably. Game Boy and YM2612 sound controls show more detail about the underlying patch.
+- **Use a mouse on Linux.** Click to select, drag a block, scroll with the wheel and right-click for the menu.
+- **Reduce background work.** Idle Linux screens redraw less often. Studio autosaves can reuse unchanged sample data.
+
+**Before downgrading**, use **Save as…** to create a standalone project. When manually copying private Studio recovery data, keep the base file and its `.edits` companion together. Older builds only read the base.
+
+## Verification for 1.4.0
+
+The [final feature build](https://github.com/esko997/thortracker/actions/runs/51491908681) passed Android, Linux x86-64, Linux ARM64 and Brick checks. The expanded local run at `b100cdc` passed 2,734 core JVM tests and 44 Android host tests, checked 12,550 UI captures and matched 44 documentation images. On the packaged Linux build, pasting a pattern whose only note was on OPL3 FM 9 into the four-lane Controller Study project left both files byte-identical. The same operation on 1.3.5 erased 12 notes.
 
 The comparison starts at [1.3.5](https://github.com/esko997/thortracker/commit/fe6b295be9fb644f3e5874b3051808352c363e74).
 [Build 51477701448](https://github.com/esko997/thortracker/actions/runs/51477701448) passed the Android, JVM, Linux, ARM64 and Brick jobs on the intermediate branch revision `f66e275`. The x86-64 AppImage matched its SHA-256 sidecar (`ac486361e511dbdac6e5137a0b6d0eafe99e42b5863a3e0dbd8c86d404a3474f`).
