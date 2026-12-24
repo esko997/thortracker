@@ -391,6 +391,7 @@ class TouchShell(
             if (palette.cartridge) {
                 val k = pixels.scale()
                 pixels.place(drawerArt, width, height, k)
+                drawerScroll.computeScroll()
                 drawerArt.scroll = drawerScroll.scrollY / k
                 drawerArt.pressed = -1
                 drawerArt.focused = -1
