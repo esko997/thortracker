@@ -249,7 +249,7 @@ internal class CartPopup {
         val flashing = full && chosenAt != NEVER && now - chosenAt < FLASH_MS
         if (lingering && !flashing) { release(); return }
         val p = canvas(c)
-        p.begin(width.toInt(), height.toInt(), zoom, full, now, blinking = steady)
+        p.begin(width.toInt(), height.toInt(), zoom, full, now, blinking = steady, compactHeight = true)
         c.fillRect(0f, 0f, width, height, SCRIM)
 
         val l = layout
@@ -308,7 +308,7 @@ internal class CartPopup {
     fun prepare(c: Surface, width: Int, height: Int, basic: Boolean): Boolean {
         val s = shown ?: return false
         val p = canvas(c)
-        p.begin(width, height, zoom, !basic && requestFrame != null, clock.millis(), blinking = false)
+        p.begin(width, height, zoom, !basic && requestFrame != null, clock.millis(), blinking = false, compactHeight = true)
         settle(p, s)
         return true
     }

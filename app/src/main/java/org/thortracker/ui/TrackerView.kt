@@ -96,7 +96,7 @@ class TrackerView(context: Context, session: EditorSession, state: ViewState) : 
     /** The pane's canvas scale: [Px.begin]'s rule over the measured size and the view's zoom. */
     override val gridScale: Int
         get() = if (measuredWidth <= 0 || measuredHeight <= 0) 0 else CartShell.scale(measuredWidth, measuredHeight, state.zoom,
-            pattern = state.kind == org.thortracker.editor.ViewKind.PATTERN)
+            compactHeight = state.kind == org.thortracker.editor.ViewKind.PATTERN)
 
     override fun gridOrigin(out: IntArray) {
         val k = gridScale.coerceAtLeast(1)

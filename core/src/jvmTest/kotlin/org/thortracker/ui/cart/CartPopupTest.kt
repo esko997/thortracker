@@ -72,12 +72,12 @@ class CartPopupTest {
 
     /** A window and the canvas the popup lays over it. 640 by 400 needs the smaller scale step, which no host passes yet. */
     private class Size(val width: Int, val height: Int, val canvas: String, val zoom: PaneZoom = PaneZoom.NORMAL) {
-        fun px() = Px(RasterSurface(1, 1)).also { it.begin(width, height, zoom, full = false, nowMs = 0) }
+        fun px() = Px(RasterSurface(1, 1)).also { it.begin(width, height, zoom, full = false, nowMs = 0, compactHeight = true) }
     }
 
     /** The colour of canvas pixel ([x], [y]) in the picture the rig drew. */
     private fun CartPopupRig.pixel(x: Int, y: Int): Int {
-        val p = Px(RasterSurface(1, 1)).also { it.begin(width, height, cart.zoom, full = false, nowMs = 0) }
+        val p = Px(RasterSurface(1, 1)).also { it.begin(width, height, cart.zoom, full = false, nowMs = 0, compactHeight = true) }
         return (surface as RasterSurface).image.getRGB(p.px(x).toInt() + p.k / 2, p.py(y).toInt() + p.k / 2)
     }
 
@@ -111,7 +111,7 @@ class CartPopupTest {
             "confirm" to { it.menus.confirmReplace { } },
             "about" to { it.menus.about() },
         )
-        for (size in sizes) for ((name, open) in menus) {
+        for (size in sizes + Size(640, 456, "320x228")) for ((name, open) in menus) {
             val canvas = size.canvas
             val r = rig(size)
             open(r)
@@ -469,7 +469,7 @@ class CartPopupTest {
         r.menus.showControls()
         r.settle()
         val l = r.cart.layout
-        val p = Px(RasterSurface(1, 1)).also { it.begin(r.width, r.height, PaneZoom.NORMAL, full = false, nowMs = 0) }
+        val p = Px(RasterSurface(1, 1)).also { it.begin(r.width, r.height, PaneZoom.NORMAL, full = false, nowMs = 0, compactHeight = true) }
         r.popups.handleKey(Keys.BUTTON_R1, true, 0)
         r.settle()
         val scroll = r.cart.scrolled

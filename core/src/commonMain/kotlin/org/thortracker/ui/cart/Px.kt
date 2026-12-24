@@ -115,11 +115,11 @@ class Px(private val c: Surface) {
 
     /**
      * Lays the canvas out for a pane of [width] by [height] physical pixels. The scale is the largest that still
-     * fits the current view. Pattern can fit a slightly shorter canvas. See [CartShell.scale].
+     * fits the current view. Pattern and popups can fit a slightly shorter canvas. See [CartShell.scale].
      */
     fun begin(width: Int, height: Int, zoom: PaneZoom, full: Boolean, nowMs: Long,
-              blinking: Boolean = true, pattern: Boolean = false) {
-        val scale = CartShell.scale(width, height, zoom, pattern)
+              blinking: Boolean = true, compactHeight: Boolean = false) {
+        val scale = CartShell.scale(width, height, zoom, compactHeight)
         k = scale
         w = width / scale
         h = height / scale

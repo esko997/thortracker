@@ -518,7 +518,7 @@ class PaneView(
         // stops a while after the last input and rests in its tight state, so an idle screen costs nothing.
         val blinking = wake == null || motion.frameTime < blinkUntil
         px.begin(width, height, state.zoom, full = !ink.palette.basic && motion.scale > 0f, nowMs = motion.frameTime, blinking = blinking,
-            pattern = state.kind == ViewKind.PATTERN)
+            compactHeight = state.kind == ViewKind.PATTERN)
         controller.normalise()
         cartArea.set(0f, 0f, width.toFloat(), px.py(cartBottom))
         painter().draw(surface, cartArea)
