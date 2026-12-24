@@ -118,6 +118,7 @@ internal class GbCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
 
     private var mIns: GbInstrument? = null
     private var mSubject = -1
+    private val guide = GbRegisterGuide()
     private var mNote = -1
     private var mWaves: List<List<Int>>? = null
     private var mUsed = -1
@@ -212,6 +213,7 @@ internal class GbCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         lane = Cart.lane(maxOf(0, song.firstChannelOf(kind)))
         chrome.begin(p, bottom)
         refresh(p, ins, kind, listenNote, friendly)
+        guide.frame(st, ins, motion, p.full)
         val held = ctl.editHeld || drag.target != null
         val focus = when {
             st.instField == -1 -> CartSound.FOCUS_TAB
@@ -287,7 +289,9 @@ internal class GbCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         if (ins !== noteIns || control != noteControl) {
             noteIns = ins
             noteControl = control
-            note = GbMusicalMacros.note(ins, control).uppercase()
+            // The exact patch and any custom shape are already in the description below the keys.
+            note = if (kind != GbBank.WAVE && control == 1 || kind == GbBank.PULSE && control == 0) ""
+                else GbMusicalMacros.note(ins, control).uppercase()
         }
     }
 
@@ -597,6 +601,7 @@ internal class GbCartSoundPainter(v: PaneView) : CartPainter(v), CartSound.SlotA
         }
         val i = field - 2
         val q = PARAMS[kind.ordinal][i]
+        if (guide.highlights(i)) p.rect(x, y + 1, 2, h - 2, Cart.GOLD)
         val flash = flashing(p, paramFlash[i])
         val valueColour = if (flash) Cart.WHITE else if (focus) Cart.BONE else Cart.FOG
         p.text(PARAM_LABEL[kind.ordinal][i], x + 10, ty, labelColour)

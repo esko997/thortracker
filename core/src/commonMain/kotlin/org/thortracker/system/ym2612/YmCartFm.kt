@@ -976,7 +976,7 @@ internal class YmCartFm(host: YmCartSoundPainter) : YmCartPart(host) {
         // Every choice is made on the voice as it was at touch-down, so sliding back restores it exactly.
         val next = YmSoundMacros.apply(CONTROL[t.control], t.original, valueAt(t, x))
         if (next == t.expected || (t.expected == null && next === t.original)) return
-        if (session.setYmInstrument(t.slot, next, CONTROL_EDIT[t.control])) YmSoundFace.heard(ctl)
+        if (session.setYmInstrument(t.slot, next, CONTROL_EDIT[t.control])) YmSoundFace.heard(ctl, t.expected ?: t.original)
         t.expected = song.ymInstrument(t.slot) as? YmFmInstrument
     }
 

@@ -297,7 +297,7 @@ internal class YmSoundPainter(v: PaneView) : Painter(v) {
         val value = PanelWidgets.railValue(x, target.left, target.right, 0, target.control.maximum)
         val next = YmSoundMacros.apply(target.control, target.original, value)
         if (next == target.expected || (target.expected == null && next === target.original)) return
-        if (session.setYmInstrument(target.slot, next, editLabels[target.control.ordinal])) YmSoundFace.heard(ctl)
+        if (session.setYmInstrument(target.slot, next, editLabels[target.control.ordinal])) YmSoundFace.heard(ctl, target.expected ?: target.original)
         target.expected = session.song.ymInstrument(target.slot) as? YmFmInstrument
     }
 

@@ -14,6 +14,53 @@ class GbPulseMacrosTest {
         wave = 11, waveVolume = 3, noiseWidth = 1,
     )
 
+    @Test fun reedyNamesTheActualRegisterAndCustomExplainsTheMismatch() {
+        for ((raw, duty) in listOf(1 to 25, 3 to 75)) {
+            val patch = advanced.copy(duty = raw)
+            assertEquals("Reedy · $duty% duty", GbMusicalMacros.note(patch, 0))
+            assertEquals("Reedy · $duty% duty.", GbCartWords.state(patch, 0))
+            assertSame(patch, GbPulseMacros.apply(GbPulseControl.CHARACTER, patch, 1))
+        }
+        assertTrue("gate" in GbCartWords.state(advanced, 1))
+        assertTrue("volume 3" in GbCartWords.state(advanced.copy(lengthEnabled = false), 1))
+        assertTrue("volume 12" in GbCartWords.state(advanced.copy(envelopePace = 0), 1))
+    }
+
+    @Test fun theFocusedMacroHighlightsOnlyItsRegistersThenSettles() {
+        val state = org.thortracker.editor.ViewState(instField = 2)
+        var time = 100L
+        var frames = 0
+        val motion = org.thortracker.ui.Motion({ time }, { frames++ })
+        val guide = GbRegisterGuide()
+        fun frame(advancedFace: Boolean, animate: Boolean = true) {
+            state.gbPanel.advanced = advancedFace
+            motion.beginFrame()
+            guide.frame(state, advanced, motion, animate)
+        }
+        frame(false)
+        state.instField = -1
+        frame(false)
+        frame(true)
+        assertTrue(guide.highlights(0))
+        assertFalse(guide.highlights(1))
+        assertEquals(-1, state.instField)
+        time += 900
+        frame(true)
+        assertFalse(guide.highlights(0))
+        val after = frames
+        state.instField = 5
+        frame(false)
+        frame(true, false)
+        assertEquals(after, frames)
+        frame(false)
+        frame(true)
+        assertTrue((6..8).all(guide::highlights))
+        assertFalse(guide.highlights(0))
+        state.instrument++
+        frame(true)
+        assertFalse(guide.highlights(6))
+    }
+
     private fun choose(control: GbPulseControl, index: Int, source: GbInstrument = advanced): GbInstrument =
         GbPulseMacros.apply(control, source, index)
 

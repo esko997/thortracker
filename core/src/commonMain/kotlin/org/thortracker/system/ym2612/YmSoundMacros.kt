@@ -78,6 +78,27 @@ internal object YmSoundMacros {
         }
     }
 
+    /** Report only real operator changes, including a modulator that hit its limit before its peers. */
+    fun operatorChanges(before: YmFmInstrument, after: YmFmInstrument): String? {
+        if (before === after) return null
+        val levels = before.operators.indices.any { before.operators[it].tl != after.operators[it].tl }
+        val ratios = before.operators.indices.any { before.operators[it].mul != after.operators[it].mul }
+        if (!levels && !ratios) return null
+        return buildString {
+            if (levels) {
+                append("TL")
+                for (i in before.operators.indices) if (before.operators[i].tl != after.operators[i].tl)
+                    append(" OP${i + 1}=${after.operators[i].tl}")
+            }
+            if (ratios) {
+                if (levels) append(" · ")
+                append("MUL")
+                for (i in before.operators.indices) if (before.operators[i].mul != after.operators[i].mul)
+                    append(" OP${i + 1}=${after.operators[i].mul}")
+            }
+        }
+    }
+
     fun step(control: YmSoundControl, ins: YmFmInstrument, delta: Int): YmFmInstrument {
         if (delta == 0) return ins
         val old = value(control, ins)

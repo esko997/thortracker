@@ -85,6 +85,7 @@ internal class SoundPainter(v: PaneView) : Painter(v) {
     private var usageSong: Song? = null
     private val usage = IntArray(GbBank.entries.size * SLOTS)
     private val usageCounted = HashSet<Int>()
+    private val guide = GbRegisterGuide()
     private var registerSound: GbInstrument? = null
     private var registerBytes = ByteArray(0)
 
@@ -92,6 +93,7 @@ internal class SoundPainter(v: PaneView) : Painter(v) {
         val s = song
         val kind = GbSoundView.kind(st)
         val ins = s.bank(kind).getOrNull(st.instrument - 1) ?: return
+        guide.frame(st, ins, motion, motion.scale > 0f)
         val u = ink.unit
         val locked = if (st.lockedSubject >= 0) "  locked" else ""
         val top = header(c, area, "Sound ${hex2(st.instrument)}", "${bankName(kind)} bank$locked  ${usageText(kind, st.instrument)}")
@@ -390,6 +392,7 @@ internal class SoundPainter(v: PaneView) : Painter(v) {
         if (sel) ink.rect(c, l - u * 0.4f, y, r + u * 0.4f, y + h, ink.palette.CURSOR_FILL)
         val labelW = minOf(u * 6.4f, (r - l) * 0.3f)
         val cx0 = l + labelW
+        if (guide.highlights(field - 2)) ink.rect(c, cx0 - u * 0.25f, y + 1, cx0 - u * 0.05f, y + h - 1, col)
         val label = if (field == 1) "Name" else params[field - 2].label
         ink.label(c, ink.fit(label, labelW - u * 0.3f, u, sel), l, y, h, if (sel) ink.palette.TEXT else ink.palette.DIM, sel)
         if (field == 1) {
