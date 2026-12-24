@@ -46,6 +46,20 @@ class Transport(private val session: EditorSession, private val host: Host = obj
     /** What the engine plays: the song, or only the looped order ([org.thortracker.system.SoundSystem.patternLoop]). */
     fun heard(song: Song): Song = if (loopOrder >= 0) song.system.patternLoop(song, loopOrder) else song
 
+    // Song snapshots are immutable. Only the number and indices of parked orders affect this mapping.
+    private var orderCount = -1
+    private var parked = emptyList<Int>()
+    private var played = emptyList<Int>()
+
+    private fun documentOrder(song: Song, index: Int): Int {
+        if (orderCount != song.orders.size || parked != song.parkedOrders) {
+            orderCount = song.orders.size
+            parked = song.parkedOrders
+            played = Songs.playedOrders(song)
+        }
+        return played.getOrElse(index) { index }
+    }
+
     /**
      * The engine's position in document terms: while looping, its single order is [loopOrder]; otherwise it counts
      * played orders only, so parked ones are skipped when mapping back ([Songs.playedOrders]).
@@ -53,7 +67,11 @@ class Transport(private val session: EditorSession, private val host: Host = obj
     fun position(): PlaybackPosition? = audio?.position()?.let {
         if (!it.playing && !it.pending) requested = false
         if (loopOrder >= 0) it.copy(order = loopOrder, looping = true)
-        else it.copy(order = Songs.playedOrders(session.song).getOrElse(it.order) { _ -> it.order })
+        else if (session.song.parkedOrders.isEmpty()) it
+        else {
+            val order = documentOrder(session.song, it.order)
+            if (order == it.order) it else it.copy(order = order)
+        }
     }
 
     /** Call for every document change: the loop follows its pattern, and the engine gets the new song. */

@@ -94,6 +94,27 @@ class WorkspaceTransportTest {
         return Triple(session, t, audio)
     }
 
+    @Test fun playheadMappingTracksParkedEditsAndArrangementSizeDuringPlayback() {
+        val (session, transport, audio) = transport()
+        transport.start(0, 0)
+        audio.heardOrder = 1
+        fun order() = requireNotNull(transport.position()).order
+        assertEquals(1, order())
+        session.apply("Park") { it.copy(parkedOrders = listOf(1)) }
+        repeat(3) { assertEquals(2, order()) }
+        session.apply("Move parked order") { it.copy(parkedOrders = listOf(3)) }
+        assertEquals(1, order())
+        session.apply("Append") { it.copy(orders = it.orders + 0) }
+        audio.heardOrder = 4
+        assertEquals(5, order())
+        transport.toggleLoop(1)
+        assertEquals(1, order())
+        transport.toggleLoop(1)
+        session.apply("Unpark") { it.copy(parkedOrders = emptyList()) }
+        audio.heardOrder = 4
+        assertEquals(4, order())
+    }
+
     /** Deterministic control queue and callback boundaries: no clock, sleeping, or native device. */
     private class DeferredAudio : TrackerAudio {
         val commands = mutableListOf<Boolean>()
