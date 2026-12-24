@@ -83,7 +83,9 @@ object Files {
 
     /** Commits only if [fill] reports a complete source and every write succeeds. */
     private fun write(path: String, sync: Boolean = false, fill: ((ByteArray, Int) -> Unit) -> Boolean): Boolean {
-        val tmp = "$path.tmp"
+        // A second window may save a named project or preference at the same time.
+        // Never truncate or rename another process's in-progress temporary file.
+        val tmp = "$path.${platform.posix.getpid()}.tmp"
         val f = fopen(tmp, "wb") ?: return false
         var ok = false
         var written = true

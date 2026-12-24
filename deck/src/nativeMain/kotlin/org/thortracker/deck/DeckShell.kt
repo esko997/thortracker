@@ -163,7 +163,7 @@ class DeckShell(
         }
         val version = session.documentVersion
         popups.show(PopupSpec("Open another project?",
-            message = "Resume “${recovered.title}” or save it as the previous project before opening “${incoming.title}”. " +
+            message = "Resume \"${recovered.title}\" or back it up before opening \"${incoming.title}\". " +
                 "Opening replaces the previous backup.",
             items = listOf(
                 PopupItem("Resume working project") {},
