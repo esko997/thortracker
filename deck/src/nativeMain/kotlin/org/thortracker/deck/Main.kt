@@ -15,7 +15,6 @@ import org.thortracker.editor.patternAt
 import org.thortracker.input.Control
 import org.thortracker.input.Keymap
 import org.thortracker.input.Keys
-import org.thortracker.model.Song
 import org.thortracker.model.Songs
 import org.thortracker.audio.WavExport
 import org.thortracker.system.ay.AyVgm
@@ -75,11 +74,7 @@ fun main(args: Array<String>) {
     SmsExport.renderer = DeckSmsVgm
     WavExport.renderer = DeckWav
     try {
-        val requested = songPath?.let { path -> runCatching {
-            Files.readProject(path)
-        } }
-        val app = DeckApp(platform, appDir, requested?.getOrNull(), density)
-        requested?.exceptionOrNull()?.let { app.shell.error("Project could not be opened: ${it.message}") }
+        val app = DeckApp(platform, appDir, songPath, density)
         try {
             app.script = ArrayDeque(script)
             app.run(quitAfterMs)
@@ -90,14 +85,17 @@ fun main(args: Array<String>) {
     }
 }
 
-class DeckApp(private val platform: Platform, appDir: String, opened: Song?, density: Float) {
+class DeckApp(private val platform: Platform, appDir: String, songPath: String?, density: Float) {
     val session = EditorSession(Songs.demo())
     /** One pane, shown full screen (the Deck's single-screen layout); view chords switch what it shows. */
     val panes = Workspace(listOf(ViewState(kind = ViewKind.PATTERN)))
     val audio = DeckAudio { platform.audioDriver }
     val transport = Transport(session).also { it.audio = audio }
     private val output get() = platform.output
-    val pane = PaneView(session, panes.focused, density, SdlSurface(), clock = { platform.ticks().toLong() }, invalidate = {})
+    private var dirty = true
+    private var wakeAt = ULong.MAX_VALUE
+    fun invalidate() { dirty = true }
+    val pane = PaneView(session, panes.focused, density, SdlSurface(), clock = { platform.ticks().toLong() }, invalidate = ::invalidate)
     private val popupInk = org.thortracker.ui.Ink(density, pane.surface)
     private val popup = DrawnPopup(popupInk)
     val popups = Popups({ if (it == 0) popup else null }, { listOf(0) })
@@ -118,6 +116,8 @@ class DeckApp(private val platform: Platform, appDir: String, opened: Song?, den
     private val auditionLoop = AuditionLoop()
 
     init {
+        pane.wake = { delay -> wakeAt = minOf(wakeAt, platform.ticks() + delay.coerceAtLeast(0).toULong()) }
+        popup.requestFrame = ::invalidate
         pane.keymap = shell.keymap
         input.keymap = shell.keymap
         popups.keys = shell.keymap
@@ -129,15 +129,15 @@ class DeckApp(private val platform: Platform, appDir: String, opened: Song?, den
         session.onAuditionSequence = { channel, steps, instrument, stepMillis -> auditionLoop.start(channel, steps, instrument, stepMillis, platform.ticks().toLong()) }
         session.onReleaseAudition = { auditionLoop.stop(); audio.releaseAudition() }
         session.onTransport = { start -> if (start) transport.start(session.selection.order, session.selection.row) else transport.stop() }
-        val recovered = shell.recovered()
-        val start = opened ?: recovered
-        if (start != null) { session.replaceSong(start); session.note(if (opened != null) "${start.title} opened" else "Recovered working project") }
         popups.onOpenChanged = { open -> input.resetStick(); if (open) pane.cancelInteraction() }
+        shell.start(songPath)
     }
 
     fun run(quitAfterMs: ULong?) {
         val start = platform.ticks()
         var frames = 0L
+        var nextFrame = 0uL
+        val quitAt = quitAfterMs?.let { start + it } ?: ULong.MAX_VALUE
         while (running) {
             platform.poll(this)
             val now = platform.ticks()
@@ -162,7 +162,7 @@ class DeckApp(private val platform: Platform, appDir: String, opened: Song?, den
             heldScript?.let { (codes, until) ->
                 if (now >= until) { codes.reversed().forEach { button(it, false) }; heldScript = null; println("released ${codes.joinToString("+")}: auditions=${audio.auditions} peak=${da_peak()}") }
             }
-            auditionLoop.advance(now.toLong()) { ch, note, ins -> audio.audition(ch, note, ins) }
+            val auditionAt = auditionLoop.advance(now.toLong()) { ch, note, ins -> audio.audition(ch, note, ins) }
             audio.error().let { if (it != lastAudioError) { lastAudioError = it; if (it != null) { RecentMessages.record("audio", it); session.note(it) } } }
             shell.pumpExport()
             shell.pumpTuningPacks()
@@ -173,18 +173,41 @@ class DeckApp(private val platform: Platform, appDir: String, opened: Song?, den
             pane.playback = transport.position() ?: PlaybackPosition()
             pane.heldModifiers = if (popups.isOpen) emptySet() else input.heldModifiers
             pane.layerUsed = input.layerUsed
-            pane.draw(output.width, output.height)
-            popupInk.palette = pane.palette
-            popup.draw(pane.surface, output.width.toFloat(), output.height.toFloat())
-            if (quitAfterMs != null && now - start > quitAfterMs) {
+            if (now >= wakeAt) { wakeAt = ULong.MAX_VALUE; invalidate() }
+            // A capture must draw the final frame even if nothing changed. SDL does
+            // not preserve the backbuffer after a present.
+            val capture = now >= quitAt
+            if (capture || (dirty && now >= nextFrame)) {
+                dirty = false // allow the painters to request another frame
+                pane.draw(output.width, output.height)
+                popupInk.palette = pane.palette
+                popup.draw(pane.surface, output.width.toFloat(), output.height.toFloat())
+                dd_flush()
+                if (!capture) platform.present()
+                frames++
+                nextFrame = now + 16u // also caps software and offscreen renderers without VSync
+            }
+            if (capture) {
                 running = false
                 println("audio: auditions=${audio.auditions} peak=${da_peak()}")
                 audio.diagnostics().forEach { (label, value) -> println("$label: $value") }
                 println("frames=$frames fps=${frames * 1000 / maxOf(1uL, now - start).toLong()} position=${transport.position()} popup=${popups.top?.title}")
                 println("screenshot: ${platform.screenshot()}")
             }
-            platform.present()
-            frames++
+            if (!running) break
+
+            // SDL returns immediately for input. Poll asynchronous work without
+            // drawing it, and never sleep past a script, hold or animation deadline.
+            val busy = transport.requested || pane.playback.pending || pane.playback.playing || shell.hasPendingWork
+            var deadline = now + if (busy) 8uL else 100uL
+            deadline = minOf(deadline, wakeAt, quitAt)
+            if (dirty) deadline = minOf(deadline, nextFrame)
+            if (repeatCode != 0) deadline = minOf(deadline, repeatAt)
+            if (script.isNotEmpty()) deadline = minOf(deadline, start + scriptAt)
+            heldScript?.let { deadline = minOf(deadline, it.second) }
+            if (auditionAt != null) deadline = minOf(deadline, auditionAt.toULong())
+            val after = platform.ticks()
+            if (deadline > after) platform.waitForInput((deadline - after).toInt())
         }
     }
 
@@ -210,10 +233,58 @@ class DeckApp(private val platform: Platform, appDir: String, opened: Song?, den
         pane.refresh()
     }
 
-    fun focusChanged() { repeatCode = 0; input.reset(); pane.cancelInteraction() }
-    fun type(text: String) = popup.type(text)
+    private var pressedPopup: org.thortracker.ui.PopupSpec? = null
+    private var pressedEntry = -1
+    private var wheelRemainder = 0f
+
+    fun mouseDown(x: Float, y: Float) {
+        if (popups.isOpen) {
+            pressedPopup = popups.top
+            pressedEntry = popup.hit(x, y)
+        } else if (!pane.touchActive) pane.touchDown(x, y, mouse = true)
+    }
+
+    fun mouseMove(x: Float, y: Float) {
+        if (!popups.isOpen && pane.touchActive) pane.touchMove(x, y)
+    }
+
+    fun mouseUp(x: Float, y: Float) {
+        val pressed = pressedPopup
+        pressedPopup = null
+        if (pressed != null) {
+            if (pressed === popups.top && pressedEntry == popup.hit(x, y)) {
+                if (pressedEntry == -2) popups.back()
+                else if (pressedEntry >= 0) popups.choose(pressedEntry)
+                invalidate()
+            }
+        } else if (!popups.isOpen) pane.touchUp(x, y)
+    }
+
+    fun mouseWheel(delta: Float) {
+        if (!delta.isFinite() || pane.touchActive) return
+        wheelRemainder = (wheelRemainder + delta).coerceIn(-16f, 16f)
+        val rows = wheelRemainder.toInt()
+        wheelRemainder -= rows
+        if (rows == 0) return
+        if (popups.isOpen) {
+            repeat(kotlin.math.abs(rows)) {
+                popups.handleKey(if (rows > 0) Keys.DPAD_DOWN else Keys.DPAD_UP, true, 0)
+            }
+            invalidate()
+        } else if (!input.layerUsed) pane.pagePatternRows(rows)
+    }
+
+    fun focusChanged() {
+        pressedPopup = null
+        wheelRemainder = 0f
+        repeatCode = 0
+        input.reset()
+        pane.cancelInteraction()
+    }
+    fun type(text: String) { popup.type(text); invalidate() }
     val fieldFocused: Boolean get() = popup.fieldFocused
     fun editText(code: Int) {
+        invalidate()
         when (code) {
             67 -> popup.erase() // Android DEL, used only by physical keyboard text entry.
             Keys.ENTER -> { popup.stopTyping(); popups.handleKey(Keys.ENTER, true, 0) }
@@ -238,6 +309,7 @@ class DeckApp(private val platform: Platform, appDir: String, opened: Song?, den
 
     /** The same layers as Android's MainActivity.routeKey: binding capture, popup, host controls, then the pane. */
     private fun route(code: Int, down: Boolean, repeat: Int) {
+        invalidate()
         popups.top?.capture?.let { capture ->
             // The capture takes the key, but the trigger edges above read [HostInput.heldModifiers]: keep them true, so
             // a trigger let go during the capture is released there too and never joins the chord.

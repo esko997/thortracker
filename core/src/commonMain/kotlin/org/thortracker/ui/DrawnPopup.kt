@@ -35,8 +35,7 @@ class DrawnPopup(private val ink: Ink) : PopupView {
 
     /**
      * For a host that draws only when asked: called once for each frame in which the Cartridge popup is still moving
-     * (its window opening, a chosen row flashing). A host that draws every frame, like the Deck and Brick, leaves it
-     * unset; the popup notices that it is being drawn frame after frame.
+     * (its window opening, a chosen row flashing) and when popup state changes.
      */
     var requestFrame: (() -> Unit)? = null
         set(value) { field = value; cartPopup?.requestFrame = value }
@@ -58,6 +57,7 @@ class DrawnPopup(private val ink: Ink) : PopupView {
     override val fieldFocused: Boolean get() = editing && spec?.text != null
 
     override fun show(spec: PopupSpec, hasParent: Boolean, popups: Popups) {
+        requestFrame?.invoke()
         cartPopup?.show(spec, hasParent, popups)
         if (spec !== this.spec) {
             scroll = 0f
@@ -72,23 +72,27 @@ class DrawnPopup(private val ink: Ink) : PopupView {
     }
 
     override fun hide() {
+        requestFrame?.invoke()
         cartPopup?.hide()
         spec = null; owner = null; editing = false
         messageText = null; messageLines = emptyList()
     }
 
     override fun select(entry: Int) {
+        requestFrame?.invoke()
         cartPopup?.select(entry)
         cursor = entry; editing = editing && entry == 0; revealCursor = true
     }
 
     override fun page(direction: Int) {
+        requestFrame?.invoke()
         cartPopup?.page(direction)
         scroll += direction * ink.dp(200f)
         revealCursor = false
     }
 
     override fun focusField() {
+        requestFrame?.invoke()
         cartPopup?.focusField()
         editing = spec?.text != null
     }

@@ -41,6 +41,8 @@ static void flush(SDL_Texture* tex) {
     nv = ni = 0;
 }
 
+void dd_flush(void) { flush(NULL); }
+
 static int vert(float x, float y, DrawColor c, float u, float v) {
     verts[nv].position.x = x; verts[nv].position.y = y;
     verts[nv].color = c;
@@ -61,8 +63,9 @@ static void quad(float x0, float y0, float x1, float y1, float x2, float y2, flo
 
 void dd_fill_rect(float l, float t, float r, float b, uint32_t argb) {
     if (r <= l || b <= t) return;
+    // Consecutive Cartridge pixels share the untextured geometry buffer. room()
+    // drains full buffers. Text and presentation are explicit batch boundaries.
     quad(l, t, r, t, r, b, l, b, fcolor(argb));
-    flush(NULL);
 }
 
 #define CORNER_STEPS 6
@@ -222,6 +225,7 @@ int dd_init(void* sdl_renderer, const char* font_dir) {
 }
 
 void dd_close(void) {
+    dd_flush();
     if (atlas) SDL_DestroyTexture(atlas);
     atlas = NULL;
     for (int i = 0; i < F_COUNT; i++) { free(font_data[i]); font_data[i] = NULL; }
@@ -243,6 +247,8 @@ static int find_glyph(int font, int cp, int* glyph) {
 static float scale_of(int font, float size) { return stbtt_ScaleForMappingEmToPixels(&fonts[font], size); }
 
 static void atlas_reset(void) {
+    // Submit the outstanding glyphs before their atlas coordinates can be reused.
+    flush(atlas);
     memset(cache, 0, sizeof cache);
     shelf_x = shelf_y = shelf_h = 0;
 }
@@ -332,5 +338,6 @@ float dd_text_center(int face, int bold, float size) {
 }
 
 void dd_text(int face, int bold, float size, const char* utf8, float x, float baseline, uint32_t argb) {
+    dd_flush();
     layout(face, bold, size, utf8, x, baseline, argb, 1);
 }

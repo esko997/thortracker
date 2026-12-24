@@ -403,6 +403,7 @@ class PaneView(
         val p = activePainter ?: return
         activePainter = null
         input { end(p) }
+        mouseSelection = false
         if (notify) onTouchEnded?.invoke()
     }
 
@@ -592,13 +593,32 @@ class PaneView(
         const val EARLY_WAKE_MS = 32L
     }
 
-    /** Touch start at pane coordinates; true when the pane takes the gesture. */
-    fun touchDown(x: Float, y: Float): Boolean {
+    /** A desktop mouse selects a block on the grid. A touch drag still scrolls. */
+    internal var mouseSelection = false
+        private set
+
+    internal fun publishGridPosition(anchor: Boolean) {
+        if (mouseSelection) {
+            if (anchor) {
+                state.markOrder = state.order
+                state.markChannel = state.channel
+                state.markRow = state.row
+            }
+            state.mark = state.markChannel != state.channel || state.markRow != state.row
+        }
+        touchScrolled = false
+        controller.publishPattern()
+    }
+
+    /** Pointer start at pane coordinates. True when the pane takes the gesture. */
+    fun touchDown(x: Float, y: Float, mouse: Boolean = false): Boolean {
         syncZoom()
         if (!geometryReady) return false
         val p = painter()
+        mouseSelection = mouse
         val handled = input { p.down(x, y) }
         activePainter = if (handled) p else null
+        if (!handled) mouseSelection = false
         return handled
     }
 
