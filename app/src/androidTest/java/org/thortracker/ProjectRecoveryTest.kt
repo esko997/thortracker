@@ -101,7 +101,9 @@ class ProjectRecoveryTest {
             assertEquals(song, load("external open") { store.open(provider, it) })
             assertEquals(song, ProjectCodec.decodeBytes(destination.readBytes()))
 
-            store.archive(song)
+            val archived = CountDownLatch(1)
+            store.archive(song) { archived.countDown() }
+            assertTrue("backup did not commit", archived.await(5, TimeUnit.SECONDS))
             assertEquals(song, load("previous project", store::previous))
             store.autosave(song.copy(title = "Current sampled edit"), immediate = true)
             assertEquals(song.copy(title = "Current sampled edit"), load("working recovery") { report ->
