@@ -65,6 +65,7 @@ internal class CartPopupLayout {
     private var labels = arrayOfNulls<String>(32)
     private var values = arrayOfNulls<String>(32)
     private var notes = arrayOfNulls<String>(32)
+    private var touchHints = arrayOfNulls<String>(32)
     private var others = arrayOfNulls<String>(32)
 
     /** A menu of chords: values and other chords are key caps, in columns starting at these columns of the canvas. */
@@ -99,6 +100,7 @@ internal class CartPopupLayout {
     fun label(entry: Int): String = labels[entry] ?: ""
     fun value(entry: Int): String? = values[entry]
     fun note(entry: Int): String? = notes[entry]
+    fun touchHint(entry: Int): String? = touchHints[entry]
     fun other(entry: Int): String? = others[entry]
     fun hintKeys(i: Int): String = hintKeys[i]
     fun hintText(i: Int): String = hintTexts[i]
@@ -112,7 +114,7 @@ internal class CartPopupLayout {
         spec = null
         keys = null
         message.clear()
-        for (i in 0 until count) { labels[i] = null; values[i] = null; notes[i] = null; others[i] = null }
+        for (i in 0 until count) { labels[i] = null; values[i] = null; notes[i] = null; others[i] = null; touchHints[i] = null }
         hintKeys.clear(); hintTexts.clear()
         count = 0; hints = 0
     }
@@ -142,6 +144,7 @@ internal class CartPopupLayout {
             val size = maxOf(count, tops.size * 2)
             tops = IntArray(size); heights = IntArray(size); kinds = IntArray(size)
             labels = arrayOfNulls(size); values = arrayOfNulls(size); notes = arrayOfNulls(size); others = arrayOfNulls(size)
+            touchHints = arrayOfNulls(size)
         }
 
         // What each row says, in capitals, and the widest row.
@@ -164,7 +167,7 @@ internal class CartPopupLayout {
         }
         val columns = if (keyed == null) chip else chip + (if (chip2 > 0) VALUE_GAP + chip2 else 0)
         var widest = 0
-        if (first == 1) { kinds[0] = FIELD; labels[0] = null; values[0] = null; notes[0] = null; others[0] = null }
+        if (first == 1) { kinds[0] = FIELD; labels[0] = null; values[0] = null; notes[0] = null; others[0] = null; touchHints[0] = null }
         for ((i, item) in spec.items.withIndex()) {
             val e = i + first
             kinds[e] = when {
@@ -173,7 +176,11 @@ internal class CartPopupLayout {
                 item.tone == PopupItem.Tone.PRIMARY -> PRIMARY
                 else -> PLAIN
             }
-            val label = CartCaps.of(item.label ?: if (nested) "Back" else "Cancel")
+            val title = if (keyed == null) item.labelWithNote else item.label
+            val label = CartCaps.of(title ?: if (nested) "Back" else "Cancel")
+            touchHints[e] = if (rowHeight >= 2 * ROW && keyed == null && kinds[e] == PLAIN && item.value == null)
+                item.touchHint?.let { CartCaps.of(it) } else null
+            touchHints[e]?.let { widest = maxOf(widest, LABEL_X + p.textWidth(it) + RIGHT) }
             labels[e] = label
             values[e] = item.value?.let { CartCaps.of(it) }
             notes[e] = if (keyed != null) item.note?.let { CartCaps.of(it) } else null
@@ -263,6 +270,7 @@ internal class CartPopupLayout {
                 PRIMARY -> p.fit(label, right - LABEL_X - 2 * BUTTON_PAD)
                 else -> p.fit(label, right - LABEL_X - noted)
             }
+            touchHints[e]?.let { touchHints[e] = p.fit(it, right - LABEL_X) }
             if (keyed == null) values[e]?.let { values[e] = p.fit(it, chipW - 2 * CHIP_PAD) }
         }
     }

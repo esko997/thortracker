@@ -13,6 +13,7 @@ import android.text.InputFilter
 import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -21,7 +22,6 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import org.thortracker.ui.cart.CartKeyStripArt
 import org.thortracker.ui.cart.CartPopupHost
@@ -110,7 +110,7 @@ class PopupLayer(context: Context) : FrameLayout(context), PopupView {
     private var field: EditText? = null
     private var nativeFieldHighlight = 0
     private var available = 0
-    private val scroll = object : ScrollView(context) {
+    private val scroll = object : CartScrollView(context) {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             cart?.let { host ->
                 if (palette.cartridge) return super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(host.bodyHeight, MeasureSpec.EXACTLY))
@@ -120,6 +120,15 @@ class PopupLayer(context: Context) : FrameLayout(context), PopupView {
             val size = MeasureSpec.getSize(heightMeasureSpec)
             super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(
                 if (mode == MeasureSpec.UNSPECIFIED) cap else minOf(cap, size), MeasureSpec.AT_MOST))
+        }
+
+        override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+            if (super.onInterceptTouchEvent(event)) return true
+            val host = cart ?: return false
+            // Cartridge paints only whole entries. Keep drags from the blank edges, but never
+            // dispatch a tap to a clipped (and therefore invisible) button underneath.
+            return event.actionMasked == MotionEvent.ACTION_DOWN &&
+                host.hit(window[0] + event.x, window[1] + host.titleHeight + event.y) < 0
         }
 
         override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
@@ -189,6 +198,7 @@ class PopupLayer(context: Context) : FrameLayout(context), PopupView {
     override fun dispatchDraw(canvas: Canvas) {
         val host = cart
         if (host != null && palette.cartridge && shown != null) {
+            scroll.computeScroll()
             palette.applyCartTheme()
             val basic = !pixels.full(palette)
             if (host.prepare(pixels.surface, width, height, basic)) requestLayout()
@@ -221,6 +231,7 @@ class PopupLayer(context: Context) : FrameLayout(context), PopupView {
 
     /** The Cartridge popup, made when the look is chosen; it takes over a popup that is open at that moment. */
     private fun changeLooks() {
+        scroll.customPaint = palette.cartridge
         val spec = shown
         val popups = owner
         if (palette.cartridge) {
@@ -403,6 +414,7 @@ class PopupLayer(context: Context) : FrameLayout(context), PopupView {
                 }
                 else -> Button(context).apply {
                     text = item.labelWithNote ?: if (hasParent) "Back" else "Cancel"
+                    item.touchHint?.let { contentDescription = "$text, $it" }
                     isAllCaps = false; isFocusable = false; stateListAnimator = null
                     gravity = Gravity.START or Gravity.CENTER_VERTICAL
                     typeface = if (item.tone == PopupItem.Tone.PLAIN) REGULAR else BOLD

@@ -73,8 +73,10 @@ internal object GbMusicalMacros {
         GbBank.NOISE -> if (control == 0) "Air uses the long 15-bit noise sequence; Metal uses the short 7-bit sequence. Pitch still follows the played note."
             else GbPulseMacros.help(GbPulseControl.entries[control])
     }
-    /** Only contextual safety belongs on the instrument itself; detailed explanations live in hints/Advanced. */
+    /** The musical face names the register and any constraint that prevents a preset match. */
     fun note(i: GbInstrument, control: Int): String = when {
+        i.kind == GbBank.PULSE && control == 0 -> GbPulseMacros.characterReadout(i)
+        i.kind != GbBank.WAVE && control == 1 && GbPulseMacros.shape(i) == null -> GbPulseMacros.customShape(i)
         i.kind == GbBank.WAVE && control == 0 -> "Shared wave / edit in Wave"
         i.kind == GbBank.WAVE && i.waveVolume == 0 -> "Muted / raise Level to hear"
         i.kind != GbBank.WAVE && control == 2 && GbPulseMacros.shape(i) == null -> "Length will choose Pluck"

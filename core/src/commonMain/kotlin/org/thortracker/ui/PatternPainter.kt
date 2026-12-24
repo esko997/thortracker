@@ -980,7 +980,37 @@ internal class PatternPainter(v: PaneView) : Painter(v) {
             x < gridLeft && y >= gridTop -> 1
             else -> 0
         }
+        if (v.mouseSelection && touchTarget == 1) return selectGrid(x, y, anchor = true)
         return touchTarget != 0
+    }
+
+    private fun selectGrid(x: Float, y: Float, anchor: Boolean): Boolean {
+        val s = song
+        val row = st.scroll + ((y - gridTop) / rowH).toInt()
+        if (row < 0 || y < gridTop || row >= s.rowCount(s.patternAt(st.order))) return false
+        if (x >= gridLeft) {
+            if (!variableLanes) {
+                val ch = ((x - gridLeft) / laneW).toInt().coerceIn(0, s.channelCount() - 1)
+                val local = (x - gridLeft - ch * laneW - cw * 0.7f) / cw
+                st.channel = ch
+                st.field = when { local < 3.5f -> 0; local < 6.5f -> 1; local < 7.6f -> 2; else -> 3 }
+            } else {
+                val ch = laneAt(x) ?: return false
+                val local = (x - laneLeft(ch) - cw * 0.7f) / cw
+                val k = ((local - 6.5f) / 4f).toInt().coerceIn(0, ctl.shownColumns(ch) - 1)
+                st.channel = ch
+                st.field = when {
+                    ctl.channelCollapsed(ch) -> 0
+                    local < 3.5f -> 0
+                    local < 6.5f -> 1
+                    local - 6.5f - 4 * k < 1.1f -> 2 + 2 * k
+                    else -> 3 + 2 * k
+                }
+            }
+        }
+        st.row = row
+        v.publishGridPosition(anchor)
+        return true
     }
 
     /** The shown lane under [x] (several-column layout), or null. */
@@ -988,6 +1018,10 @@ internal class PatternPainter(v: PaneView) : Painter(v) {
 
     override fun move(x: Float, y: Float) {
         if (touchTarget != 1) return
+        if (v.mouseSelection) {
+            selectGrid(x, y, anchor = false)
+            return
+        }
         val dy = y - touchStartY
         if (!dragging && kotlin.math.abs(dy) > rowH * 0.6f) dragging = true
         if (dragging) {
@@ -999,33 +1033,7 @@ internal class PatternPainter(v: PaneView) : Painter(v) {
     override fun up(x: Float, y: Float) {
         val s = song
         when (touchTarget) {
-            1 -> if (!dragging) {
-                val row = st.scroll + ((y - gridTop) / rowH).toInt()
-                if (y < gridTop || row >= s.rowCount(s.patternAt(st.order))) return
-                st.row = row
-                if (x >= gridLeft) {
-                    if (!variableLanes) {
-                        val ch = ((x - gridLeft) / laneW).toInt().coerceIn(0, s.channelCount() - 1)
-                        val local = (x - gridLeft - ch * laneW - cw * 0.7f) / cw
-                        st.channel = ch
-                        st.field = when { local < 3.5f -> 0; local < 6.5f -> 1; local < 7.6f -> 2; else -> 3 }
-                    } else {
-                        val ch = laneAt(x) ?: return
-                        val local = (x - laneLeft(ch) - cw * 0.7f) / cw
-                        val k = ((local - 6.5f) / 4f).toInt().coerceIn(0, ctl.shownColumns(ch) - 1)
-                        st.channel = ch
-                        st.field = when {
-                            ctl.channelCollapsed(ch) -> 0
-                            local < 3.5f -> 0
-                            local < 6.5f -> 1
-                            local - 6.5f - 4 * k < 1.1f -> 2 + 2 * k
-                            else -> 3 + 2 * k
-                        }
-                    }
-                }
-                v.touchScrolled = false
-                ctl.publishPattern()
-            }
+            1 -> if (!dragging) selectGrid(x, y, anchor = false)
             2 -> {
                 val ch = if (variableLanes) laneAt(x) ?: -1 else ((x - gridLeft) / laneW).toInt()
                 if (ch in 0 until s.channelCount()) {

@@ -68,7 +68,8 @@ class ConversionMenuTest {
         val host = Host(session)
         val popups = Popups({ null }, { listOf(0) })
         val transport = Transport(session)
-        val menus = AppMenus(session, Workspace(listOf(ViewState())), transport, popups, host)
+        val workspace = Workspace(listOf(ViewState()))
+        val menus = AppMenus(session, workspace, transport, popups, host)
         val top get() = requireNotNull(popups.top)
         fun choose(label: String) {
             val index = top.items.indexOfFirst { it.label == label }
@@ -85,6 +86,122 @@ class ConversionMenuTest {
             if (group != null) choose("$group…")
             choose(target.name)
         }
+    }
+
+    @Test fun chooseSpecificPartsAndJumpToTheFirstAffectedCellWithoutReplacingTheSong() {
+        val source = org.thortracker.system.nes.NesN163System.of(5).demo()
+        val f = Fixture(source)
+        f.preview(org.thortracker.system.tia.TiaNtscSystem)
+        assertTrue(f.top.message!!.contains("152 of 295 stored notes dropped"))
+        f.choose("Changes by cause…")
+        assertTrue(f.top.items.any { it.label?.contains("Dropped cells") == true })
+        f.popups.back()
+        f.choose("Choose lanes to keep…")
+        for (lane in listOf(4, 6)) {
+            val i = f.top.items.indexOfFirst { it.label?.startsWith("$lane · ") == true }
+            assertTrue(i >= 0)
+            f.popups.choose(i)
+            assertEquals("Keep", f.top.items[i].value)
+        }
+        f.choose("Update preview")
+        assertTrue(f.top.message, f.top.message!!.contains("178 of 295 stored notes dropped"))
+        assertEquals("Cancel", f.top.items[f.top.selected].label)
+        f.choose("Go to first dropped note")
+        assertFalse(f.popups.isOpen)
+        val cursor = f.workspace.focused
+        assertTrue(cursor.channel !in listOf(3, 5))
+        assertTrue(source.patterns[source.orders[cursor.order]].tracks[cursor.channel][cursor.row].note >= 0)
+        assertEquals(cursor.row, f.session.selection.row)
+        assertSame(source, f.session.song)
+        assertEquals(0, f.host.replacements)
+    }
+
+    @Test fun rawPasteRequiresAnExplicitChoiceAndRejectsAnOutdatedPreview() {
+        val f = Fixture(GbSystem.blank())
+        val session = f.session
+        session.onMenuRequest = f.menus::open
+        session.setCell(0, 0, 0, Cell(48, 7, 9, 64))
+        session.copyBlock(0, org.thortracker.editor.Block(0, 0, 0, 0))
+        val blank = org.thortracker.system.midi.MidiSound().system.blank()
+        session.replaceSong(blank)
+        fun previewRaw() {
+            f.popups.closeAll()
+            f.menus.appMenu()
+            f.choose("Paste options…")
+            f.popups.choose(f.top.items.indexOfFirst { it.label.orEmpty().startsWith("Raw values") })
+            assertTrue(f.top.title.contains("USB"))
+            assertEquals("Cancel", f.top.items[f.top.selected].label)
+        }
+        previewRaw()
+        f.choose("Cancel")
+        assertSame(blank, session.song)
+        previewRaw()
+        session.setTitle("Intervening edit")
+        session.undo()
+        f.choose("Paste raw values")
+        assertEquals(blank, session.song)
+        assertTrue(session.message.orEmpty().startsWith("Paste cancelled"))
+        previewRaw()
+        f.choose("Paste raw values")
+        assertEquals(Cell(48, 1, 9, 64), session.song.patterns.first().tracks.first().first())
+        session.undo()
+        assertEquals(blank, session.song)
+    }
+
+    @Test fun groupedIssuesNavigateToTheActualSourceCell() {
+        val source = org.thortracker.system.nes.NesN163System.of(5).demo()
+        val f = Fixture(source)
+        f.preview(org.thortracker.system.tia.TiaNtscSystem)
+        f.choose("Changes by cause…")
+        val item = f.top.items.first { it.label?.contains("Dropped cells") == true }
+        assertTrue(item.value.orEmpty(), " · P" in item.value.orEmpty())
+        f.choose(requireNotNull(item.label))
+        f.choose("Go to first affected cell")
+        val cursor = f.workspace.focused
+        assertFalse(f.popups.isOpen)
+        assertTrue(item.value.orEmpty().endsWith("P${source.orders[cursor.order] + 1} R${EditorSession.hex2(cursor.row)}"))
+        assertFalse(source.patterns[source.orders[cursor.order]].tracks[cursor.channel][cursor.row].isBlank)
+        assertSame(source, f.session.song)
+    }
+
+    @Test fun comparisonSwitchesAtTheHeardRowAndAlwaysRestoresTheOriginal() {
+        val f = Fixture(GbSystem.demo())
+        val original = f.session.song
+        val version = f.session.documentVersion
+        val engine = object : org.thortracker.audio.TrackerAudio {
+            var image = original
+            var position = org.thortracker.audio.PlaybackPosition()
+            override fun update(song: Song) { image = song }
+            override fun play(order: Int, row: Int) { position = org.thortracker.audio.PlaybackPosition(true, order, row) }
+            override fun stop() { position = position.copy(playing = false) }
+            override fun position() = position
+            override fun audition(channel: Int, note: Int, instrument: Int, detune: Int) {}
+            override fun releaseAudition() {}
+            override fun error(): String? = null
+            override fun close() {}
+        }
+        f.transport.audio = engine
+        f.workspace.focused.row = 3
+        f.preview()
+        f.choose("Compare pattern A/B…")
+        f.choose("A · Original")
+        assertEquals(3, engine.position.row)
+        assertEquals(1, engine.image.orders.size)
+        engine.position = engine.position.copy(row = 7)
+        f.choose("B · Converted")
+        assertEquals(7, engine.position.row)
+        assertEquals(Opl3System.id, engine.image.system.id)
+        f.popups.back()
+        assertFalse(engine.position.playing)
+        assertSame(original, engine.image)
+        f.choose("Compare pattern A/B…")
+        f.choose("B · Converted")
+        f.popups.closeAll()
+        assertSame(original, engine.image)
+        assertFalse(f.transport.requested)
+        assertSame(original, f.session.song)
+        assertEquals(version, f.session.documentVersion)
+        assertNull(f.session.undoLabel)
     }
 
     @Test fun previewCancelAndConfirmationDefaultNeverReplaceOrAlterEditorState() {

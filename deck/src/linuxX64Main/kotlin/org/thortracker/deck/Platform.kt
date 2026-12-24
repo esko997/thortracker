@@ -20,7 +20,7 @@ class Platform(width: Int, height: Int, fullscreen: Boolean) {
     val audioDriver get() = SDL_GetCurrentAudioDriver()?.toKString() ?: "none"
     val videoDriver get() = SDL_GetCurrentVideoDriver()?.toKString() ?: "none"
     init {
-        SDL_SetRenderVSync(renderer, 1)
+        if (!SDL_SetRenderVSync(renderer, 1)) println("SDL VSync unavailable, using frame timer")
         println("SDL ${SDL_GetVersion()} $videoDriver/$audioDriver")
     }
     private fun readOutput(): Output = memScoped {
@@ -37,6 +37,8 @@ class Platform(width: Int, height: Int, fullscreen: Boolean) {
     fun ticks(): ULong = SDL_GetTicks()
     fun textInput(enabled: Boolean) { if (enabled) SDL_StartTextInput(window) else SDL_StopTextInput(window) }
     fun present() { SDL_RenderPresent(renderer) }
+    // Passing null leaves the event for the normal poll path.
+    fun waitForInput(timeoutMs: Int) { SDL_WaitEventTimeout(null, timeoutMs) }
     fun screenshot(): Boolean {
         val image = SDL_RenderReadPixels(renderer, null) ?: return false
         return try { SDL_SaveBMP(image, "deck-screenshot.bmp") } finally { SDL_DestroySurface(image) }
@@ -46,6 +48,12 @@ class Platform(width: Int, height: Int, fullscreen: Boolean) {
         nativeHeap.free(event.ptr)
         SDL_DestroyRenderer(renderer); SDL_DestroyWindow(window); SDL_Quit()
     }
+    private inline fun pointer(x: Float, y: Float, handle: (Float, Float) -> Unit) = memScoped {
+        val px = alloc<FloatVar>()
+        val py = alloc<FloatVar>()
+        if (SDL_RenderCoordinatesFromWindow(renderer, x, y, px.ptr, py.ptr)) handle(px.value, py.value)
+    }
+
     fun poll(app: DeckApp) {
         while (SDL_PollEvent(event.ptr)) {
             val e = event
@@ -57,7 +65,25 @@ class Platform(width: Int, height: Int, fullscreen: Boolean) {
                 }
                 SDL_EVENT_GAMEPAD_REMOVED -> { gamepads.remove(e.gdevice.which.toInt())?.let { SDL_CloseGamepad(it) }; app.focusChanged() }
                 SDL_EVENT_GAMEPAD_REMAPPED -> app.focusChanged()
-                SDL_EVENT_WINDOW_RESIZED, SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED -> refreshOutput()
+                SDL_EVENT_WINDOW_RESIZED, SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED -> {
+                    app.focusChanged()
+                    refreshOutput()
+                    app.invalidate()
+                }
+                SDL_EVENT_WINDOW_EXPOSED, SDL_EVENT_WINDOW_RESTORED -> app.invalidate()
+                SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP -> {
+                    when (e.button.button.toInt()) {
+                        SDL_BUTTON_LEFT.toInt() -> pointer(e.button.x, e.button.y) { x, y ->
+                            if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) app.mouseDown(x, y) else app.mouseUp(x, y)
+                        }
+                        SDL_BUTTON_RIGHT.toInt() -> if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) app.mouseMenu()
+                    }
+                }
+                SDL_EVENT_MOUSE_MOTION -> if (app.pane.touchActive) {
+                    pointer(e.motion.x, e.motion.y, app::mouseMove)
+                }
+                SDL_EVENT_MOUSE_WHEEL -> app.mouseWheel(
+                    if (e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED) e.wheel.y else -e.wheel.y)
                 SDL_EVENT_WINDOW_FOCUS_LOST, SDL_EVENT_WINDOW_FOCUS_GAINED -> { DesktopKeyboard.reset(app); app.focusChanged() }
                 SDL_EVENT_GAMEPAD_BUTTON_DOWN, SDL_EVENT_GAMEPAD_BUTTON_UP ->
                     Pad.code(e.gbutton.button.toInt())?.let { app.button(it, e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) }

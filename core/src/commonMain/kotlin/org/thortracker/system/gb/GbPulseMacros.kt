@@ -22,11 +22,16 @@ internal object GbPulseMacros {
     private val MOTIONS = arrayOf("Still", "Falling", "Rising")
     private val PACES = intArrayOf(1, 2, 4, 7)
     private val GATES = intArrayOf(48, 32, 0)
-    private val CHARACTER_TEXT = arrayOf(
-        "A thin, buzzy pulse",
-        "A hollow, reedy pulse",
-        "The classic square-wave tone",
-    )
+    // 25% and 75% are both Reedy. Read the actual register, never reconstruct duty from the macro.
+    private val DUTIES = arrayOf("Thin · 12.5% duty", "Reedy · 25% duty", "Square · 50% duty", "Reedy · 75% duty")
+    fun characterReadout(instrument: GbInstrument): String = DUTIES.getOrNull(instrument.duty) ?: "Custom duty"
+
+    fun customShape(i: GbInstrument): String = when {
+        i.envelopePace == 0 -> "Held needs volume 12"
+        i.lengthEnabled -> "Length gate cuts the envelope"
+        i.envelopeDirection == 0 -> "Pluck starts at volume 12"
+        else -> "Swell starts at volume 3"
+    }
     private val PLUCK_TEXT = arrayOf(
         "Fades to silence in about 188 ms",
         "Fades to silence in about 375 ms",
@@ -107,13 +112,12 @@ internal object GbPulseMacros {
     fun describe(control: GbPulseControl, instrument: GbInstrument): String {
         if (instrument.kind != GbBank.PULSE) return "Sound controls are for pulse instruments only"
         return when (control) {
-            GbPulseControl.CHARACTER -> value(control, instrument)?.let { CHARACTER_TEXT[it] }
-                ?: "Custom character; use Advanced for exact settings"
+            GbPulseControl.CHARACTER -> characterReadout(instrument)
             GbPulseControl.SHAPE -> when (shape(instrument)) {
                 0 -> "Pluck: starts strong, then fades away"
                 1 -> "Held: steady tone; Length sets when it stops"
                 2 -> "Swell: starts soft, grows louder, then holds"
-                else -> "Custom shape; choosing Shape replaces its loudness and timing"
+                else -> "Custom · ${customShape(instrument)}. Shape replaces volume and timing"
             }
             GbPulseControl.LENGTH -> {
                 val rank = length(instrument)

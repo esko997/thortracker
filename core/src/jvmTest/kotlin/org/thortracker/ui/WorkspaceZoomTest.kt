@@ -250,7 +250,46 @@ class WorkspaceZoomTest {
         override fun polyline(xs: FloatArray, ys: FloatArray, count: Int, color: Int, width: Float) = record("polyline", xs.take(count), ys.take(count), color, width)
     }
 
-    private class Host : MenuHost {
+    @Test fun cartridgeOffersOnlyDistinctSizesAndUsesTheRealPatternLayout() {
+        val session = EditorSession(GbSystem.blank())
+        val state = ViewState(zoom = PaneZoom.LARGEST)
+        val panes = Workspace(listOf(state))
+        val pane = PaneView(session, state, 1f, RecordingSurface(), { 0L }, {})
+        pane.palette = Palette.CARTRIDGE_BASIC
+        val popups = Popups({ null }, { listOf(0) })
+        val menus = AppMenus(session, panes, Transport(session), popups, Host(pane))
+        pane.draw(640, 456)
+        assertEquals(2, pane.pixelScale(state.zoom))
+        menus.zoomMenu(0)
+        fun labels() = requireNotNull(popups.top).items.mapNotNull { it.label }
+        assertEquals(2, labels().count { "×" in it })
+        assertTrue(labels().first().let { "2×" in it && "rows" in it && "lanes" in it })
+        popups.choose(1)
+        assertSame(PaneZoom.SMALL, state.zoom)
+        menus.zoom(0, 1)
+        assertSame(PaneZoom.NORMAL, state.zoom)
+        menus.zoom(0, 1)
+        assertSame(PaneZoom.NORMAL, state.zoom)
+        pane.draw(320, 228)
+        menus.zoomMenu(0)
+        assertEquals(1, labels().count { "×" in it })
+        popups.choose(labels().indexOf("Pattern inspector"))
+        popups.choose(labels().indexOf("Show"))
+        assertEquals(org.thortracker.editor.PatternInspector.SHOW, state.patternInspector)
+        val before = pane.zoomPreview(state.zoom)
+        menus.zoomMenu(0)
+        popups.choose(labels().indexOf("Hide pattern hints"))
+        assertTrue(state.hidePatternHints)
+        assertNotEquals(before, pane.zoomPreview(state.zoom))
+        pane.draw(320, 228)
+        assertEquals(228, pane.cartBottom)
+        session.note("Still visible")
+        pane.draw(320, 228)
+        assertTrue(pane.cartBottom < 228)
+    }
+
+    private class Host(private val pane: PaneView? = null) : MenuHost {
+        override fun zoomPane(index: Int) = pane
         override val modalDisplay = 1
         override val displayCount = 2
         override val keymap = Keymap.DEFAULT

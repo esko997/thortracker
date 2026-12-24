@@ -98,7 +98,8 @@ internal object YmSoundFace {
                     YmAuxSoundControls.step(v, (st.instField - 2).coerceIn(0, count(song, st) - 1), dx + dy)
                 } else control(st)?.let { control ->
                     val delta = dx + dy * if (control == YmSoundControl.BRIGHTNESS) 8 else 1
-                    if (v.session.editYmFm(st.instrument, "Set ${control.label}") { YmSoundMacros.step(control, it, delta) }) heard(v)
+                    val before = song.ymInstrument(st.instrument) as? YmFmInstrument ?: defaultYmFm(st.instrument)
+                    if (v.session.editYmFm(st.instrument, "Set ${control.label}") { YmSoundMacros.step(control, it, delta) }) heard(v, before)
                 }
             }
             return true
@@ -112,8 +113,12 @@ internal object YmSoundFace {
         return true
     }
 
-    fun heard(v: ViewController) {
+    fun heard(v: ViewController, before: YmFmInstrument? = null) {
         if (v.auditionHeld || v.editHeld && v.state.instField >= 2) YmInstrumentView.audition(v)
+        if (before != null) {
+            val after = v.session.song.ymInstrument(v.state.instrument) as? YmFmInstrument ?: return
+            YmSoundMacros.operatorChanges(before, after)?.let(v.session::note)
+        }
     }
 
     /** The Sound face's footer, and the mode tab's on both faces: most important first (move, change, the sound, Listen). */

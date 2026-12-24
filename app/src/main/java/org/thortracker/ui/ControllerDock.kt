@@ -30,6 +30,10 @@ class ControllerDock(
 ) : LinearLayout(context) {
     companion object { const val HEIGHT_DP = 144 }
 
+    /** Leave a clear middle area for the tracker on short landscape windows. */
+    var sideLayout = false
+        internal set
+
     private val buttons = LinkedHashMap<Int, Button>()
     private val names = HashMap<Int, String>()
     private val painted = HashMap<Int, Boolean>()
@@ -93,7 +97,7 @@ class ControllerDock(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // A wider unfolded window adds a central gap, not extra thumb travel.
         val available = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).coerceAtLeast(0)
-        val groupWidth = minOf(available / 2, dp(216))
+        val groupWidth = minOf(available / 2, dp(if (sideLayout) 144 else 216))
         if (palette.cartridge) {
             fitCells(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
         } else {
@@ -112,7 +116,7 @@ class ControllerDock(
      */
     private fun fitCells(width: Int, height: Int): Int {
         val available = (width - paddingLeft - paddingRight).coerceAtLeast(0)
-        val groupWidth = minOf(available / 2, dp(216))
+        val groupWidth = minOf(available / 2, dp(if (sideLayout) 144 else 216))
         val k = pixels.scale()
         art.groups(CartShell.cover(dp(8), k), groupWidth / k)
         pixels.place(art, width, height, k)

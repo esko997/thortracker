@@ -5,6 +5,7 @@ package org.thortracker.deck
 import kotlinx.cinterop.*
 import org.thortracker.model.ProjectCodec
 import org.thortracker.model.Song
+import org.thortracker.model.WorkingRecovery
 import org.thortracker.ui.PopupItem
 import org.thortracker.ui.PopupSpec
 import org.thortracker.ui.Popups
@@ -31,10 +32,17 @@ object Files {
 
     fun readText(path: String): String? = readBytes(path)?.decodeToString()
 
-    fun readProject(path: String): Song {
+    fun readProject(path: String): Song = readStream(path) { ProjectCodec.readDocument(read = it) }
+
+    fun readWorking(path: String, recovery: WorkingRecovery): Song = readStream(path, recovery::readBase)
+
+    fun readEdits(path: String, recovery: WorkingRecovery): Song? =
+        readStream(path + WorkingRecovery.SUFFIX, recovery::readEdits)
+
+    private fun <T> readStream(path: String, decode: ((ByteArray, Int, Int) -> Int) -> T): T {
         val file = fopen(path, "rb") ?: error("Cannot read ${pretty(path)}")
         try {
-            return ProjectCodec.readDocument { bytes, offset, length ->
+            return decode { bytes, offset, length ->
                 val count = bytes.usePinned { fread(it.addressOf(offset), 1u, length.convert(), file).toInt() }
                 if (ferror(file) != 0) error("Read failed: ${pretty(path)}")
                 if (count == 0) -1 else count
@@ -44,9 +52,24 @@ object Files {
         }
     }
 
+    fun writeWorking(path: String, song: Song, recovery: WorkingRecovery) {
+        val edits = path + WorkingRecovery.SUFFIX
+        val length = memScoped {
+            val info = alloc<stat>()
+            if (stat(path, info.ptr) == 0) info.st_size.toLong() else -1L
+        }
+        val compact = recovery.save(song, length) { companion, writer ->
+            check(write(if (companion) edits else path, sync = true) { sink ->
+                writer(sink)
+                true
+            }) { "Cannot write working project" }
+        }
+        if (!compact) remove(edits)
+    }
+
     fun writeProject(path: String, song: Song): Boolean {
         val document = ProjectCodec.prepareDocument(song)
-        return write(path) { sink ->
+        return write(path, sync = true) { sink ->
             document.writeTo(sink)
             true
         }
@@ -59,8 +82,10 @@ object Files {
     }
 
     /** Commits only if [fill] reports a complete source and every write succeeds. */
-    private fun write(path: String, fill: ((ByteArray, Int) -> Unit) -> Boolean): Boolean {
-        val tmp = "$path.tmp"
+    private fun write(path: String, sync: Boolean = false, fill: ((ByteArray, Int) -> Unit) -> Boolean): Boolean {
+        // A second window may save a named project or preference at the same time.
+        // Never truncate or rename another process's in-progress temporary file.
+        val tmp = "$path.${platform.posix.getpid()}.tmp"
         val f = fopen(tmp, "wb") ?: return false
         var ok = false
         var written = true
@@ -68,7 +93,7 @@ object Files {
             val complete = fill { bytes, count ->
                 if (written && count > 0) written = bytes.usePinned { fwrite(it.addressOf(0), 1u, count.convert(), f).toInt() == count }
             }
-            ok = complete && written
+            ok = complete && written && (!sync || (fflush(f) == 0 && fsync(fileno(f)) == 0))
         } finally {
             if (fclose(f) != 0) ok = false
             if (!ok) remove(tmp)
@@ -104,6 +129,13 @@ object Files {
     }
 
     fun exists(path: String): Boolean = access(path, F_OK) == 0
+
+    fun sameFile(a: String, b: String): Boolean = a == b || memScoped {
+        val left = alloc<stat>()
+        val right = alloc<stat>()
+        stat(a, left.ptr) == 0 && stat(b, right.ptr) == 0 &&
+            left.st_dev == right.st_dev && left.st_ino == right.st_ino
+    }
 
     fun isDirectory(path: String): Boolean = memScoped {
         val st = alloc<stat>()

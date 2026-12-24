@@ -52,7 +52,7 @@ internal class CartPopupRig(
     }
     val popup = DrawnPopup(Ink(density, surface)).also { it.palette = palette }
     val popups = Popups({ if (it == 0) popup else null }, { listOf(0) })
-    val host = Host()
+    val host = Host(pane)
     val menus = AppMenus(session, panes, Transport(session), popups, host)
 
     /** The Cartridge popup behind [popup]; only while a Cartridge palette is chosen. */
@@ -95,7 +95,8 @@ internal class CartPopupRig(
 
     fun choose(label: String) = popups.choose(item(label))
 
-    class Host : MenuHost {
+    class Host(private val measured: PaneView? = null) : MenuHost {
+        override fun zoomPane(index: Int) = measured
         override val modalDisplay = 0
         override var displayCount = 1
         override var keymap = Keymap.DEFAULT

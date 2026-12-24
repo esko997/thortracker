@@ -21,5 +21,7 @@ void dd_polyline(const float* xs, const float* ys, int count, uint32_t argb, flo
 float dd_text_width(int face, int bold, float size, const char* utf8);
 float dd_text_center(int face, int bold, float size);
 void dd_text(int face, int bold, float size, const char* utf8, float x, float baseline, uint32_t argb);
+/* Finish outstanding rectangles before readback, presentation or changes to renderer state. */
+void dd_flush(void);
 void dd_close(void);
 #endif

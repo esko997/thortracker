@@ -200,6 +200,7 @@ class GbCartSoundTest {
         val sounds = ArrayList<GbInstrument>()
         for (bank in GbBank.entries) {
             sounds += GbInstrument(kind = bank)
+            sounds += GbInstrument(kind = bank, volume = 9, envelopePace = 3, lengthEnabled = true, duty = 3)
             for (control in 0 until GbMusicalMacros.count(bank)) for (step in 0 until GbMusicalMacros.steps(bank, control)) {
                 var s = GbMusicalMacros.apply(control, GbInstrument(kind = bank), step)
                 sounds += s

@@ -78,6 +78,36 @@ class MidiTimelineTest {
         Song(patterns = listOf(Pattern(tracks = listOf(listOf(cell) + List(Songs.ROWS - 1) { Cell.BLANK }), length = 1)),
             orders = listOf(0), ticksPerRow = speed, sound = MidiSound(listOf(track), clock = true))
 
+    @Test fun defaultUsbTrackCanDrivePitchGateTwoCvsAndATransportClockWithoutChangingPresets() {
+        val clock = Clock()
+        val receiver = Receiver()
+        // One diagnostic note on channel 1. Four rows at speed 6 span one quarter note.
+        val first = Cell(note = 48, effect = 9, param = 0x40).withEffect(1, 10, 0x20)
+        val row = oneRow(first)
+        val song = row.copy(patterns = listOf(row.patterns.single().copy(length = 4)))
+        MidiAudio(clock, { clock.now }, { _, _ -> receiver }) { fail(it) }.use { audio ->
+            audio.update(song)
+            audio.play()
+            clock.advance(499_999_999L)
+            audio.stop()
+            val messages = receiver.trace.map { it.bytes }
+            assertEquals(listOf(0xfa), messages.first())
+            assertEquals(24, messages.count { it == listOf(0xf8) })
+            assertEquals(1, messages.count { it == listOf(0xfc) })
+            assertEquals(1, messages.count { it == listOf(0x90, 60, 100) })
+            assertEquals(1, messages.count { it == listOf(0x80, 60, 0) })
+            val on = receiver.trace.single { it.bytes.first() == 0x90 }
+            val off = receiver.trace.single { it.bytes.first() == 0x80 }
+            assertEquals(112_500_000L, off.nanos - on.nanos)
+            assertEquals(listOf(0L, 125_000_000L, 250_000_000L, 375_000_000L),
+                receiver.trace.filter { it.bytes.first() == 0xf8 }.chunked(6).map { it.first().nanos - on.nanos })
+            assertTrue(listOf(0xb0, 1, 64) in messages)
+            assertTrue(listOf(0xb0, 74, 32) in messages)
+            assertFalse(messages.any { it[0] shr 4 == 0xc })
+            assertFalse(messages.any { it[0] == 0xb0 && it[1] in listOf(0, 32) })
+        }
+    }
+
     @Test fun simultaneousAttacksUseBoundedWholeMessagePackets() {
         val clock = Clock()
         val receiver = Receiver()
@@ -347,6 +377,72 @@ class MidiTimelineTest {
             assertEquals(0, audio.position().row)
         }
     }
+    @Test fun loopsChaseEarlierControlsOnceIgnoringParkedOrdersOnBothUsbPaths() {
+        val midi = MidiTrack(2, 4, "port")
+        val studio = StudioSound(listOf(StudioTrack(MidiTrack(1, 0)), StudioTrack(midi, StudioTarget.USB_MIDI)),
+            clock = true, nextId = 3)
+        for (mixed in listOf(false, true)) {
+            val clock = Clock()
+            val receiver = Receiver()
+            fun single(cell: Cell): Pattern {
+                val tracks = listOf(List(Songs.ROWS) { Cell.BLANK }, List(Songs.ROWS) { if (it == 0) cell else Cell.BLANK })
+                return Pattern(tracks = if (mixed) tracks else tracks.takeLast(1), length = 1)
+            }
+            val full = Song(patterns = listOf(single(Cell(effect = 9, param = 78)), single(Cell(effect = 9, param = 1)),
+                single(Cell(note = 48))), orders = listOf(0, 1, 2), parkedOrders = listOf(1),
+                sound = if (mixed) studio else MidiSound(listOf(midi), clock = true, nextId = 3))
+            val loop = full.system.patternLoop(full, 2)
+            val master = object : TrackerAudio {
+                override fun update(song: Song) {}
+                override fun play(order: Int, row: Int) {}
+                override fun stop() {}
+                override fun audition(channel: Int, note: Int, instrument: Int, detune: Int) {}
+                override fun releaseAudition() {}
+                override fun position() = PlaybackPosition(playing = true)
+                override fun error(): String? = null
+                override fun close() {}
+            }
+            val timeline = if (!mixed) null else StudioTimeline(master) { cursor, data ->
+                data[0] = cursor + 1
+                data[1] = 0
+                data[2] = 0
+                data[3] = (cursor + 1) * 125_000_000L
+                loop
+            }
+            MidiAudio(clock, { clock.now }, { _, _ -> receiver }, timeline) { fail(it) }.use { audio ->
+                audio.update(loop)
+                audio.play()
+                clock.advance(125_000_000)
+                val messages = receiver.trace.map { it.bytes }
+                assertEquals(listOf(listOf(0xb4, 1, 78)), messages.filter { it.take(2) == listOf(0xb4, 1) })
+                assertTrue(messages.indexOf(listOf(0xb4, 1, 78)) < messages.indexOf(listOf(0xfa)))
+                assertEquals(2, messages.count { it == listOf(0x94, 60, 100) })
+                assertEquals(7, messages.count { it == listOf(0xf8) })
+            }
+        }
+    }
+
+    @Test fun patternEntryCombinesRepeatedSlidesWithAnotherTrackOnTheSameChannel() {
+        val clock = Clock()
+        val receiver = Receiver()
+        val first = MidiTrack(1, 0, "port")
+        val second = MidiTrack(2, 0, "port", bindings = listOf(ControlBinding("Expression", 11), ControlBinding()))
+        fun single(a: Cell = Cell.BLANK, b: Cell = Cell.BLANK) = Pattern(length = 1,
+            tracks = listOf(a, b).map { listOf(it) + List(Songs.ROWS - 1) { Cell.BLANK } })
+        val doc = Song(patterns = listOf(single(b = Cell(effect = 9, param = 100)), single(Cell(effect = 4, param = 10)),
+            single(b = Cell(effect = 9, param = 5)), single(Cell(48))),
+            orders = listOf(0, 1, 1, 2, 3), parkedOrders = listOf(3),
+            sound = MidiSound(listOf(first, second), clock = true, nextId = 3))
+        MidiAudio(clock, { clock.now }, { _, _ -> receiver }) { fail(it) }.use { audio ->
+            audio.update(doc.system.patternLoop(doc, 4))
+            audio.play()
+            clock.advance(126_000_000L)
+            val expression = receiver.trace.filter { it.bytes.take(2) == listOf(0xb0, 11) }
+            assertEquals(listOf(Message(0, listOf(0xb0, 11, 80))), expression)
+            assertEquals(2, receiver.trace.count { it.bytes == listOf(0x90, 60, 100) })
+        }
+    }
+
     @Test fun mixedUsbWaitsForRenderedRowAndCancelsAtRouteChange() {
         val clock = Clock()
         val receiver = Receiver()
@@ -379,10 +475,28 @@ class MidiTimelineTest {
         MidiAudio(clock, { clock.now }, { _, _ -> receiver }, timeline) { failures += it }.use { audio ->
             audio.update(song); audio.play()
             clock.advance(39_999_999); assertTrue(receiver.trace.isEmpty())
+            clock.advance(40_000_000)
+            val mixed = state.copy(tracks = listOf(state.tracks[0].copy(gain = 89, pan = -20), state.tracks[1]))
+            audio.update(song.copy(sound = mixed))
+            assertTrue(playing)
+            assertTrue(audio.position().playing)
             clock.advance(189_999_999)
+            assertEquals(6, receiver.trace.count { it.bytes == listOf(0xf8) })
+            assertEquals(1, receiver.trace.count { it.bytes == listOf(0xfa) })
+            assertFalse(receiver.trace.any { it.bytes == listOf(0xfc) })
             assertEquals(listOf(Message(40_000_000, listOf(0x94, 60, 100))), receiver.trace.filter { it.bytes[0] shr 4 == 9 })
             clock.advance(190_000_000)
             assertEquals(Message(190_000_000, listOf(0x94, 61, 100)), receiver.trace.last())
+            // A mixer edit after a real row acknowledgment must not cut that row's USB voice.
+            val heard = receiver.trace.toList()
+            val local = mixed.tracks[0].copy(gain = 99, sends = listOf(60, 0),
+                inserts = listOf(StudioInsert(1, StudioKind.DELAY)),
+                bindings = mapOf(14 to StudioBinding(1, StudioKind.DELAY, 2)))
+            audio.update(song.copy(sound = mixed.copy(tracks = listOf(local, mixed.tracks[1]),
+                buses = listOf(StudioBus()), nextInstance = 2)))
+            assertTrue(playing)
+            assertTrue(audio.position().playing)
+            assertEquals(heard, receiver.trace)
             val unbound = state.copy(tracks = listOf(state.tracks[0], StudioTrack(midi.copy(port = ""), StudioTarget.USB_MIDI)))
             audio.update(song.copy(sound = unbound))
             assertFalse(playing)

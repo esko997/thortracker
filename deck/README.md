@@ -10,10 +10,13 @@ For release installation and Steam shortcut setup, see the [manual's Steam Deck 
 
 - **Menu access:** press **Select+Start** or a mapped back grip (`L4`/`R4`/`L5`/`R5` when passed through Steam Input). **B** goes back; **Quit** exits cleanly.
 - **Projects & exports:** stored in `~/ThorTracker`, browsed with the built-in D-pad file browser (no desktop file picker required in Gaming Mode). Saving defaults to the song title and confirms before overwriting.
-- **Recovery & settings:** working edits auto-save to `~/.local/share/thortracker/working.thor` (1 s debounce and on Quit). Replacing a song saves one backup at `previous.thor` (**Recover previous project**). Keymap and theme (`~/.local/share/thortracker/theme`, default **Cartridge**) live alongside it.
+- **Recovery and settings** live in `~/.local/share/thortracker/`. The first window autosaves `working.thor` and writes outstanding changes on Quit. A Studio sample project may also have `working.thor.edits` with the latest changes. Keep both together, or choose **Save as…** for one standalone file.
+- If a file launch would replace recovered work, choose **Resume working project**, **Back up and open** or **Quit**. The second choice saves `previous.thor` before loading the file. Use **Files → Recover previous project** to restore it. A second window cannot autosave into the same recovery directory and will prompt you to save by name.
 - **Tuning library:** 500 bundled tunings ship in `tunings/` beside the executable. Imported `.thorscales` packs live in `~/.local/share/thortracker/tuning-packs` (removing a pack keeps tunings already applied to songs).
 
 ## Controls
+
+- **Mouse** on desktop Linux lets you click a cell, drag to select a block and scroll through rows. Right-click to open the app menu or go back. Use the wheel to move through entries and click to choose one.
 
 - **Gamepad:** same bindings as Android—D-pad moves, hold **A+D-pad** edits, **B** clears, **L2+A/B** undo/redo, **Start** plays/stops, **L2+Y** loops pattern, **R2+A/B/X/Y/↑/→/↓** switches views, **L2+R2** tap opens **Views**, right-stick double-flicks jump to pattern start/end or first/last channel.
 - **PC tracker keyboard (default on desktop Linux):** classic FastTracker II / Furnace feel alongside physical gamepads:
@@ -31,7 +34,9 @@ For release installation and Steam shortcut setup, see the [manual's Steam Deck 
 
 ## Build and run
 
-GitHub Actions builds and smoke-tests the `thor-tracker-appimage` artifact on every push. To build locally:
+GitHub Actions builds and smoke-tests the `thor-tracker-appimage` artifact on every push. The packaged recovery test creates a temporary home and checks launch choices, a failed backup and an idle restart. Run `python3 deck/tools/recovery-smoke.py /path/to/tracker.AppImage` from a checkout with its examples.
+
+### Local build
 
 ```sh
 deck/tools/build-sdl3.sh

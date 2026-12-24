@@ -50,6 +50,16 @@ class StudioUxPolishTest {
         override fun installRhythmRom(bytes: ByteArray): String? = null
     }
 
+    @Test fun trackNumbersRemainStableAfterRemovingTheMiddleTrack() {
+        val session = EditorSession(StudioSound().system.blank().addStudioTrack().addStudioTrack().removeStudioTrack(1))
+        session.select(session.selection.copy(channel = 1))
+        val menu = MenuCapture()
+        org.thortracker.system.midi.midiTrackMenu(session, menu, emptyList(), {})
+        assertEquals("Studio track 3 · 2 active", menu.title)
+        menu.pick("Select track")
+        assertTrue(menu.rows[1].first.startsWith("Track 3"))
+    }
+
     @Test fun standardScreensShowMultiDialBanksWhileCompactBrickUsesSingleFieldCarousel() {
         val song = StudioSound().system.blank().let { base ->
             base.copy(sound = base.studio
@@ -279,7 +289,7 @@ class StudioUxPolishTest {
         assertTrue(tracksIdx >= 0)
         popups.choose(tracksIdx)
         val trackMenu = requireNotNull(popups.top)
-        assertEquals("Studio track 1 of 1", trackMenu.title)
+        assertEquals("Studio track 1 · 1 active", trackMenu.title)
         assertEquals("Add track", trackMenu.items.first().label)
     }
 }

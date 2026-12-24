@@ -249,7 +249,7 @@ internal class CartPopup {
         val flashing = full && chosenAt != NEVER && now - chosenAt < FLASH_MS
         if (lingering && !flashing) { release(); return }
         val p = canvas(c)
-        p.begin(width.toInt(), height.toInt(), zoom, full, now, blinking = steady)
+        p.begin(width.toInt(), height.toInt(), zoom, full, now, blinking = steady, compactHeight = true)
         c.fillRect(0f, 0f, width, height, SCRIM)
 
         val l = layout
@@ -308,7 +308,7 @@ internal class CartPopup {
     fun prepare(c: Surface, width: Int, height: Int, basic: Boolean): Boolean {
         val s = shown ?: return false
         val p = canvas(c)
-        p.begin(width, height, zoom, !basic && requestFrame != null, clock.millis(), blinking = false)
+        p.begin(width, height, zoom, !basic && requestFrame != null, clock.millis(), blinking = false, compactHeight = true)
         settle(p, s)
         return true
     }
@@ -424,7 +424,8 @@ internal class CartPopup {
         val mark = if (flash) Cart.HI else Cart.GOLD
         // The band of the row you are on fills the whole row; what it shows is centred in it.
         if (on) p.rect(x + 2, top, w - 4, l.height(e), Cart.DEEP)
-        val ty = top + l.lift(e)
+        val hint = l.touchHint(e)
+        val ty = top + l.lift(e) - if (hint == null) 0 else 5
         if (on) p.text("►", x + 6 + p.blink, ty + 3, mark)
         val colour = when {
             kind == CartPopupLayout.DANGER -> if (flash) Cart.HI else Cart.ERROR
@@ -442,6 +443,7 @@ internal class CartPopup {
             lx += CartPopupLayout.BUTTON_PAD
         }
         p.text(label, lx, ty + 3, colour)
+        if (hint != null) p.text(hint, lx, ty + 14, if (on) Cart.BONE else Cart.FOG)
         if (l.shortcuts) {
             l.note(e)?.let { note(p, it, lx + p.textWidth(label) + CartPopupLayout.NOTE_GAP, ty + 1, if (flash) Cart.HI else Cart.GOLD) }
             keyCap(p, l.value(e), l.capsX, ty, fresh)

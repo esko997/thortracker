@@ -49,6 +49,8 @@ class Platform(width: Int, height: Int, fullscreen: Boolean) {
     fun textInput(enabled: Boolean) { if (enabled) SDL_StartTextInput() else SDL_StopTextInput() }
     fun toggleFullscreen() {}
     fun present() { SDL_RenderPresent(renderer) }
+    // Passing null leaves the event for the normal poll path.
+    fun waitForInput(timeoutMs: Int) { SDL_WaitEventTimeout(null, timeoutMs) }
     fun screenshot(): Boolean {
         val image = SDL_CreateRGBSurfaceWithFormat(0u, output.width, output.height, 32, SDL_PIXELFORMAT_ARGB8888)
             ?: return false
@@ -73,7 +75,8 @@ class Platform(width: Int, height: Int, fullscreen: Boolean) {
                     triggerDown.clear(); app.focusChanged()
                 }
                 SDL_CONTROLLERDEVICEREMAPPED -> { triggerDown.clear(); app.focusChanged() }
-                SDL_WINDOWEVENT -> if (e.window.event.toInt() == SDL_WINDOWEVENT_FOCUS_LOST.toInt() ||
+                SDL_WINDOWEVENT -> if (e.window.event.toInt() == SDL_WINDOWEVENT_EXPOSED.toInt()) app.invalidate()
+                else if (e.window.event.toInt() == SDL_WINDOWEVENT_FOCUS_LOST.toInt() ||
                     e.window.event.toInt() == SDL_WINDOWEVENT_FOCUS_GAINED.toInt()) {
                     triggerDown.clear(); app.focusChanged()
                 }

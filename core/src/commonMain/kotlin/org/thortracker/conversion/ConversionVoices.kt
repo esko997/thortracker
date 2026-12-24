@@ -98,7 +98,7 @@ internal object ConversionVoices {
         sound is GbaSound || sound.system.channels[lane].kind == ChannelKind.NOISE ||
             (sound is PceSound && lane in 4..5) || (sound is WsSound && lane == 3)
 
-    fun lanes(source: Song, target: SoundSystem): List<ConversionLane> {
+    fun lanes(source: Song, target: SoundSystem, preferred: Set<Int> = emptySet()): List<ConversionLane> {
         val blank = target.blank()
         if (promotion(source.sound, blank.sound) != null) {
             // OPN inserts three FM lanes before the SSG, unlike the other append-only promotions.
@@ -109,29 +109,39 @@ internal object ConversionVoices {
         val available = target.channels.indices.filterNot { reserved(blank.sound, it) }.toMutableSet()
         val assigned = mutableMapOf<Int, Int>()
         val roles = source.system.channels.indices.map { sourceRole(source, it) }
-        // Noise-capable multifunction lanes are scarce: reserve them before ordinary wave voices.
-        for (ch in source.system.channels.indices.filter { roles[it] == ChannelKind.NOISE } +
-            source.system.channels.indices.filter { roles[it] != ChannelKind.NOISE }) {
-            val kind = roles[ch]
-            val to = available.firstOrNull {
-                if (kind == ChannelKind.NOISE) noiseCapable(blank.sound, it) else target.channels[it].kind == kind
-            } ?: continue
-            assigned[ch] = to
-            available.remove(to)
+        // Give each populated lane its chance at both passes before allocating silent lanes.
+        // Include unused patterns, hidden rows and commands without notes.
+        val (occupied, empty) = source.system.channels.indices.partition { ch ->
+            source.patterns.any { pattern -> pattern.tracks[ch].any { !it.isBlank } }
         }
-        for (ch in source.system.channels.indices) {
-            if (ch in assigned) continue
-            val tonal = roles[ch] != ChannelKind.NOISE && roles[ch] != ChannelKind.SAMPLE
-            val to = available.minByOrNull { lane ->
-                val dst = target.channels[lane]
-                when {
-                    tonal == dst.tonal -> 0
-                    dst.tonal -> 2
-                    else -> 3
-                }
-            } ?: continue
-            assigned[ch] = to
-            available.remove(to)
+        // An explicit choice gets both allocation passes before automatic matching. Keep
+        // source order within each group so selecting the same lanes always gives the same song.
+        val (chosen, automatic) = occupied.partition { it in preferred }
+        for (group in listOf(chosen, automatic, empty)) {
+            // Noise-capable multifunction lanes are scarce: reserve them before ordinary wave voices.
+            for (ch in group.filter { roles[it] == ChannelKind.NOISE } +
+                group.filter { roles[it] != ChannelKind.NOISE }) {
+                val kind = roles[ch]
+                val to = available.firstOrNull {
+                    if (kind == ChannelKind.NOISE) noiseCapable(blank.sound, it) else target.channels[it].kind == kind
+                } ?: continue
+                assigned[ch] = to
+                available.remove(to)
+            }
+            for (ch in group) {
+                if (ch in assigned) continue
+                val tonal = roles[ch] != ChannelKind.NOISE && roles[ch] != ChannelKind.SAMPLE
+                val to = available.minByOrNull { lane ->
+                    val dst = target.channels[lane]
+                    when {
+                        tonal == dst.tonal -> 0
+                        dst.tonal -> 2
+                        else -> 3
+                    }
+                } ?: continue
+                assigned[ch] = to
+                available.remove(to)
+            }
         }
         return assigned.entries.sortedBy { it.key }.map { ConversionLane(it.key, it.value) }
     }
@@ -142,7 +152,7 @@ internal object ConversionVoices {
         val preserved = promotion(source.sound, blank.sound)
         if (preserved != null) {
             lanes.forEach { lane -> for (slot in 1 until maps[lane.source].size) maps[lane.source][slot] = slot }
-            if (source.system.id != target.id) issues += ConversionIssue(ConversionImpact.CHANGE, "Sound", 
+            if (source.system.id != target.id) issues += ConversionIssue(ConversionCause.VOICES, ConversionImpact.CHANGE, "Sound",
                 "Compatible instrument slots, samples, waves and chip settings retained; added lanes are blank. Target chip layout, routing and clock behavior must not be assumed audio-identical.")
             return ConversionVoicePlan(blank.copy(sound = preserved), maps)
         }
@@ -163,7 +173,7 @@ internal object ConversionVoices {
             for (slot in references) {
                 val where = "${source.system.banks[bank].name} bank $bank slot $slot"
                 if (slot !in 1 until maps[lane.source].size) {
-                    issues += ConversionIssue(ConversionImpact.BLOCKER, where, "Source instrument is outside its bank.")
+                    issues += ConversionIssue(ConversionCause.VOICES, ConversionImpact.BLOCKER, where, "Source instrument is outside its bank.")
                     continue
                 }
                 val identity = Identity(bank, slot, kind)
@@ -175,13 +185,13 @@ internal object ConversionVoices {
                 val physicalBank = if (sound is GbSound) targetBank else 0
                 val to = next[physicalBank]
                 if (to > target.banks[targetBank].slots) {
-                    issues += ConversionIssue(ConversionImpact.BLOCKER, where,
+                    issues += ConversionIssue(ConversionCause.VOICES, ConversionImpact.BLOCKER, where,
                         "No target slot remains for editable source identity ($kind); ${target.banks[targetBank].slots} slots available. Instruments are not merged or truncated.")
                     continue
                 }
                 val name = source.system.instrumentName(source, bank, slot)
                 if (name == null) {
-                    issues += ConversionIssue(ConversionImpact.BLOCKER, where, "Referenced source instrument is empty.")
+                    issues += ConversionIssue(ConversionCause.VOICES, ConversionImpact.BLOCKER, where, "Referenced source instrument is empty.")
                     continue
                 }
                 sound = install(sound, blank.sound, lane.target, to, name.take(16), noise)
@@ -190,13 +200,13 @@ internal object ConversionVoices {
                 maps[lane.source][slot] = to
                 retained += bank to slot
                 val kinds = kindsBySource.getOrPut(bank to slot) { linkedSetOf() }
-                if (kinds.isNotEmpty() && kind !in kinds) issues += ConversionIssue(ConversionImpact.CHANGE, where,
+                if (kinds.isNotEmpty() && kind !in kinds) issues += ConversionIssue(ConversionCause.VOICES, ConversionImpact.CHANGE, where,
                     "Editable source slot split into separate target voices because $kind is incompatible with ${kinds.joinToString()}.")
                 kinds += kind
                 val targetName = target.instrumentSummary(blank.copy(sound = sound), targetBank, to) ?: kind
-                issues += ConversionIssue(ConversionImpact.LOSS, where,
+                issues += ConversionIssue(ConversionCause.VOICES, ConversionImpact.LOSS, where,
                     "'$name' replaced by $kind preset in target bank $targetBank slot $to ($targetName). Source timbre, envelopes, modulation, fine tuning and instrument-owned sample/wave programs are not preserved.")
-                if (name.length > 16) issues += ConversionIssue(ConversionImpact.CHANGE, where, "Target instrument name shortened to '${name.take(16)}'.")
+                if (name.length > 16) issues += ConversionIssue(ConversionCause.VOICES, ConversionImpact.CHANGE, where, "Target instrument name shortened to '${name.take(16)}'.")
             }
         }
         if (sound is SidSound) sound = SidTables.place(null, sound)
@@ -204,12 +214,12 @@ internal object ConversionVoices {
             val dropped = (1..source.system.banks[bank].slots).filter { slot ->
                 bank to slot !in retained && source.system.instrumentName(source, bank, slot) != null
             }
-            if (dropped.isNotEmpty()) issues += ConversionIssue(ConversionImpact.LOSS, "${source.system.banks[bank].name} bank $bank",
+            if (dropped.isNotEmpty()) issues += ConversionIssue(ConversionCause.VOICES, ConversionImpact.LOSS, "${source.system.banks[bank].name} bank $bank",
                 "Unused or unmapped source instrument slots dropped: " + dropped.joinToString { "$it '${source.system.instrumentName(source, bank, it)}'" } + ".")
         }
-        issues += ConversionIssue(ConversionImpact.LOSS, "Sound resources", resourceDescription(source.sound) +
+        issues += ConversionIssue(ConversionCause.VOICES, ConversionImpact.LOSS, "Sound resources", resourceDescription(source.sound) +
             " Source chip-wide routing, shared controls and tuning/envelope behavior are replaced by destination defaults; target preset resources are replacement audio, not converted source assets.")
-        if (target.channels.indices.any { reserved(blank.sound, it) }) issues += ConversionIssue(ConversionImpact.CHANGE, "Target lanes",
+        if (target.channels.indices.any { reserved(blank.sound, it) }) issues += ConversionIssue(ConversionCause.VOICES, ConversionImpact.CHANGE, "Target lanes",
             "Sample-only and external-firmware rhythm lanes remain blank: " + target.channels.indices.filter { reserved(blank.sound, it) }.joinToString { target.channels[it].name } +
                 ". No unavailable rhythm ROM or empty sample bank is used as a playable replacement.")
         return ConversionVoicePlan(blank.copy(sound = sound), maps)
@@ -280,11 +290,14 @@ internal object ConversionVoices {
     }
 
     fun note(source: Song, destination: Song, lane: ConversionLane, note: Int, instrument: Int,
-             location: String, issues: MutableList<ConversionIssue>, sourceInstrument: Int = 0): Int {
+             location: String, issues: MutableList<ConversionIssue>, sourceInstrument: Int = 0, cell: ConversionCell? = null): Int {
+        fun issue(impact: ConversionImpact, detail: String) {
+            issues += ConversionIssue(ConversionCause.PITCH, impact, location, detail, cell)
+        }
         if (note == Cell.EMPTY || note == Cell.CUT) return note
         if (note < 0) {
             if (note == source.system.keyOn && destination.system.keyOn == note) return note
-            issues += ConversionIssue(ConversionImpact.LOSS, location, "Key-on without retrigger is unsupported; event removed (not replaced by a new note or OFF).")
+            issue(ConversionImpact.LOSS, "Key-on without retrigger is unsupported; event removed (not replaced by a new note or OFF).")
             return Cell.EMPTY
         }
         if (preserves(source.sound, destination.sound)) return note
@@ -293,25 +306,25 @@ internal object ConversionVoices {
         val dst = destination.sound
         if (src is NesSound && lane.source == NesRules.TRIANGLE) {
             pitch -= 12
-            issues += ConversionIssue(ConversionImpact.CHANGE, location, "NES triangle sounds one octave below its stored key: $note -> $pitch before target fitting.")
+            issue(ConversionImpact.CHANGE, "NES triangle sounds one octave below its stored key: $note -> $pitch before target fitting.")
         }
         if (src is NesSound && NesRules.isN163(src.expansion, lane.source)) {
             val ins = src.instruments.getOrNull(sourceInstrument - 1)
-            if (ins == null) issues += ConversionIssue(ConversionImpact.BLOCKER, location, "Cannot resolve inherited N163 wave length for musical pitch conversion.")
+            if (ins == null) issue(ConversionImpact.BLOCKER, "Cannot resolve inherited N163 wave length for musical pitch conversion.")
             else {
                 val shift = NesRules.n163Transpose(ins.wave.size)
                 pitch += shift.roundToInt()
-                if (shift != 0.0) issues += ConversionIssue(ConversionImpact.CHANGE, location,
+                if (shift != 0.0) issue(ConversionImpact.CHANGE,
                     "N163 ${ins.wave.size}-sample wave transposes by $shift semitones; key $note -> $pitch (fractional detuning cannot be retained in a note alone).")
             }
         }
         val sourceRate = rateKey(source, lane.source, sourceInstrument)
         val targetRate = rateKey(destination, lane.target, instrument)
-        if (sourceRate || targetRate) issues += ConversionIssue(ConversionImpact.LOSS, location,
+        if (sourceRate || targetRate) issue(ConversionImpact.LOSS,
             "${if (sourceRate) "Source noise/sample/raw-rate key $note is not a musical pitch" else "Musical pitch $note becomes a noise/raw-rate key"}; target key is an approximation, not a frequency/sample identity match.")
         if (dst is NesSound && lane.target == NesRules.TRIANGLE) {
             pitch += 12
-            issues += ConversionIssue(ConversionImpact.CHANGE, location, "Target NES triangle key raised one octave to compensate its octave-lower hardware pitch.")
+            issue(ConversionImpact.CHANGE, "Target NES triangle key raised one octave to compensate its octave-lower hardware pitch.")
         }
         var range = destination.system.noteRange
         if (dst is NesSound) range = NesRules.lowestNote(dst.expansion, lane.target)..NesRules.highestNote(dst.expansion, lane.target)
@@ -328,22 +341,22 @@ internal object ConversionVoices {
         val mappedKeys = destination.system.mappedNotes(destination, lane.target, instrument)
         val selected = if (mappedKeys != null) {
             if (mappedKeys.isEmpty()) {
-                issues += ConversionIssue(ConversionImpact.BLOCKER, location, "Target sample instrument has no playable mapped keys.")
+                issue(ConversionImpact.BLOCKER, "Target sample instrument has no playable mapped keys.")
                 return Cell.EMPTY
             }
             mappedKeys.minBy { abs(it - pitch) }
         } else pitch.coerceIn(range)
-        if (selected != pitch) issues += ConversionIssue(ConversionImpact.CHANGE, location,
+        if (selected != pitch) issue(ConversionImpact.CHANGE,
             "${if (mappedKeys != null) "Sample key remapped" else "Pitch clamped to target lane range ${range.first}..${range.last}"}: $pitch -> $selected.")
         if (dst is TiaSound) dst.instrument(instrument)?.let { ins ->
             TiaRules.played(dst.region, ins.keyOnWaveform(), selected)?.let { played ->
-                if (abs(played.cents) > 1.0) issues += ConversionIssue(ConversionImpact.CHANGE, location,
+                if (abs(played.cents) > 1.0) issue(ConversionImpact.CHANGE,
                     "TIA divider quantization detunes target key $selected by ${TiaRules.centsText(played.cents)}.")
             }
         }
         // Audition validation supplies lane-specific restrictions absent from a system-wide note range.
         destination.system.auditionProblem(destination, lane.target, selected, instrument, 0)?.let { problem ->
-            issues += ConversionIssue(ConversionImpact.BLOCKER, location, "Target voice cannot play this note: $problem")
+            issue(ConversionImpact.BLOCKER, "Target voice cannot play this note: $problem")
         }
         return selected
     }

@@ -72,6 +72,50 @@ class ProjectRecoveryTest {
     }
 
     @Test
+    fun failedAndSupersededBackupsCannotReplaceEitherRecoverySlot() {
+        val base = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(base.cacheDir, "archive-test-${System.nanoTime()}").apply { mkdirs() }
+        val context = object : ContextWrapper(base) {
+            override fun getApplicationContext(): Context = this
+            override fun getFilesDir(): File = directory
+        }
+        val store = ProjectStore(context)
+        val working = Songs.demo().copy(title = "Unsaved edits")
+        val previous = Songs.blank().copy(title = "Earlier project")
+        val archive = File(directory, "previous.thor")
+        val staged = File(directory, "previous.thor.new")
+        archive.writeBytes(ProjectCodec.encodeBytes(previous))
+        val warnings = java.util.concurrent.LinkedBlockingQueue<String>()
+        store.onError = { warnings.add(it) }
+        val replacements = java.util.concurrent.atomic.AtomicInteger()
+        try {
+            store.autosave(working, true)
+            val restored = CountDownLatch(1)
+            store.restore { _, _ -> restored.countDown() }
+            assertTrue(restored.await(5, TimeUnit.SECONDS))
+            val recovery = File(directory, "recovery.thor")
+            assertTrue(staged.mkdir())
+            store.archive(working) { replacements.incrementAndGet() }
+            assertTrue(warnings.poll(5, TimeUnit.SECONDS).orEmpty().contains("backup failed"))
+            assertTrue(staged.delete())
+            val checked = CountDownLatch(1)
+            store.archive(working, { checked.countDown(); false }) { replacements.incrementAndGet() }
+            assertTrue(checked.await(5, TimeUnit.SECONDS))
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            assertEquals(0, replacements.get())
+            assertEquals(working, ProjectCodec.decodeBytes(recovery.readBytes()))
+            assertEquals(previous, ProjectCodec.decodeBytes(archive.readBytes()))
+            val accepted = CountDownLatch(1)
+            store.archive(working) { accepted.countDown() }
+            assertTrue(accepted.await(5, TimeUnit.SECONDS))
+            assertEquals(working, ProjectCodec.decodeBytes(archive.readBytes()))
+        } finally {
+            store.close()
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun sampleBundleSurvivesExternalOpenAndBothRecoveryFiles() {
         val base = InstrumentationRegistry.getInstrumentation().targetContext
         val directory = File(base.cacheDir, "sample-recovery-${System.nanoTime()}").apply { mkdirs() }
@@ -101,13 +145,35 @@ class ProjectRecoveryTest {
             assertEquals(song, load("external open") { store.open(provider, it) })
             assertEquals(song, ProjectCodec.decodeBytes(destination.readBytes()))
 
-            store.archive(song)
+            val archived = CountDownLatch(1)
+            store.archive(song) { archived.countDown() }
+            assertTrue("backup did not commit", archived.await(5, TimeUnit.SECONDS))
             assertEquals(song, load("previous project", store::previous))
             store.autosave(song.copy(title = "Current sampled edit"), immediate = true)
             assertEquals(song.copy(title = "Current sampled edit"), load("working recovery") { report ->
                 store.restore { loaded, _ -> if (loaded != null) report(loaded) }
             })
 
+            val baseBytes = working.readBytes()
+            val later = song.copy(title = "Same samples, newer notes")
+            store.autosave(later, immediate = true)
+            assertEquals(later, load("sample edit recovery") { report ->
+                store.restore { loaded, _ -> if (loaded != null) report(loaded) }
+            })
+            assertTrue(baseBytes.contentEquals(working.readBytes()))
+            val edits = File(directory, "recovery.thor.edits")
+            assertTrue(edits.isFile)
+            val compact = edits.readBytes()
+            edits.writeBytes(compact.copyOf(8))
+            val warning = AtomicReference<String>()
+            assertEquals(ProjectCodec.decodeBytes(baseBytes), load("corrupt edit fallback") { report ->
+                store.restore { loaded, message ->
+                    warning.set(message)
+                    if (loaded != null) report(loaded)
+                }
+            })
+            assertTrue(warning.get().contains("last full snapshot"))
+            assertTrue(directory.listFiles().orEmpty().any { it.name.startsWith("unreadable-") && it.extension == "edits" })
             val corrupt = working.readBytes().let { it.copyOf(it.size - 1) }
             working.writeBytes(corrupt)
             val preserved = CountDownLatch(1)
@@ -118,7 +184,7 @@ class ProjectRecoveryTest {
             }
             assertTrue("corrupt recovery did not return", preserved.await(5, TimeUnit.SECONDS))
             assertTrue(problem.get().orEmpty().contains("Preserved as"))
-            val quarantined = checkNotNull(directory.listFiles()).single { it.name.startsWith("unreadable-") }
+            val quarantined = checkNotNull(directory.listFiles()).single { it.name.startsWith("unreadable-") && it.extension == "thor" }
             assertTrue(corrupt.contentEquals(quarantined.readBytes()))
         } finally {
             store.close()

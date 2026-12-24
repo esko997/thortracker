@@ -12,7 +12,7 @@ internal object GbCartWords {
     const val NAME = "The sound's name, up to 24 letters."
 
     private val PULSE_LEAD = arrayOf(
-        "The tone colour of the pulse.",
+        "",
         "How the loudness moves.",
         "How long the shape lasts.",
         "Whether the pitch slides.",

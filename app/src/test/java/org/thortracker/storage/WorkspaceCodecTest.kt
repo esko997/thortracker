@@ -10,6 +10,17 @@ import org.thortracker.model.ScaleKind
 import org.thortracker.system.gb.GbSystem
 
 class WorkspaceCodecTest {
+    @Test fun cartridgeLayoutFollowsThePaneAndHandlesOlderWorkspaces() {
+        val panes = WorkspaceCodec.decode("""[{"inspector":"SHOW","hidePatternHints":true},{"inspector":"invalid"}]""")
+        assertEquals(org.thortracker.editor.PatternInspector.SHOW, panes[0].patternInspector)
+        assertEquals(true, panes[0].hidePatternHints)
+        assertEquals(org.thortracker.editor.PatternInspector.AUTO, panes[1].patternInspector)
+        assertEquals(false, panes[1].hidePatternHints)
+        val saved = WorkspaceCodec.decode(WorkspaceCodec.encode(panes))
+        assertEquals(panes[0].patternInspector, saved[0].patternInspector)
+        assertEquals(panes[0].hidePatternHints, saved[0].hidePatternHints)
+    }
+
     @Test fun paneZoomRoundTripsAndLegacyOrMalformedValuesUseNormalSize() {
         val old = WorkspaceCodec.decode(v086)
         assertEquals(listOf(org.thortracker.editor.PaneZoom.NORMAL, org.thortracker.editor.PaneZoom.NORMAL), old.map { it.zoom })

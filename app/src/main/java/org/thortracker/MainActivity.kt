@@ -110,6 +110,7 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
     /** Platform side of the shared menus: document pickers, assets, displays and status. */
     private val menuHost = object : MenuHost {
         override val modalDisplay: Int get() = this@MainActivity.modalDisplay
+        override fun zoomPane(index: Int) = hosts[index]?.tracker?.pane
         override val supportsUsbMidi = true
         override fun midiOutputs() = (audio as? org.thortracker.audio.MidiAudio)?.endpoints().orEmpty().map { it.key to it.label }
         override fun midiPanic() { (audio as? org.thortracker.audio.MidiAudio)?.panic() }
@@ -153,7 +154,10 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
                 .also { bounceWorker = it }
             return worker.start(plan, progress, complete)
         }
-        override fun recoverPrevious() = projectStore.previous { song -> this@MainActivity.replace(song) }
+        override fun recoverPrevious() {
+            val current = replacementGuard()
+            projectStore.previous { song -> if (current()) this@MainActivity.replace(song, current = current) }
+        }
         override fun exportKeymap() = launchKeymapPicker(KEYMAP_EXPORT)
         override fun importKeymap() = launchKeymapPicker(KEYMAP_IMPORT)
         override fun loadTuningPacks(loaded: (List<InstalledTuningPack>) -> Unit) = this@MainActivity.loadTuningPacks(loaded)
@@ -240,6 +244,8 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
     private var currentUri: Uri? = null
     private var documentGeneration = 0L
     private var pickerGeneration: Long? = null
+    private var pickerGuard: (() -> Boolean)? = null
+    private var replacementRequest = 0L
     private var statusMessage = "Loading project…"
     private var flashedStatus: String? = null
     /** A sticky audio-error chip is up; it comes down when the error clears. */
@@ -1349,15 +1355,32 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
         initialized = true
     }
 
-    private fun replace(song: Song, uri: Uri? = null) {
-        documentGeneration++
-        transport.songReplaced()
-        projectStore.archive(session.song)
-        session.replaceSong(song)
-        currentUri = uri
-        projectStore.autosave(song, immediate = true)
-        statusMessage = "${song.title} loaded"
-        refresh()
+    /** Both provider reads and local backups can finish after the user edits, undoes, or opens another song. */
+    private fun replacementGuard(): () -> Boolean {
+        val version = session.documentVersion
+        val request = ++replacementRequest
+        return {
+            when {
+                isDestroyed || isFinishing || request != replacementRequest -> false
+                session.documentVersion == version -> true
+                else -> {
+                    menuHost.status("Project not replaced. The working song changed.")
+                    false
+                }
+            }
+        }
+    }
+
+    private fun replace(song: Song, uri: Uri? = null, current: () -> Boolean = replacementGuard()) {
+        projectStore.archive(session.song, current) {
+            documentGeneration++
+            transport.songReplaced()
+            session.replaceSong(song)
+            currentUri = uri
+            projectStore.autosave(song, immediate = true)
+            statusMessage = "${song.title} loaded"
+            refresh()
+        }
     }
 
     private fun saveProject(uri: Uri, snapshot: Song = session.song, generation: Long = documentGeneration) {
@@ -1380,6 +1403,7 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
         if (request != EXPORT_WAV) {   // the WAV is rendered already: wavDestination writes it
             pickerSong = snapshot
             pickerGeneration = documentGeneration
+            pickerGuard = if (request == OPEN) replacementGuard() else null
         }
         val intent = Intent(if (request == OPEN) Intent.ACTION_OPEN_DOCUMENT else Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
@@ -1421,6 +1445,7 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
         if (resultCode != RESULT_OK) {
             pickerSong = null
             pickerGeneration = null
+            pickerGuard = null
             if (requestCode == EXPORT) exportFormat = null
             return
         }
@@ -1447,11 +1472,15 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
     private fun finishPicker(requestCode: Int, uri: Uri) {
         val snapshot = pickerSong ?: session.song
         val generation = pickerGeneration ?: documentGeneration
+        val guard = pickerGuard
         pickerSong = null
         pickerGeneration = null
+        pickerGuard = null
         when (requestCode) {
-            OPEN -> projectStore.open(uri) { song ->
-                if (generation == documentGeneration) replace(song, uri)
+            OPEN -> {
+                // After recreation we use the restored document as the starting revision.
+                val current = guard ?: replacementGuard()
+                projectStore.open(uri) { song -> if (current()) replace(song, uri, current) }
             }
             SAVE -> saveProject(uri, snapshot, generation)
             EXPORT -> {
@@ -1773,7 +1802,7 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
         val touchShell: TouchShell? = if (index == 0) TouchShell(context, tracker,
             ControllerDock(context, ::virtualKey, ::cancelInterruptedInput),
             { cancelHeldInput(); setFocus(index); toolbar.hide() },
-            chooseView = { cancelHeldInput(); modalDisplay = index; menus.chooseView(index) },
+            openMenu = { modalDisplay = index; menus.appMenu() },
             entries = {
                 buildList {
                     for (kind in session.song.system.views) {
@@ -1786,8 +1815,7 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
                     })
                     add("Tuning and scale library" to { modalDisplay = index; menus.tuningMenu() })
                     add("View behavior" to { modalDisplay = index; menus.viewOptions(index) })
-                    add("Zoom out" to { menus.zoom(index, -1) })
-                    add("Zoom in" to { menus.zoom(index, 1) })
+                    add("View zoom" to { modalDisplay = index; menus.zoomMenu(index) })
                     add("Undo" to { editAction(Action.UNDO) })
                     add("Redo" to { editAction(Action.REDO) })
                     add("Settings, controls and help" to { modalDisplay = index; menus.appMenu() })

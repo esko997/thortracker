@@ -6,6 +6,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.thortracker.editor.PaneZoom
+import org.thortracker.input.Binding
+import org.thortracker.input.Control
+import org.thortracker.input.Keymap
 import org.thortracker.input.Keys
 import org.thortracker.ui.Palette
 import org.thortracker.ui.RasterSurface
@@ -490,6 +493,29 @@ class CartShellTest {
         }
         println("cartshell-alloc: $perFrame bytes a frame for a finger-sized popup")
         assertTrue("the popup allocates $perFrame bytes a frame", perFrame <= AllocationBudget.bytes)
+    }
+
+    @Test fun roomyTouchRowsExplainMenuDestinationsAndRespectRemappedChords() {
+        for (touch in listOf(false, true)) {
+            val r = rig(devices[3], touch = touch)
+            r.drawPane()
+            r.host.keymap = Keymap.DEFAULT.with(Control.UNDO, Binding(Keys.BUTTON_C, setOf(Keys.BUTTON_R2)))
+                .with(Control.REDO, null)
+            r.menus.appMenu()
+            r.drawPopup()
+            val layout = r.popup.inner.layout
+            fun line(label: String) = layout.touchHint(r.popups.top!!.items.indexOfFirst { it.label == label })
+            assertEquals(if (touch) "NEW, OPEN, SAVE OR EXPORT" else null, line("Files"))
+            assertEquals(if (touch) "SHOWING PATTERN" else null, line("Views / layout"))
+            assertEquals(if (touch) "R2+C" else null, line("Undo"))
+            assertEquals(null, line("Redo"))
+            val zoom = r.popups.top!!.items.indexOfFirst { it.label?.startsWith("Focused view zoom: ") == true }
+            assertTrue(layout.label(zoom).endsWith("×"))
+            r.popups.choose(zoom)
+            r.drawPopup()
+            val current = r.popups.top!!.selected
+            assertTrue(layout.label(current).contains("CURRENT"))
+        }
     }
 
     private fun down(r: CartShellRig, times: Int) = repeat(times) { r.popups.handleKey(Keys.DPAD_DOWN, true, 0) }

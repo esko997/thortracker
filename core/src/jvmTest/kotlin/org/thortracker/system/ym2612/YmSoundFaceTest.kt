@@ -25,6 +25,21 @@ class YmSoundFaceTest {
         sweep = YmSweep(12, -3, 5), ch3 = listOf(64, -128, 3, 0),
     )
 
+    @Test fun fmReadoutListsOnlyActualTotalLevelAndMultiplierChanges() {
+        val before = patch()
+        val ratios = YmSoundMacros.apply(YmSoundControl.HARMONICS, before, 4)
+        val levels = YmSoundMacros.apply(YmSoundControl.BRIGHTNESS, before, 100)
+        val harmonic = requireNotNull(YmSoundMacros.operatorChanges(before, ratios))
+        val brightness = requireNotNull(YmSoundMacros.operatorChanges(before, levels))
+        assertTrue(harmonic.startsWith("MUL"))
+        assertTrue(brightness.startsWith("TL"))
+        for (i in 0..3) {
+            assertEquals(!before.isCarrier(i), "OP${i + 1}=7" in harmonic)
+            assertEquals(!before.isCarrier(i), "OP${i + 1}=${levels.operators[i].tl}" in brightness)
+        }
+        assertNull(YmSoundMacros.operatorChanges(before, before.copy(feedback = 2)))
+    }
+
     @Test fun everyAlgorithmUsesRealCarriersAndOnlyOwnedFields() {
         for (algorithm in 0..7) {
             val before = patch(algorithm)

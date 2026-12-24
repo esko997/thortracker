@@ -10,7 +10,6 @@ import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import org.thortracker.ui.cart.CartDrawerArt
 import org.thortracker.ui.cart.CartShell
@@ -30,14 +29,14 @@ import org.thortracker.ui.cart.CartTopBarArt
  * strips are sized without the scale: the dock is the original's 144 dp, and the bar is tall enough for its keys at
  * any scale up to the window's ([CartTopBarArt.height]), so it covers the original's 42 + 1 dp. Only then are they
  * drawn and their views placed, at the scale the tracker got, on its grid. The bar is laid out before the tracker, so
- * its views are placed again once the tracker has its place ([content]'s layout); the dock comes after it.
+ * its views are placed again once the tracker has its place ([content]'s layout); the body positions the tracker before the dock.
  */
 class TouchShell(
     context: Context,
     private val tracker: TrackerView,
     val dock: ControllerDock,
     private val cancelInput: () -> Unit,
-    private val chooseView: () -> Unit,
+    private val openMenu: () -> Unit,
     private val entries: () -> List<Pair<String, () -> Unit>>,
     play: () -> Unit,
 ) : FrameLayout(context) {
@@ -49,8 +48,8 @@ class TouchShell(
     }
     private val place = IntArray(4)
     private var viewName = "Pattern"
-    private val menu = pillButton("Menu", CartTopBarArt.MENU) { openDrawer() }
-    private val viewPill = pillButton("Pattern ▾", CartTopBarArt.VIEW, chooseView)
+    private val menu = pillButton("Menu", CartTopBarArt.MENU) { cancelInput(); openMenu() }
+    private val viewPill = pillButton("Pattern ▾", CartTopBarArt.VIEW) { openDrawer() }
     private val transport = pillButton("Play", CartTopBarArt.TRANSPORT, play)
     private val bar: Bar = Bar().apply {
         orientation = LinearLayout.HORIZONTAL
@@ -67,6 +66,35 @@ class TouchShell(
             if (palette.cartridge && header.visibility == VISIBLE) bar.placeViews()
         }
     }.apply { orientation = LinearLayout.VERTICAL }
+    // On a short landscape display use the empty space between the two control
+    // groups. The tracker is on top, so its entire centre stays interactive.
+    private val body = object : FrameLayout(context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val w = MeasureSpec.getSize(widthMeasureSpec)
+            val h = MeasureSpec.getSize(heightMeasureSpec)
+            val sides = dockShown && w >= dp(640) && h in dp(ControllerDock.HEIGHT_DP)..dp(375) && w > h * 3 / 2
+            val inset = if (sides) dp(156) else 0
+            dock.sideLayout = sides
+            (tracker.layoutParams as LayoutParams).apply {
+                leftMargin = inset
+                rightMargin = inset
+                bottomMargin = if (dockShown && !sides) dp(ControllerDock.HEIGHT_DP) else 0
+            }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            // Position the tracker first so the dock sees its final pixel grid even on the first frame.
+            // Keep the opposite paint/hit order so the dock never covers the middle of the tracker.
+            val left = (tracker.layoutParams as LayoutParams).leftMargin
+            tracker.layout(left, 0, left + tracker.measuredWidth, tracker.measuredHeight)
+            if (dockShown) {
+                val space = b - t - dock.measuredHeight
+                val top = if (dock.sideLayout) space / 2 else space
+                dock.layout(0, top, dock.measuredWidth, top + dock.measuredHeight)
+            }
+        }
+    }
     private val drawerArt = CartDrawerArt()
     private val drawer: Drawer = Drawer().apply { visibility = GONE; isClickable = true }
     private val drawerCard = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; isClickable = true }
@@ -78,7 +106,7 @@ class TouchShell(
     }
     private val drawerRule = View(context)
     private val drawerRows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-    private val drawerScroll = object : ScrollView(context) {
+    private val drawerScroll = object : CartScrollView(context) {
         // The list scrolls by the physical pixel under a finger, as before; the drawing follows in whole canvas rows
         // (the scroll divided by the scale), so its grid never breaks and a row is never more than a canvas pixel
         // from its button.
@@ -111,8 +139,9 @@ class TouchShell(
         header.addView(bar, LinearLayout.LayoutParams(-1, dp(42)))
         header.addView(barRule, LinearLayout.LayoutParams(-1, dp(1)))
         content.addView(header, LinearLayout.LayoutParams(-1, -2))
-        content.addView(tracker, LinearLayout.LayoutParams(-1, 0, 1f))
-        content.addView(dock, LinearLayout.LayoutParams(-1, dp(ControllerDock.HEIGHT_DP)))
+        body.addView(dock, LayoutParams(-1, dp(ControllerDock.HEIGHT_DP), Gravity.BOTTOM))
+        body.addView(tracker, LayoutParams(-1, -1))
+        content.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
         addView(content, LayoutParams(-1, -1))
 
         drawerCard.addView(drawerTitle, LinearLayout.LayoutParams(-1, -2))
@@ -161,6 +190,7 @@ class TouchShell(
 
     fun openDrawer() {
         cancelInput()
+        drawerScroll.scrollTo(0, 0)
         drawerRows.removeAllViews()
         drawerLabels.clear()
         addDrawerButton("Close navigation", accent = true) { closeDrawer() }
@@ -210,7 +240,11 @@ class TouchShell(
                 for (b in listOf(menu, viewPill, transport)) b.background = StateWatcher { bar.invalidate() }
                 for (i in 0 until drawerRows.childCount) styleDrawerRow(drawerRows.getChildAt(i) as Button, i == 0)
                 dock.palette = value
-                if (looksChanged) { bar.requestLayout(); drawer.requestLayout() }
+                if (looksChanged) {
+                    drawerScroll.customPaint = true
+                    bar.requestLayout()
+                    drawer.requestLayout()
+                }
                 drawer.invalidate()
             }
             bar.invalidate()
@@ -219,7 +253,11 @@ class TouchShell(
         barRule.visibility = VISIBLE
         val paletteChanged = palette !== value || menu.background !is GradientDrawable
         if (paletteChanged || lastPlaying != playing) {
-            if (palette.cartridge) { bar.requestLayout(); drawer.requestLayout() }
+            if (palette.cartridge) {
+                drawerScroll.customPaint = false
+                bar.requestLayout()
+                drawer.requestLayout()
+            }
             palette = value
             lastPlaying = playing
             setBackgroundColor(value.BG); content.setBackgroundColor(value.BG)
@@ -391,6 +429,7 @@ class TouchShell(
             if (palette.cartridge) {
                 val k = pixels.scale()
                 pixels.place(drawerArt, width, height, k)
+                drawerScroll.computeScroll()
                 drawerArt.scroll = drawerScroll.scrollY / k
                 drawerArt.pressed = -1
                 drawerArt.focused = -1

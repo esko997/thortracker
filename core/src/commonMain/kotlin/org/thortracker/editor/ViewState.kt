@@ -5,6 +5,8 @@ import org.thortracker.model.PhraseSettings
 import org.thortracker.model.Scale
 import org.thortracker.system.panel.MusicalPanelState
 
+enum class PatternInspector { AUTO, HIDE, SHOW }
+
 enum class ViewKind {
     PATTERN, SONG, INSTRUMENT, WAVE, KEYBOARD, SKETCH, HELP, STUDIO_STRIP;
 
@@ -40,6 +42,8 @@ data class ViewState(
     var kind: ViewKind = ViewKind.PATTERN,
     /** Travels with this complete view on swaps; never part of a song or undo history. */
     var zoom: PaneZoom = PaneZoom.NORMAL,
+    var patternInspector: PatternInspector = PatternInspector.AUTO,
+    var hidePatternHints: Boolean = false,
     var pinned: Boolean = true,
     var followSelection: Boolean = true,
     var lockedSubject: Int = -1,

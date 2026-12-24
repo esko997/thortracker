@@ -572,7 +572,7 @@ internal class CartPatternPainter(v: PaneView) : CartPainter(v) {
             lay.collapsed[ch] = ctl.channelCollapsed(ch)
             lay.columns[ch] = if (multi) ctl.shownColumns(ch) else 1
         }
-        lay.arrange(p.w, bottom, channels, st.channel, multi)
+        lay.arrange(p.w, bottom, channels, st.channel, multi, st.patternInspector)
         val visible = lay.rows
         val gridRight = lay.gridRight
 
@@ -891,11 +891,31 @@ internal class CartPatternPainter(v: PaneView) : CartPainter(v) {
             x < RULER -> HIT_GRID
             else -> 0
         }
+        if (v.mouseSelection && touchTarget == HIT_GRID) return selectGrid(x, y, anchor = true)
         return touchTarget != 0
+    }
+
+    private fun selectGrid(x: Int, y: Int, anchor: Boolean): Boolean {
+        val s = song
+        val row = st.scroll + lay.rowAt(y)
+        if (row < 0 || y < GRID_TOP || row >= s.rowCount(s.patternAt(st.order))) return false
+        if (x >= RULER) {
+            val ch = lay.laneAt(x)
+            if (ch < 0) return false
+            st.channel = ch
+            st.field = lay.fieldAt(ch, x)
+        }
+        st.row = row
+        v.publishGridPosition(anchor)
+        return true
     }
 
     override fun move(x: Int, y: Int) {
         if (touchTarget != HIT_GRID) return
+        if (v.mouseSelection) {
+            selectGrid(x, y, anchor = false)
+            return
+        }
         val dy = y - touchStartY
         if (!dragging && abs(dy) > ROW * 6 / 10) dragging = true
         if (dragging) {
@@ -908,19 +928,7 @@ internal class CartPatternPainter(v: PaneView) : CartPainter(v) {
     override fun up(x: Int, y: Int) {
         val s = song
         when (touchTarget) {
-            HIT_GRID -> if (!dragging) {
-                val row = st.scroll + lay.rowAt(y)
-                if (y < GRID_TOP || row >= s.rowCount(s.patternAt(st.order))) return
-                st.row = row
-                if (x >= RULER) {
-                    val ch = lay.laneAt(x)
-                    if (ch < 0) return
-                    st.channel = ch
-                    st.field = lay.fieldAt(ch, x)
-                }
-                v.touchScrolled = false
-                ctl.publishPattern()
-            }
+            HIT_GRID -> if (!dragging) selectGrid(x, y, anchor = false)
             HIT_LANE -> {
                 val ch = lay.laneAt(x)
                 if (ch in 0 until s.channelCount()) {

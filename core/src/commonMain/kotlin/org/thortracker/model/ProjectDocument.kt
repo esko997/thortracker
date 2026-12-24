@@ -6,7 +6,7 @@ import org.thortracker.system.studio.StudioAssets
 import org.thortracker.system.studio.StudioPcm
 
 /** A validated save snapshot. Its sink must consume each chunk synchronously without modifying it. */
-class ProjectDocument internal constructor(private val manifest: ByteArray, private val assets: StudioAssets) {
+class ProjectDocument internal constructor(internal val manifest: ByteArray, internal val assets: StudioAssets) {
     val size: Int = manifest.size + if (assets.decodedBytes == 0) 0 else
         StudioBundle.HEADER_BYTES + assets.ids.size * StudioBundle.RECORD_BYTES + assets.decodedBytes + Int.SIZE_BYTES
 
@@ -32,7 +32,7 @@ internal object StudioBundle {
 
     fun isBundle(prefix: ByteArray, used: Int): Boolean = used == MAGIC_BYTES && prefix.matchesTag(0, MAGIC)
 
-    fun write(manifest: ByteArray, assets: StudioAssets, sink: (ByteArray, Int) -> Unit) {
+    fun write(manifest: ByteArray, assets: StudioAssets, sink: (ByteArray, Int) -> Unit): Int {
         val checksum = Crc32()
         fun write(bytes: ByteArray, count: Int) {
             checksum.update(bytes, count)
@@ -73,9 +73,10 @@ internal object StudioBundle {
         }
         buffer.putInt(0, checksum.value)
         sink(buffer, Int.SIZE_BYTES)
+        return checksum.value
     }
 
-    fun read(prefix: ByteArray, source: ProjectSource): Pair<ByteArray, StudioAssets> {
+    fun read(prefix: ByteArray, source: ProjectSource): Triple<ByteArray, StudioAssets, Int> {
         val checksum = Crc32()
         checksum.update(prefix, MAGIC_BYTES)
         val buffer = ByteArray(CHUNK_BYTES)
@@ -124,17 +125,17 @@ internal object StudioBundle {
         source.exact(buffer, Int.SIZE_BYTES)
         require(buffer.i32le(0) == checksum.value) { "Studio bundle checksum does not match" }
         require(source.upTo(buffer, 1) == 0) { "Extra data after the Studio bundle" }
-        return manifest to StudioAssets.fromEntries(entries)
+        return Triple(manifest, StudioAssets.fromEntries(entries), checksum.value)
     }
 
-    private fun ByteArray.putInt(at: Int, value: Int) {
+    internal fun ByteArray.putInt(at: Int, value: Int) {
         this[at] = value.toByte()
         this[at + 1] = (value ushr 8).toByte()
         this[at + 2] = (value ushr 16).toByte()
         this[at + 3] = (value ushr 24).toByte()
     }
 
-    private class Crc32 {
+    internal class Crc32 {
         private var state = -1
         val value: Int get() = state.inv()
         fun update(bytes: ByteArray, length: Int) {

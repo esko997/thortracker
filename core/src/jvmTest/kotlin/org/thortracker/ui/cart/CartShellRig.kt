@@ -112,7 +112,7 @@ internal class CartShellRig(
         override fun chosen(entry: Int) = popup.chosen(entry)
     }
     val popups = Popups({ if (it == 0) layer else null }, { listOf(0) })
-    val host = CartPopupRig.Host()
+    val host = CartPopupRig.Host(pane)
     val menus = AppMenus(session, panes, Transport(session), popups, host)
 
     init {

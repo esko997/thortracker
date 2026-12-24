@@ -139,18 +139,28 @@ object ProjectCodec {
     }
 
     /** A standard bounded read: positive byte count, or -1 at EOF. */
-    fun readDocument(androidMidi: Boolean = false, read: (ByteArray, Int, Int) -> Int): Song {
+    fun readDocument(androidMidi: Boolean = false, read: (ByteArray, Int, Int) -> Int): Song =
+        readSnapshot(androidMidi, read)
+
+    internal fun readSnapshot(
+        androidMidi: Boolean,
+        read: (ByteArray, Int, Int) -> Int,
+        onBundle: ((StudioAssets, Int, Int) -> Unit)? = null,
+        onVersion: ((Boolean) -> Unit)? = null,
+    ): Song {
         val source = ProjectSource(read)
         val prefix = ByteArray(StudioBundle.MAGIC_BYTES)
         try {
             val count = source.upTo(prefix, prefix.size)
             if (StudioBundle.isBundle(prefix, count)) {
-                val (manifest, assets) = StudioBundle.read(prefix, source)
+                val (manifest, assets, checksum) = StudioBundle.read(prefix, source)
                 val text = try { manifest.decodeToString(throwOnInvalidSequence = true) }
                 catch (e: CharacterCodingException) { throw ProjectFormatException("Studio bundle manifest is not UTF-8", e) }
-                return decodeManifest(text, androidMidi, assets)
+                return decodeManifest(text, androidMidi, assets, onVersion).also {
+                    onBundle?.invoke(assets, checksum, ProjectDocument(manifest, assets).size)
+                }
             }
-            return decode(source.json(prefix, count).decodeToString(), androidMidi)
+            return decodeManifest(source.json(prefix, count).decodeToString(), androidMidi, onVersion = onVersion)
         } catch (e: ProjectFormatException) {
             throw e
         } catch (e: IllegalArgumentException) {
@@ -172,7 +182,12 @@ object ProjectCodec {
     /** @throws ProjectFormatException for anything that is not a readable, structurally valid project. */
     fun decode(text: String, androidMidi: Boolean = false): Song = decodeManifest(text, androidMidi)
 
-    private fun decodeManifest(text: String, androidMidi: Boolean, assets: StudioAssets? = null): Song {
+    internal fun decodeManifest(
+        text: String,
+        androidMidi: Boolean,
+        assets: StudioAssets? = null,
+        onVersion: ((migrated: Boolean) -> Unit)? = null,
+    ): Song {
         val root = try {
             json.parseToJsonElement(text)
         } catch (e: SerializationException) {
@@ -254,6 +269,7 @@ object ProjectCodec {
         }
         val problems = decodedSystem.structuralErrors(song)
         if (problems.isNotEmpty()) throw ProjectFormatException("Project data is invalid: ${problems.joinToString("; ")}")
+        onVersion?.invoke(version < VERSION || backendVersion < system.backendVersion)
         return song
     }
 

@@ -151,6 +151,24 @@ class CartPatternPainterTest {
         assertTrue(g.state.row < 4)
     }
 
+    @Test fun aMouseDragMarksACellBlockAndTheNextClickClearsIt() {
+        val g = Grid(GbSystem.demo(), 1024, 768)
+        fun down(ch: Int, row: Int) = g.pane.touchDown(g.pane.px.px(g.lay.textX(ch, 0)) + 1f,
+            g.pane.px.py(g.lay.rowTop(row) + 4) + 1f, mouse = true)
+        assertTrue(down(1, 4))
+        g.move(g.lay.textX(2, 0), g.lay.rowTop(8) + 4)
+        g.up(g.lay.textX(2, 0), g.lay.rowTop(8) + 4)
+        assertTrue(g.state.mark)
+        assertEquals(1, g.state.markChannel)
+        assertEquals(4, g.state.markRow)
+        assertEquals(2, g.state.channel)
+        assertEquals(8, g.state.row)
+        assertTrue(down(1, 4))
+        g.up(g.lay.textX(1, 0), g.lay.rowTop(4) + 4)
+        assertFalse(g.state.mark)
+        assertEquals(4, g.session.selection.row)
+    }
+
     @Test fun aDragScrollsByWholeRowsAndLeavesTheCursorAlone() {
         val g = Grid(GbSystem.demo(), 1024, 768)
         val x = g.lay.textX(1, 0)

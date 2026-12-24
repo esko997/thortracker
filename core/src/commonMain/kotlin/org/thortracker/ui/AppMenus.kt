@@ -2,11 +2,11 @@ package org.thortracker.ui
 
 import org.thortracker.audio.Transport
 import org.thortracker.audio.WavOptions
-import org.thortracker.conversion.ConversionImpact
-import org.thortracker.conversion.SongConversion
 import org.thortracker.editor.Action
 import org.thortracker.editor.EditorSession
 import org.thortracker.editor.Follow
+import org.thortracker.editor.PaneZoom
+import org.thortracker.editor.PatternInspector
 import org.thortracker.editor.MenuContext
 import org.thortracker.editor.ViewKind
 import org.thortracker.editor.ViewState
@@ -42,6 +42,8 @@ import org.thortracker.system.studio.StudioInstruments
  * [AppMenus] decides what the menus contain and what their choices do.
  */
 interface MenuHost {
+    /** A laid-out pane can preview integer pixel sizes and the grid that fits at each size. */
+    fun zoomPane(index: Int): PaneView? = null
     val supportsUsbMidi: Boolean get() = false
     fun midiOutputs(): List<Pair<String, String>> = emptyList()
     fun midiPanic() {}
@@ -239,24 +241,69 @@ class AppMenus(
             alternate = if (two) "Other display" else null)), host.modalDisplay)
     }
 
+    private fun measuredCartridge(index: Int) =
+        host.zoomPane(index)?.takeIf { it.pixelScale(states[index].zoom) > 0 }
+
+    private fun zoomLabel(index: Int): String {
+        val zoom = states[index].zoom
+        return measuredCartridge(index)?.let { "${it.pixelScale(zoom)}×" } ?: "${zoom.percent}%"
+    }
+
     /** Magnifies only pane content, not the shell or modal controls. Zero resets; ±1 takes one bounded step. */
     fun zoom(index: Int, direction: Int) {
         val state = states[index]
-        val next = if (direction == 0) org.thortracker.editor.PaneZoom.NORMAL else state.zoom.step(direction)
+        measuredCartridge(index)?.let { pane ->
+            val next = if (direction < 0) PaneZoom.SMALL else PaneZoom.NORMAL
+            if (direction == 0 || pane.pixelScale(next) != pane.pixelScale(state.zoom)) {
+                state.zoom = next
+                host.refresh()
+            }
+            host.status(pane.zoomPreview(state.zoom))
+            return
+        }
+        val next = if (direction == 0) PaneZoom.NORMAL else state.zoom.step(direction)
         state.zoom = next
         host.refresh()
         host.status("View zoom ${next.percent}%" + when (next) {
-            org.thortracker.editor.PaneZoom.SMALL -> " (minimum)"
-            org.thortracker.editor.PaneZoom.LARGEST -> " (maximum)"
+            PaneZoom.SMALL -> " (minimum)"
+            PaneZoom.LARGEST -> " (maximum)"
             else -> ""
         })
     }
 
-    private fun zoomMenu(index: Int) {
-        val current = states[index].zoom
+    fun zoomMenu(index: Int) {
+        val state = states[index]
+        val current = state.zoom
+        measuredCartridge(index)?.let { pane ->
+            val choices = listOf(PaneZoom.NORMAL, PaneZoom.SMALL).distinctBy(pane::pixelScale)
+            val selected = choices.indexOfFirst { pane.pixelScale(it) == pane.pixelScale(current) }
+            val items = buildList {
+                for ((i, level) in choices.withIndex()) {
+                    add(PopupItem(pane.zoomPreview(level), note = if (i == selected) "Current" else null) {
+                        zoom(index, if (level == PaneZoom.SMALL) -1 else 0)
+                    })
+                }
+                if (state.kind == ViewKind.PATTERN) {
+                    val options = PatternInspector.entries.map { it.name.lowercase().replaceFirstChar(Char::uppercase) }
+                    add(PopupItem("Pattern inspector", value = options[state.patternInspector.ordinal]) {
+                        choose("Pattern inspector", options) { i ->
+                            state.patternInspector = PatternInspector.entries[i]
+                            host.refresh()
+                        }
+                    })
+                    add(PopupItem(if (state.hidePatternHints) "Show pattern hints" else "Hide pattern hints") {
+                        state.hidePatternHints = !state.hidePatternHints
+                        host.refresh()
+                    })
+                }
+                add(PopupItem.dismiss())
+            }
+            popups.show(PopupSpec("View zoom", items = items, selected = selected), host.modalDisplay)
+            return
+        }
         popups.show(PopupSpec("View zoom: ${current.percent}%", items = listOf(
-            PopupItem(if (current == org.thortracker.editor.PaneZoom.LARGEST) "Zoom in (at maximum 150%)" else "Zoom in") { zoom(index, 1) },
-            PopupItem(if (current == org.thortracker.editor.PaneZoom.SMALL) "Zoom out (at minimum 75%)" else "Zoom out") { zoom(index, -1) },
+            PopupItem(if (current == PaneZoom.LARGEST) "Zoom in (at maximum 150%)" else "Zoom in") { zoom(index, 1) },
+            PopupItem(if (current == PaneZoom.SMALL) "Zoom out (at minimum 75%)" else "Zoom out") { zoom(index, -1) },
             PopupItem("Reset to 100%") { zoom(index, 0) },
             PopupItem.dismiss(),
         )), host.modalDisplay)
@@ -285,8 +332,10 @@ class AppMenus(
                 }
                 3 -> host.swap()
                 4, 5 -> {
-                    states[0] = ViewState(kind = ViewKind.PATTERN, zoom = states[0].zoom)
-                    states[1] = ViewState(kind = if (selected == 4) ViewKind.KEYBOARD else ViewKind.INSTRUMENT, zoom = states[1].zoom)
+                    states[0] = ViewState(kind = ViewKind.PATTERN, zoom = states[0].zoom,
+                        patternInspector = states[0].patternInspector, hidePatternHints = states[0].hidePatternHints)
+                    states[1] = ViewState(kind = if (selected == 4) ViewKind.KEYBOARD else ViewKind.INSTRUMENT, zoom = states[1].zoom,
+                        patternInspector = states[1].patternInspector, hidePatternHints = states[1].hidePatternHints)
                 }
                 6 -> state.followPlayback = !state.followPlayback
             }
@@ -295,10 +344,14 @@ class AppMenus(
     }
 
     fun appMenu() {
+        fun shortcut(control: Control): String? {
+            if (!control.appliesIn(panes.focused.kind)) return null
+            return keymap.label(control).takeUnless { it == Keymap.UNBOUND }
+        }
         groupedMenu("Thor Tracker", buildList {
             add(PopupItem.heading("Project & song"))
-            add(PopupItem("Files", action = ::fileMenu))
-            add(PopupItem("Song details / tempo", action = host::showSongDetails))
+            add(PopupItem("Files", touchHint = "New, open, save or export", action = ::fileMenu))
+            add(PopupItem("Song details / tempo", touchHint = "Title, artist and timing", action = host::showSongDetails))
             if (bounce.pending || session.song.sound is StudioSound) {
                 add(PopupItem.heading("Studio"))
                 if (bounce.pending) add(PopupItem("Show track bounce…", PopupItem.Tone.PRIMARY, action = bounce::reopen))
@@ -329,19 +382,25 @@ class AppMenus(
                 })
             }
             add(PopupItem.heading("Views & transport"))
-            add(PopupItem("Views / layout") { viewOptions(focus) })
-            add(PopupItem("Focused view zoom: ${states[focus].zoom.percent}%") { zoomMenu(focus) })
+            add(PopupItem("Views / layout", touchHint = "Showing ${panes.focused.kind.displayName}") { viewOptions(focus) })
+            add(PopupItem("Focused view zoom: ${zoomLabel(focus)}") { zoomMenu(focus) })
             if (host.displayCount > 1) add(PopupItem("Switch controller focus", action = host::switchFocus))
             if (host.dualScreenAvailable) add(PopupItem("Dual screen", value = if (host.dualScreenEnabled) "On" else "Off", action = host::toggleDualScreen))
             add(PopupItem("Play from song start") { transport.start(0, 0) })
 
             add(PopupItem.heading("Edit"))
-            add(PopupItem("Undo") { host.editAction(Action.UNDO) })
-            add(PopupItem("Redo") { host.editAction(Action.REDO) })
-            add(PopupItem("Copy selection") { host.editAction(Action.COPY) })
-            add(PopupItem("Cut selection") { host.editAction(Action.CUT) })
-            add(PopupItem("Paste") { host.editAction(Action.PASTE) })
-            add(PopupItem("Duplicate") { host.editAction(Action.DUPLICATE) })
+            add(PopupItem("Undo", touchHint = shortcut(Control.UNDO)) { host.editAction(Action.UNDO) })
+            add(PopupItem("Redo", touchHint = shortcut(Control.REDO)) { host.editAction(Action.REDO) })
+            add(PopupItem("Copy selection", touchHint = shortcut(Control.COPY)) { host.editAction(Action.COPY) })
+            add(PopupItem("Cut selection", touchHint = shortcut(Control.CUT)) { host.editAction(Action.CUT) })
+            add(PopupItem("Paste", touchHint = shortcut(Control.PASTE)) { host.editAction(Action.PASTE) })
+            if (panes.focused.kind == ViewKind.PATTERN && session.clipboard is org.thortracker.editor.Clip.Cells) {
+                add(PopupItem("Paste options…") {
+                    val state = panes.focused
+                    session.pasteOptions(session.song.orders[state.order], state.channel, state.row)
+                })
+            }
+            add(PopupItem("Duplicate", touchHint = shortcut(Control.DUPLICATE)) { host.editAction(Action.DUPLICATE) })
             add(PopupItem("Entry step", value = if (session.step == 0) "Stay" else "${session.step}") {
                 choose("Advance after note entry", listOf("Stay", "1 row", "2 rows", "4 rows", "8 rows", "16 rows")) {
                     session.step = intArrayOf(0, 1, 2, 4, 8, 16)[it]; host.refresh()
@@ -355,7 +414,7 @@ class AppMenus(
                 add(PopupItem(RhythmRomMenu.LABEL + (if (Ym2608RhythmRom.installed) "  installed" else "  missing")) { open(RhythmRomMenu::open) })
             }
             add(PopupItem("Tuning", action = ::tuningMenu))
-            add(PopupItem("Controls", action = ::showControls))
+            add(PopupItem("Controls", touchHint = "View or change bindings", action = ::showControls))
             add(PopupItem("Colour theme", value = panes.palette.name, action = ::colourTheme))
             add(PopupItem("Help") { states[focus].switchKind(ViewKind.HELP); states[focus].pinned = true; host.refresh() })
             for ((label, action) in host.extraMenuItems()) add(PopupItem(label, action = action))
@@ -697,64 +756,8 @@ class AppMenus(
         return entries to selected
     }
 
-    private fun conversionPreview(target: SoundSystem) {
-        val source = session.song
-        if (source.system.id == target.id) {
-            host.status("Already using ${target.name}; song unchanged")
-            return
-        }
-        val version = session.documentVersion
-        val result = SongConversion.preview(source, target)
-        val report = SongConversion.report(source, target, result)
-        val items = buildList {
-            add(PopupItem("Read complete report") { conversionReport(report) })
-            add(PopupItem("Save report as .txt…") {
-                // The closure owns the immutable report, including when Android completes its picker later.
-                val carrier = target.blank().copy(title = "${source.title} conversion report".take(255))
-                host.export(carrier, ExportFormat("txt", "conversion report") { report.encodeToByteArray() })
-            })
-            if (result.canApply) add(PopupItem("Apply conversion…", PopupItem.Tone.DANGER) {
-                confirmReplace {
-                    if (session.documentVersion != version || session.song !== source) {
-                        host.error("This conversion preview is stale: the working song changed. Preview the conversion again.")
-                    } else {
-                        val converted = requireNotNull(result.song)
-                        val errors = target.errors(converted)
-                        if (errors.isNotEmpty()) host.error(errors.joinToString("\n"))
-                        else host.replace(converted)
-                    }
-                }
-            })
-            add(PopupItem("Cancel") { popups.closeAll() })
-        }
-        popups.show(PopupSpec("Convert to ${target.name}",
-            message = "${source.system.name} → ${target.name}\n" +
-                "${result.lanes.size} lanes mapped; " +
-                "${result.issues.count { it.impact == ConversionImpact.CHANGE }} changes, " +
-                "${result.issues.count { it.impact == ConversionImpact.LOSS }} losses, " +
-                "${result.issues.count { it.impact == ConversionImpact.BLOCKER }} blockers.\n" +
-                "Read the complete lane mapping and loss report before applying. " +
-                if (result.canApply) "The working song is unchanged until you confirm Apply."
-                else "Conversion is blocked; the working song is unchanged.",
-            items = items, selected = items.lastIndex), host.modalDisplay)
-    }
-
-    /** Small message pages work on both frontends; long individual lines are paginated too. */
-    private fun conversionReport(report: String) {
-        val lines = report.lines().flatMap { line -> if (line.isEmpty()) listOf("") else line.chunked(72) }
-        val pages = lines.chunked(12)
-        fun show(page: Int, replace: Boolean) {
-            val items = buildList {
-                if (page > 0) add(PopupItem("Previous page") { show(page - 1, true) })
-                if (page < pages.lastIndex) add(PopupItem("Next page") { show(page + 1, true) })
-                add(PopupItem.dismiss())
-            }
-            val spec = PopupSpec("Conversion report ${page + 1}/${pages.size}",
-                message = pages[page].joinToString("\n"), items = items)
-            if (replace) popups.replaceTop(spec) else popups.show(spec, host.modalDisplay)
-        }
-        show(0, false)
-    }
+    private fun conversionPreview(target: SoundSystem) =
+        ConversionMenu(session, panes, transport, popups, host, ::confirmReplace).open(target)
 
     private fun export(format: ExportFormat) {
         val song = session.song
