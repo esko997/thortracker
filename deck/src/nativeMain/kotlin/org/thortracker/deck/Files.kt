@@ -46,7 +46,7 @@ object Files {
 
     fun writeProject(path: String, song: Song): Boolean {
         val document = ProjectCodec.prepareDocument(song)
-        return write(path) { sink ->
+        return write(path, sync = true) { sink ->
             document.writeTo(sink)
             true
         }
@@ -59,7 +59,7 @@ object Files {
     }
 
     /** Commits only if [fill] reports a complete source and every write succeeds. */
-    private fun write(path: String, fill: ((ByteArray, Int) -> Unit) -> Boolean): Boolean {
+    private fun write(path: String, sync: Boolean = false, fill: ((ByteArray, Int) -> Unit) -> Boolean): Boolean {
         val tmp = "$path.tmp"
         val f = fopen(tmp, "wb") ?: return false
         var ok = false
@@ -68,7 +68,7 @@ object Files {
             val complete = fill { bytes, count ->
                 if (written && count > 0) written = bytes.usePinned { fwrite(it.addressOf(0), 1u, count.convert(), f).toInt() == count }
             }
-            ok = complete && written
+            ok = complete && written && (!sync || (fflush(f) == 0 && fsync(fileno(f)) == 0))
         } finally {
             if (fclose(f) != 0) ok = false
             if (!ok) remove(tmp)
@@ -104,6 +104,13 @@ object Files {
     }
 
     fun exists(path: String): Boolean = access(path, F_OK) == 0
+
+    fun sameFile(a: String, b: String): Boolean = a == b || memScoped {
+        val left = alloc<stat>()
+        val right = alloc<stat>()
+        stat(a, left.ptr) == 0 && stat(b, right.ptr) == 0 &&
+            left.st_dev == right.st_dev && left.st_ino == right.st_ino
+    }
 
     fun isDirectory(path: String): Boolean = memScoped {
         val st = alloc<stat>()

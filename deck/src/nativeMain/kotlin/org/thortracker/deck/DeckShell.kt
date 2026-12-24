@@ -69,7 +69,8 @@ class DeckShell(
     var pcKeyboardMode: Boolean = Platform.SUPPORTS_PC_KEYBOARD
         private set
     /** Where a WAV export renders before it moves to its destination (removed when the export ends, and at startup). */
-    private val wavSpool = "$data/wav-export.wav.part"
+    private val recoveryLock: Int
+    private val wavSpool: String
     /** Device firmware the user imports (the YM2608 rhythm ROM of the NES EPSM and OPNA drums): kept here, never in projects or exports. */
     private val firmware = "$data/firmware"
     private val rhythmRom = "$firmware/${Ym2608RhythmRom.FILE_NAME}"
@@ -98,23 +99,60 @@ class DeckShell(
         if (Platform.SUPPORTS_PC_KEYBOARD) {
             pcKeyboardMode = Files.readText(keyboardModeFile)?.trim() != "gamepad"
         }
-        remove(wavSpool)   // a render the last run did not live to finish
+        recoveryLock = decknative.tt_claim_recovery("$data/working.lock")
+        wavSpool = if (recoveryLock >= 0) "$data/wav-export.wav.part" else "$data/wav-${platform.posix.getpid()}.part"
+        remove(wavSpool)   // never delete another window's in-progress export
         Files.readText(keymapFile)?.let { text -> runCatching { Keymap.fromJson(text) }.getOrNull() }?.let { applyKeymap(it, null) }
         loadRhythmRom()
     }
 
-    /** The song to start with: the recovered working song, or null for the demo. */
     private var protectRecovery = false
 
-    fun recovered(): Song? {
-        if (!Files.exists(working)) return null
-        return runCatching {
-            Files.readProject(working)
-        }.getOrElse {
+    /** Always restore first, so a file-manager launch cannot silently replace the only working copy. */
+    fun start(path: String?) {
+        if (recoveryLock < 0) {
+            protectRecovery = true
+            val opened = path?.let { runCatching { Files.readProject(it) }.getOrNull() }
+            if (opened != null) session.replaceSong(opened)
+            error("Recovery is busy or unavailable. This window cannot autosave. Use Save as to keep edits.")
+            return
+        }
+        val recovered = if (Files.exists(working)) runCatching { Files.readProject(working) }.getOrElse {
             protectRecovery = true
             error("Working project preserved. ${it.message}. Use Save as for edits in this session.")
-            null
+            return
+        } else null
+        if (recovered != null) {
+            session.replaceSong(recovered)
+            recoveredVersion = session.documentVersion
+            status("Recovered working project")
         }
+        if (path == null || Files.sameFile(path, working)) return
+        val incoming = runCatching { Files.readProject(path) }.getOrElse {
+            error("Project could not be opened: ${it.message}")
+            return
+        }
+        val named = path.takeUnless { Files.sameFile(it, previous) }
+        if (incoming == recovered) {
+            currentFile = named
+            return
+        }
+        if (recovered == null) {
+            load(incoming, named)
+            return
+        }
+        val version = session.documentVersion
+        popups.show(PopupSpec("Open another project?",
+            message = "Resume “${recovered.title}” or save it as the previous project before opening “${incoming.title}”. " +
+                "Opening replaces the previous backup.",
+            items = listOf(
+                PopupItem("Resume working project") {},
+                PopupItem("Back up and open", PopupItem.Tone.PRIMARY) {
+                    if (session.documentVersion != version) status("Project not opened. The working song changed.")
+                    else replaceProtected(incoming, named)
+                },
+                PopupItem("Quit") { quit() }
+            ), selected = 0), 0)
     }
 
     /** Capture a revision once edits settle; regular frames never wait for serialization/SD writes. */
@@ -176,21 +214,29 @@ class DeckShell(
         status("Song details: tempo (ticks per row) selected")
     }
 
-    override fun replace(song: Song) {
-        if (!protectRecovery) {
-            runCatching { check(Files.writeProject(previous, session.song)) { "Cannot write previous project" } }
-                .onFailure { error("Previous-project backup failed: ${it.message}"); return }
-        }
+    override fun replace(song: Song) = replaceProtected(song, null)
+
+    private fun replaceProtected(song: Song, path: String?) {
+        if (protectRecovery) return error("Recovery unavailable. Save this song by name before reopening the app.")
+        runCatching { check(Files.writeProject(previous, session.song)) { "Cannot write previous project" } }
+            .onFailure { error("Previous-project backup failed: ${it.message}"); return }
+        load(song, path)
+    }
+
+    private fun load(song: Song, path: String?) {
         onReplace()
         documentId++
         dirtySince = 0uL
         session.replaceSong(song)
-        currentFile = null
+        currentFile = path
         status("${song.title} loaded")
     }
 
     override fun openProject() = FileBrowser(popups, "Open project", listOf(".thor")) { path ->
-        readProject(path) { replace(it); if (session.song === it) currentFile = path }
+        readProject(path) { song ->
+            val named = path.takeUnless { Files.sameFile(it, working) || Files.sameFile(it, previous) }
+            replaceProtected(song, named)
+        }
     }.show(documents)
 
     override fun saveProject() { currentFile?.let(::writeProject) ?: saveProjectAs() }
@@ -199,6 +245,8 @@ class DeckShell(
         FileBrowser(popups, "Save project", listOf(".thor"), saveName = Files.safeName(session.song.title) + ".thor", picked = ::writeProject).show(documents)
 
     private fun writeProject(path: String) {
+        if (Files.sameFile(path, working) || Files.sameFile(path, previous))
+            return error("Choose a project name outside the recovery files.")
         val song = session.song
         val targetId = documentId
         fileWork(onFailure = { error("Project not saved: $it") }) {
@@ -392,6 +440,9 @@ class DeckShell(
         if (progress != null) popups.show(progress, 0)
     }
 
+    val hasPendingWork: Boolean
+        get() = wav != null || bounce?.busy == true || fileJob != null || recoveryJob != null || tuningTask != null
+
     fun pumpFiles() {
         bounce?.pump()
         recoveryJob?.let { if (it.future.state == FutureState.COMPUTED) finishRecovery(it) }
@@ -467,6 +518,7 @@ class DeckShell(
         tuningTask?.result // Consume the completed future even when its popup callback is discarded.
         tuningTask = null
         tuningWorker = null
+        if (recoveryLock >= 0) platform.posix.close(recoveryLock)
     }
 
     override fun loadTuningPacks(loaded: (List<InstalledTuningPack>) -> Unit) {

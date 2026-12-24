@@ -136,6 +136,7 @@ val buildEngine by tasks.registering(Exec::class) {
         engineSrc.file("scc/scc_k051649.c").asFile,
         frontend.file("native/deck_audio.c").asFile,
         frontend.file("native/deck_draw.c").asFile,
+        frontend.file("native/deck_recovery.c").asFile,
         frontend.file(if (brick) "../brick/native/audio_output.c" else "native/audio_output.c").asFile,
     )
     // ymfm (the YM2612, EPSM, OPN and OPNA): ym/ym_ymfm.cpp compiles ymfm_opn.cpp itself and instantiates the OPNA
@@ -192,7 +193,7 @@ val buildEngine by tasks.registering(Exec::class) {
         engineSrc.dir("third_party/stella-tia").asFileTree,
         engineSrc.dir("gba").asFileTree,
         rootProject.layout.projectDirectory.dir("third_party/maxmod").asFileTree,
-        frontend.files("native/deck_audio.h", "native/deck_draw.h", "native/audio_output.h", "native/third_party/stb_truetype.h"))
+        frontend.files("native/deck_audio.h", "native/deck_draw.h", "native/deck_recovery.h", "native/audio_output.h", "native/third_party/stb_truetype.h"))
     outputs.dir(nativeOut)
     doFirst { nativeOut.get().asFile.mkdirs() }
     val out = nativeOut.get().asFile
