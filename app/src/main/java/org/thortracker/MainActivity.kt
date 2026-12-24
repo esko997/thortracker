@@ -110,6 +110,7 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
     /** Platform side of the shared menus: document pickers, assets, displays and status. */
     private val menuHost = object : MenuHost {
         override val modalDisplay: Int get() = this@MainActivity.modalDisplay
+        override fun zoomPane(index: Int) = hosts[index]?.tracker?.pane
         override val supportsUsbMidi = true
         override fun midiOutputs() = (audio as? org.thortracker.audio.MidiAudio)?.endpoints().orEmpty().map { it.key to it.label }
         override fun midiPanic() { (audio as? org.thortracker.audio.MidiAudio)?.panic() }
@@ -1801,7 +1802,7 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
         val touchShell: TouchShell? = if (index == 0) TouchShell(context, tracker,
             ControllerDock(context, ::virtualKey, ::cancelInterruptedInput),
             { cancelHeldInput(); setFocus(index); toolbar.hide() },
-            chooseView = { cancelHeldInput(); modalDisplay = index; menus.chooseView(index) },
+            openMenu = { modalDisplay = index; menus.appMenu() },
             entries = {
                 buildList {
                     for (kind in session.song.system.views) {
@@ -1814,8 +1815,7 @@ class MainActivity : Activity(), DisplayManager.DisplayListener, InputManager.In
                     })
                     add("Tuning and scale library" to { modalDisplay = index; menus.tuningMenu() })
                     add("View behavior" to { modalDisplay = index; menus.viewOptions(index) })
-                    add("Zoom out" to { menus.zoom(index, -1) })
-                    add("Zoom in" to { menus.zoom(index, 1) })
+                    add("View zoom" to { modalDisplay = index; menus.zoomMenu(index) })
                     add("Undo" to { editAction(Action.UNDO) })
                     add("Redo" to { editAction(Action.REDO) })
                     add("Settings, controls and help" to { modalDisplay = index; menus.appMenu() })

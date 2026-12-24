@@ -7,6 +7,8 @@ import org.thortracker.conversion.SongConversion
 import org.thortracker.editor.Action
 import org.thortracker.editor.EditorSession
 import org.thortracker.editor.Follow
+import org.thortracker.editor.PaneZoom
+import org.thortracker.editor.PatternInspector
 import org.thortracker.editor.MenuContext
 import org.thortracker.editor.ViewKind
 import org.thortracker.editor.ViewState
@@ -42,6 +44,8 @@ import org.thortracker.system.studio.StudioInstruments
  * [AppMenus] decides what the menus contain and what their choices do.
  */
 interface MenuHost {
+    /** A laid-out pane can preview integer pixel sizes and the grid that fits at each size. */
+    fun zoomPane(index: Int): PaneView? = null
     val supportsUsbMidi: Boolean get() = false
     fun midiOutputs(): List<Pair<String, String>> = emptyList()
     fun midiPanic() {}
@@ -239,24 +243,69 @@ class AppMenus(
             alternate = if (two) "Other display" else null)), host.modalDisplay)
     }
 
+    private fun measuredCartridge(index: Int) =
+        host.zoomPane(index)?.takeIf { it.pixelScale(states[index].zoom) > 0 }
+
+    private fun zoomLabel(index: Int): String {
+        val zoom = states[index].zoom
+        return measuredCartridge(index)?.let { "${it.pixelScale(zoom)}×" } ?: "${zoom.percent}%"
+    }
+
     /** Magnifies only pane content, not the shell or modal controls. Zero resets; ±1 takes one bounded step. */
     fun zoom(index: Int, direction: Int) {
         val state = states[index]
-        val next = if (direction == 0) org.thortracker.editor.PaneZoom.NORMAL else state.zoom.step(direction)
+        measuredCartridge(index)?.let { pane ->
+            val next = if (direction < 0) PaneZoom.SMALL else PaneZoom.NORMAL
+            if (direction == 0 || pane.pixelScale(next) != pane.pixelScale(state.zoom)) {
+                state.zoom = next
+                host.refresh()
+            }
+            host.status(pane.zoomPreview(state.zoom))
+            return
+        }
+        val next = if (direction == 0) PaneZoom.NORMAL else state.zoom.step(direction)
         state.zoom = next
         host.refresh()
         host.status("View zoom ${next.percent}%" + when (next) {
-            org.thortracker.editor.PaneZoom.SMALL -> " (minimum)"
-            org.thortracker.editor.PaneZoom.LARGEST -> " (maximum)"
+            PaneZoom.SMALL -> " (minimum)"
+            PaneZoom.LARGEST -> " (maximum)"
             else -> ""
         })
     }
 
-    private fun zoomMenu(index: Int) {
-        val current = states[index].zoom
+    fun zoomMenu(index: Int) {
+        val state = states[index]
+        val current = state.zoom
+        measuredCartridge(index)?.let { pane ->
+            val choices = listOf(PaneZoom.NORMAL, PaneZoom.SMALL).distinctBy(pane::pixelScale)
+            val selected = choices.indexOfFirst { pane.pixelScale(it) == pane.pixelScale(current) }
+            val items = buildList {
+                for ((i, level) in choices.withIndex()) {
+                    add(PopupItem(pane.zoomPreview(level), note = if (i == selected) "Current" else null) {
+                        zoom(index, if (level == PaneZoom.SMALL) -1 else 0)
+                    })
+                }
+                if (state.kind == ViewKind.PATTERN) {
+                    val options = PatternInspector.entries.map { it.name.lowercase().replaceFirstChar(Char::uppercase) }
+                    add(PopupItem("Pattern inspector", value = options[state.patternInspector.ordinal]) {
+                        choose("Pattern inspector", options) { i ->
+                            state.patternInspector = PatternInspector.entries[i]
+                            host.refresh()
+                        }
+                    })
+                    add(PopupItem(if (state.hidePatternHints) "Show pattern hints" else "Hide pattern hints") {
+                        state.hidePatternHints = !state.hidePatternHints
+                        host.refresh()
+                    })
+                }
+                add(PopupItem.dismiss())
+            }
+            popups.show(PopupSpec("View zoom", items = items, selected = selected), host.modalDisplay)
+            return
+        }
         popups.show(PopupSpec("View zoom: ${current.percent}%", items = listOf(
-            PopupItem(if (current == org.thortracker.editor.PaneZoom.LARGEST) "Zoom in (at maximum 150%)" else "Zoom in") { zoom(index, 1) },
-            PopupItem(if (current == org.thortracker.editor.PaneZoom.SMALL) "Zoom out (at minimum 75%)" else "Zoom out") { zoom(index, -1) },
+            PopupItem(if (current == PaneZoom.LARGEST) "Zoom in (at maximum 150%)" else "Zoom in") { zoom(index, 1) },
+            PopupItem(if (current == PaneZoom.SMALL) "Zoom out (at minimum 75%)" else "Zoom out") { zoom(index, -1) },
             PopupItem("Reset to 100%") { zoom(index, 0) },
             PopupItem.dismiss(),
         )), host.modalDisplay)
@@ -285,8 +334,10 @@ class AppMenus(
                 }
                 3 -> host.swap()
                 4, 5 -> {
-                    states[0] = ViewState(kind = ViewKind.PATTERN, zoom = states[0].zoom)
-                    states[1] = ViewState(kind = if (selected == 4) ViewKind.KEYBOARD else ViewKind.INSTRUMENT, zoom = states[1].zoom)
+                    states[0] = ViewState(kind = ViewKind.PATTERN, zoom = states[0].zoom,
+                        patternInspector = states[0].patternInspector, hidePatternHints = states[0].hidePatternHints)
+                    states[1] = ViewState(kind = if (selected == 4) ViewKind.KEYBOARD else ViewKind.INSTRUMENT, zoom = states[1].zoom,
+                        patternInspector = states[1].patternInspector, hidePatternHints = states[1].hidePatternHints)
                 }
                 6 -> state.followPlayback = !state.followPlayback
             }
@@ -330,7 +381,7 @@ class AppMenus(
             }
             add(PopupItem.heading("Views & transport"))
             add(PopupItem("Views / layout") { viewOptions(focus) })
-            add(PopupItem("Focused view zoom: ${states[focus].zoom.percent}%") { zoomMenu(focus) })
+            add(PopupItem("Focused view zoom: ${zoomLabel(focus)}") { zoomMenu(focus) })
             if (host.displayCount > 1) add(PopupItem("Switch controller focus", action = host::switchFocus))
             if (host.dualScreenAvailable) add(PopupItem("Dual screen", value = if (host.dualScreenEnabled) "On" else "Off", action = host::toggleDualScreen))
             add(PopupItem("Play from song start") { transport.start(0, 0) })

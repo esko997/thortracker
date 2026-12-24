@@ -8,7 +8,13 @@ import org.thortracker.editor.Hint
 import org.thortracker.editor.ViewController
 import org.thortracker.editor.ViewKind
 import org.thortracker.editor.ViewState
+import org.thortracker.editor.PaneZoom
+import org.thortracker.ui.cart.CartShell
+import org.thortracker.ui.cart.CartPatternLayout
 import org.thortracker.editor.channelCount
+import org.thortracker.editor.patternAt
+import org.thortracker.editor.rowCount
+import org.thortracker.ui.cart.CartPatternPainter
 import org.thortracker.input.Control
 import org.thortracker.input.Keymap
 import org.thortracker.model.Song
@@ -173,11 +179,43 @@ class PaneView(
     private var seenSelection = session.selectionVersion
     private var seenKind = state.kind
     private var seenZoom = state.zoom
+    private var seenInspector = state.patternInspector
+    private var seenHideHints = state.hidePatternHints
     private var geometryReady = false
+    private var canvasWidth = 0
+    private var canvasHeight = 0
+    private val footerHeight: Int
+        get() = if (state.kind == ViewKind.PATTERN && state.hidePatternHints && session.message == null) 0 else Cart.FOOTER
+    internal val cartBottom: Int get() = px.h - footerHeight
+
+    internal fun pixelScale(zoom: PaneZoom): Int = if (!palette.cartridge || canvasWidth == 0 || canvasHeight == 0) 0
+        else CartShell.scale(canvasWidth, canvasHeight, zoom, state.kind == ViewKind.PATTERN)
+
+    /** Use the painter's lane widths, including collapsed lanes and variable effect columns. */
+    internal fun zoomPreview(zoom: PaneZoom): String {
+        val k = pixelScale(zoom)
+        if (k == 0) return "${zoom.percent}%"
+        if (state.kind != ViewKind.PATTERN) return "${k}× pixels"
+        val grid = CartPatternLayout()
+        val count = session.song.channelCount()
+        grid.reserve(count)
+        grid.scroll = (painters[ViewKind.PATTERN] as? CartPatternPainter)?.lay?.scroll ?: 0
+        var multi = false
+        for (ch in 0 until count) {
+            grid.collapsed[ch] = controller.channelCollapsed(ch)
+            grid.columns[ch] = controller.shownColumns(ch)
+            if (session.song.system.effectColumns(ch) > 1) multi = true
+        }
+        grid.arrange(canvasWidth / k, canvasHeight / k - footerHeight, count, state.channel, multi, state.patternInspector)
+        val rows = minOf(grid.rows, session.song.rowCount(session.song.patternAt(state.order)))
+        return "${k}× · $rows rows · ${grid.last - grid.first + 1} lanes"
+    }
 
     /** Geometry changes end the old gesture before any coordinates can be interpreted at the new size. */
     private fun syncZoom() {
-        if (seenZoom == state.zoom) return
+        if (seenZoom == state.zoom && seenInspector == state.patternInspector && seenHideHints == state.hidePatternHints) return
+        seenInspector = state.patternInspector
+        seenHideHints = state.hidePatternHints
         seenZoom = state.zoom
         cancelInteraction()
         touchScrolled = false
@@ -430,6 +468,8 @@ class PaneView(
 
     /** Draws the whole pane (view, hint bar, focus border) into [surface] at [width] x [height] pixels. */
     fun draw(width: Int, height: Int) {
+        canvasWidth = width
+        canvasHeight = height
         val c = surface
         motion.beginFrame()
         syncZoom()
@@ -477,9 +517,10 @@ class PaneView(
         // Where the host draws every frame anyway the cursor blinks for free. Where each blink is a wake-up, it
         // stops a while after the last input and rests in its tight state, so an idle screen costs nothing.
         val blinking = wake == null || motion.frameTime < blinkUntil
-        px.begin(width, height, state.zoom, full = !ink.palette.basic && motion.scale > 0f, nowMs = motion.frameTime, blinking = blinking)
+        px.begin(width, height, state.zoom, full = !ink.palette.basic && motion.scale > 0f, nowMs = motion.frameTime, blinking = blinking,
+            pattern = state.kind == ViewKind.PATTERN)
         controller.normalise()
-        cartArea.set(0f, 0f, width.toFloat(), px.py(px.h - Cart.FOOTER))
+        cartArea.set(0f, 0f, width.toFloat(), px.py(cartBottom))
         painter().draw(surface, cartArea)
         geometryReady = true
         val msg = session.message
@@ -497,11 +538,11 @@ class PaneView(
             }
             val t = if (px.full) motion.progress(overlayOpen, org.thortracker.ui.cart.CartChordOverlay.OPEN_MS) else 1f
             val steps = org.thortracker.ui.cart.CartChordOverlay.OPEN_STEPS
-            cartOverlay.draw(px, px.h - Cart.FOOTER, layerChords(), if (t >= 1f) steps else (t * steps).toInt() + 1)
+            cartOverlay.draw(px, cartBottom, layerChords(), if (t >= 1f) steps else (t * steps).toInt() + 1)
         }
         // The pane without the controller leads with how to take it; the one with it, with how to reach the Views menu.
         val lead = if (!controllerFocused) Hint(keymap.label(Control.FOCUS), "Control this display") else if (heldModifiers.isEmpty()) viewsHint else null
-        CartChrome.footer(px, currentHints(), lead, msg, if (px.full) motion.progress(messageStart, 450) else 1f, battery)
+        if (footerHeight > 0) CartChrome.footer(px, currentHints(), lead, msg, if (px.full) motion.progress(messageStart, 450) else 1f, battery)
         if (controllerFocused) CartChrome.focus(px, if (px.full) motion.fade(focusStart, 320) else 0f)
         // The cursor steps out and back every 400 ms; only the pane with the controller shows one worth waking for.
         if (px.full && controllerFocused && blinking) wake?.invoke(400L - motion.frameTime.mod(400L))

@@ -32,7 +32,7 @@ internal abstract class CartPainter(v: PaneView) : Painter(v) {
     protected var touchY = 0f
         private set
 
-    final override fun draw(c: Surface, area: Rect) = draw(px, px.h - Cart.FOOTER)
+    final override fun draw(c: Surface, area: Rect) = draw(px, v.cartBottom)
     final override fun down(x: Float, y: Float): Boolean { touchX = x; touchY = y; return down(px.lx(x), px.ly(y)) }
     final override fun move(x: Float, y: Float) { touchX = x; touchY = y; move(px.lx(x), px.ly(y)) }
     final override fun up(x: Float, y: Float) { touchX = x; touchY = y; up(px.lx(x), px.ly(y)) }

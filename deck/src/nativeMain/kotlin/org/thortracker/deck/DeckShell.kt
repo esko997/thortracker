@@ -23,6 +23,7 @@ import kotlin.native.concurrent.Worker
 import org.thortracker.ui.HostInput
 import platform.posix.chmod
 import org.thortracker.ui.MenuHost
+import org.thortracker.editor.PatternInspector
 import org.thortracker.ui.PaneView
 import org.thortracker.ui.PopupItem
 import org.thortracker.ui.PopupSpec
@@ -62,6 +63,9 @@ class DeckShell(
     private val keymapFile = "$data/keymap.json"
     private val themeFile = "$data/theme"
     private var savedThemeId: String? = null
+    private val layoutFile = "$data/grid-layout"
+    private var savedInspector = PatternInspector.AUTO
+    private var savedHideHints = false
     private val zoomFile = "$data/zoom"
     private var savedZoom = org.thortracker.editor.PaneZoom.NORMAL
     private val keyboardModeFile = "$data/keyboard-mode"
@@ -96,6 +100,11 @@ class DeckShell(
         pane.palette = workspace.palette
         savedZoom = org.thortracker.editor.PaneZoom.fromStored(Files.readText(zoomFile))
         pane.state.zoom = savedZoom
+        val layout = Files.readText(layoutFile)?.lines()
+        savedInspector = PatternInspector.entries.firstOrNull { it.name == layout?.firstOrNull() } ?: PatternInspector.AUTO
+        savedHideHints = layout?.getOrNull(1) == "hide"
+        pane.state.patternInspector = savedInspector
+        pane.state.hidePatternHints = savedHideHints
         if (Platform.SUPPORTS_PC_KEYBOARD) {
             pcKeyboardMode = Files.readText(keyboardModeFile)?.trim() != "gamepad"
         }
@@ -169,11 +178,21 @@ class DeckShell(
         })
     }
 
+    override fun zoomPane(index: Int) = pane
+
     override fun refresh() {
         pane.palette = workspace.palette
         if (savedThemeId != workspace.palette.id) {
             if (Files.write(themeFile, workspace.palette.id.encodeToByteArray())) savedThemeId = workspace.palette.id
             else status("Colour theme changed but could not be saved")
+        }
+        if (savedInspector != pane.state.patternInspector || savedHideHints != pane.state.hidePatternHints) {
+            val hints = if (pane.state.hidePatternHints) "hide" else "show"
+            if (Files.write(layoutFile, "${pane.state.patternInspector.name}
+$hints".encodeToByteArray())) {
+                savedInspector = pane.state.patternInspector
+                savedHideHints = pane.state.hidePatternHints
+            } else error("Pattern layout changed but could not be saved")
         }
         if (savedZoom != pane.state.zoom) {
             if (Files.write(zoomFile, pane.state.zoom.percent.toString().encodeToByteArray())) savedZoom = pane.state.zoom

@@ -22,11 +22,11 @@ import org.thortracker.ui.Surface
  */
 object CartShell {
     /** The canvas scale a pane of [width] by [height] physical pixels gets: the rule of [Px.begin]. */
-    fun scale(width: Int, height: Int, zoom: PaneZoom = PaneZoom.NORMAL): Int {
-        var scale = 1
-        while (width / (scale + 1) >= Cart.MIN_WIDTH && height / (scale + 1) >= Cart.MIN_HEIGHT) scale++
-        if (zoom == PaneZoom.SMALL && scale > 1) scale--
-        return scale
+    fun scale(width: Int, height: Int, zoom: PaneZoom = PaneZoom.NORMAL, pattern: Boolean = false): Int {
+        // Pattern can trade a row for larger cells when a window loses its title-bar height.
+        val minimumHeight = if (pattern) 228 else Cart.MIN_HEIGHT
+        val fit = minOf(width / Cart.MIN_WIDTH, height / minimumHeight)
+        return maxOf(1, if (zoom == PaneZoom.SMALL) fit - 1 else fit)
     }
 
     /**

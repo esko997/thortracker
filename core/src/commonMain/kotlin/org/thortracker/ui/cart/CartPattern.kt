@@ -572,7 +572,7 @@ internal class CartPatternPainter(v: PaneView) : CartPainter(v) {
             lay.collapsed[ch] = ctl.channelCollapsed(ch)
             lay.columns[ch] = if (multi) ctl.shownColumns(ch) else 1
         }
-        lay.arrange(p.w, bottom, channels, st.channel, multi)
+        lay.arrange(p.w, bottom, channels, st.channel, multi, st.patternInspector)
         val visible = lay.rows
         val gridRight = lay.gridRight
 

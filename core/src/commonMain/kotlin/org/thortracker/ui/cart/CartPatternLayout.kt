@@ -1,5 +1,7 @@
 package org.thortracker.ui.cart
 
+import org.thortracker.editor.PatternInspector
+
 /**
  * Where everything in the Cartridge Pattern view sits, in canvas pixels. Pure arithmetic: the painter fills in what
  * each lane shows ([collapsed], [columns]) and calls [arrange]; drawing and touch then read the same numbers.
@@ -63,7 +65,8 @@ internal class CartPatternLayout {
      * Lays out [channels] lanes on a canvas [width] wide whose view area ends at row [bottom]. [multi]: the system
      * has channels with several effect columns. [cursor] is the channel that must stay in view.
      */
-    fun arrange(width: Int, bottom: Int, channels: Int, cursor: Int, multi: Boolean) {
+    fun arrange(width: Int, bottom: Int, channels: Int, cursor: Int, multi: Boolean,
+                preference: PatternInspector = PatternInspector.AUTO) {
         this.channels = channels
         rows = maxOf(1, (bottom - GRID_TOP) / ROW)
         val room = width - RULER
@@ -76,7 +79,15 @@ internal class CartPatternLayout {
         }
         first = 0
         last = channels - 1
-        if (!multi && !anyCollapsed && total <= room) {
+        if (preference != PatternInspector.AUTO) {
+            // Showing the inspector can trade lanes for space, never obscure the selected lane.
+            inspector = preference == PatternInspector.SHOW &&
+                room >= INSPECTOR_MIN + lw[cursor.coerceIn(0, channels - 1)]
+            val available = room - if (inspector) INSPECTOR_MIN else 0
+            place(available, cursor)
+            val spare = available - span(first, last)
+            widen(first, last, if (inspector) minOf(spare, expanded(first, last) * (LANE_BESIDE_INSPECTOR - LANE)) else spare)
+        } else if (!multi && !anyCollapsed && total <= room) {
             // Every lane alike: the spare width is the inspector's when it is enough for one, else the lanes share it.
             scroll = 0
             inspector = room - total >= INSPECTOR_MIN
