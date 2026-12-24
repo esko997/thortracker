@@ -7,6 +7,33 @@ import org.thortracker.system.midi.*
 import org.thortracker.system.studio.*
 
 class CellPasteTest {
+    @Test fun identicalLaneRetainsAllColumnsWithoutRebuildingTheCell() {
+        val original = org.thortracker.system.opl3.Opl3System.blank()
+        val source = Cell(42, 2, 9, 64).withEffect(3, 4, 10)
+        val ed = EditorSession(original.withPattern(0, original.patterns.first().withCell(0, 0, source)))
+        ed.copyBlock(0, Block(0, 0, 0, 0))
+        ed.pasteCells(0, 0, 1)
+        assertSame(source, ed.song.cellAt(0, 0, 1))
+        ed.replaceSong(Songs.blank())
+        ed.pasteCells(0, 0, 1)
+        assertEquals(Cell(42, 1), ed.song.cellAt(0, 0, 1))
+        val summary = ed.message.orEmpty()
+        assertTrue(summary, "1 FX clipped" in summary && "1 FX skipped" in summary && "1 default sound" in summary)
+    }
+
+    @Test fun rawKeepsOnlyAvailableCodesAndRespectsUsbSlotLimit() {
+        val ed = EditorSession(Songs.blank())
+        ed.setCell(0, 0, 0, Cell(57, 4, 9, 64))
+        ed.setCell(0, 0, 1, Cell(57, 1, 15, 6))
+        val b = Block(0, 0, 0, 1)
+        ed.copyBlock(0, b)
+        ed.replaceSong(MidiSound().system.blank())
+        val plan = CellPaste(ed.song, ed.clipboard as Clip.Cells, b, PasteMode.RAW)
+        val result = plan.preview(ed.song.patterns.first())
+        assertEquals(listOf(Cell(57, 1, 9, 64), Cell(57, 1)), result.tracks.first().take(2))
+        assertTrue(plan.summary(), "1 slot adjusted" in plan.summary() && "1 FX skipped" in plan.summary())
+    }
+
     @Test fun chipEffectsCannotBecomeUsbControllersOrStudioFilterChanges() {
         for (destination in listOf(MidiSound().system.blank(), StudioSound().system.blank())) {
             val ed = EditorSession(Songs.blank())
