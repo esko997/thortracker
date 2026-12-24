@@ -30,7 +30,7 @@ import org.thortracker.ui.cart.CartTopBarArt
  * strips are sized without the scale: the dock is the original's 144 dp, and the bar is tall enough for its keys at
  * any scale up to the window's ([CartTopBarArt.height]), so it covers the original's 42 + 1 dp. Only then are they
  * drawn and their views placed, at the scale the tracker got, on its grid. The bar is laid out before the tracker, so
- * its views are placed again once the tracker has its place ([content]'s layout); the dock comes after it.
+ * its views are placed again once the tracker has its place ([content]'s layout); the body positions the tracker before the dock.
  */
 class TouchShell(
     context: Context,
@@ -76,13 +76,24 @@ class TouchShell(
             val sides = dockShown && w >= dp(640) && h in dp(ControllerDock.HEIGHT_DP)..dp(375) && w > h * 3 / 2
             val inset = if (sides) dp(156) else 0
             dock.sideLayout = sides
-            (dock.layoutParams as LayoutParams).gravity = if (sides) Gravity.CENTER_VERTICAL else Gravity.BOTTOM
             (tracker.layoutParams as LayoutParams).apply {
                 leftMargin = inset
                 rightMargin = inset
                 bottomMargin = if (dockShown && !sides) dp(ControllerDock.HEIGHT_DP) else 0
             }
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            // Position the tracker first so the dock sees its final pixel grid even on the first frame.
+            // Keep the opposite paint/hit order so the dock never covers the middle of the tracker.
+            val left = (tracker.layoutParams as LayoutParams).leftMargin
+            tracker.layout(left, 0, left + tracker.measuredWidth, tracker.measuredHeight)
+            if (dockShown) {
+                val space = b - t - dock.measuredHeight
+                val top = if (dock.sideLayout) space / 2 else space
+                dock.layout(0, top, dock.measuredWidth, top + dock.measuredHeight)
+            }
         }
     }
     private val drawerArt = CartDrawerArt()
