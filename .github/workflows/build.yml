@@ -172,6 +172,8 @@ jobs:
           echo "$out" | grep -E '^(SDL|script|frames|screenshot)'
           grep -q 'popup=Thor Tracker' <<< "$out"
           grep -q 'screenshot: true' <<< "$out"
+      - name: Check file-manager launches, failed backups and idle restart in a temporary home
+        run: python3 deck/tools/recovery-smoke.py dist/thor-tracker-*-x86_64.AppImage
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: thor-tracker-appimage

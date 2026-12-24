@@ -34,7 +34,9 @@ For release installation and Steam shortcut setup, see the [manual's Steam Deck 
 
 ## Build and run
 
-GitHub Actions builds and smoke-tests the `thor-tracker-appimage` artifact on every push. To build locally:
+GitHub Actions builds and smoke-tests the `thor-tracker-appimage` artifact on every push. The packaged recovery test creates a temporary home and checks launch choices, a failed backup and an idle restart. Run `python3 deck/tools/recovery-smoke.py /path/to/tracker.AppImage` from a checkout with its examples.
+
+### Local build
 
 ```sh
 deck/tools/build-sdl3.sh
