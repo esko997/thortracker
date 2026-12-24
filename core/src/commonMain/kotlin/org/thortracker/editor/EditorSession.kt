@@ -557,6 +557,7 @@ class EditorSession(initial: Song) {
     private fun paste(pattern: Int, clip: Clip.Cells, b: Block, mode: PasteMode, scale: Scale? = null) {
         val plan = CellPaste(song, clip, b, mode)
         val output = plan.preview(song.patterns[pattern])
+        if (plan.noPlayableNotes) return note(plan.summary())
         val whole = scale != null
         apply(if (whole) "Paste pattern" else "Paste cells") { s ->
             s.withPattern(pattern, if (scale != null) output.copy(scale = scale, length = clip.height) else output)

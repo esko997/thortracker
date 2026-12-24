@@ -60,6 +60,15 @@ internal class CellPaste(private val song: Song, private val clip: Clip.Cells, v
     private var skipped = 0
     private var mapped = 0
     private var substituted = 0
+    private var alternatives = 0
+    private var unplayable = 0
+    private var transferred = 0
+    private var firstMissed = ""
+    // All source pitches can lie outside a narrower target, e.g. a lead in the last lane.
+    val noPlayableNotes: Boolean get() = transferred == 0 && (unplayable > 0 ||
+        (clipped > 0 && mode != PasteMode.RAW && clip.lanes.any { it.system != song.system.id } &&
+            clip.tracks.any { track -> track.any { it.note >= 0 } }))
+    private val replacements = mutableMapOf<Pair<Int, Int>, Cell>()
     private var pitches = 0
     private var clippedFx = 0
     private var adjustedSlots = 0
@@ -73,12 +82,48 @@ internal class CellPaste(private val song: Song, private val clip: Clip.Cells, v
         // Identical lane semantics need no translation. Keep intermediate edits and every extra column intact.
         val exact = mode == PasteMode.SAFE && from == to
         val cells = track.toMutableList()
+        val missedBefore = unplayable
+        val notesBefore = transferred
         for (row in block.firstRow..block.lastRow) {
             val value = clip.tracks[column][row - block.firstRow]
+            val missed = unplayable
             cells[row] = if (exact) value else translate(value, track[row], c, from, to)
+            if (value.note >= 0 && missed == unplayable) transferred++
         }
-        cells
+        // Do not overwrite a lane with just blanks and OFFs when none of its notes fit.
+        if (unplayable > missedBefore && transferred == notesBefore) track else cells
     })
+
+    /**
+     * A bank default can be the wrong chip (NES expansion) or have no sample on this key.
+     * Probe each distinct destination and pitch once. Never pick a neighbouring drum/sample.
+     */
+    private fun replacement(channel: Int, note: Int, to: ClipboardLane): Cell =
+        replacements.getOrPut(channel to note) {
+            val system = song.system
+            val default = if (to.controllers != null) 1 else system.defaultInstrument(song, to.bank)
+            fun playable(key: Int): Cell? {
+                if (key !in system.noteRange) return null
+                fun withSlot(slot: Int): Cell? {
+                    if (slot !in 1..to.slots || system.instrumentName(song, to.bank, slot) == null) return null
+                    val cell = Cell(key, slot)
+                    return cell.takeIf { system.cellProblem(song, channel, it) == null }
+                }
+                withSlot(default)?.let { return it }
+                for (slot in 1..to.slots) if (slot != default) withSlot(slot)?.let { return it }
+                return null
+            }
+            playable(note)?.let { return@getOrPut it }
+            // Some pitched lanes have a narrower range than the system (e.g. VIC-20 Bass).
+            if (system.channels[channel].tonal && system.mappedNotes(song, channel, default) == null &&
+                system.cellProblem(song, channel, Cell(note)) != null) {
+                for (shift in 12..(system.noteRange.last - system.noteRange.first) step 12) {
+                    playable(note - shift)?.let { return@getOrPut it }
+                    playable(note + shift)?.let { return@getOrPut it }
+                }
+            }
+            Cell.BLANK
+        }
 
     private fun translate(value: Cell, existing: Cell, channel: Int, from: ClipboardLane?, to: ClipboardLane): Cell {
         if (value.isBlank) return value
@@ -91,18 +136,24 @@ internal class CellPaste(private val song: Song, private val clip: Clip.Cells, v
             compatible || raw -> value.note
             else -> Cell.EMPTY
         }
-        if (pitch != value.note) pitches++
-        val slot = when {
-            pitch < 0 || value.instrument == 0 -> 0
-            raw || (compatible && mode != PasteMode.NOTES) -> value.instrument
-            else -> {
-                substituted++
-                if (to.controllers != null) 1 else system.defaultInstrument(song, to.bank)
+        var result = if (pitch >= 0 && !raw && (!compatible || mode == PasteMode.NOTES)) {
+            val cell = replacement(channel, pitch, to)
+            if (cell.isBlank) {
+                if (unplayable == 0) firstMissed = system.channels[channel].name
+                unplayable++
+                skipped += (0..value.lastEffectColumn).count { value.effectCode(it) != 0 || value.effectParam(it) != 0 }
+                return existing
             }
+            val default = if (to.controllers != null) 1 else system.defaultInstrument(song, to.bank)
+            if (cell.instrument == default) substituted++ else alternatives++
+            cell
+        } else {
+            val slot = if (pitch < 0) 0 else value.instrument
+            val bounded = slot.coerceIn(0, to.slots)
+            if (slot != bounded) adjustedSlots++
+            Cell(pitch, bounded)
         }
-        val bounded = slot.coerceIn(0, to.slots)
-        if (slot != bounded) adjustedSlots++
-        var result = Cell(pitch, bounded)
+        if (result.note != value.note) pitches++
         for (column in 0..value.lastEffectColumn) {
             val code = value.effectCode(column)
             val param = value.effectParam(column)
@@ -129,12 +180,21 @@ internal class CellPaste(private val song: Song, private val clip: Clip.Cells, v
     }
 
     fun summary(): String = buildList {
+        if (noPlayableNotes) {
+            add("Nothing pasted")
+            if (unplayable == 0) add("All notes clipped")
+        }
+        if (unplayable > 0) {
+            add(if (unplayable == 1) "1 unplayable note skipped" else "$unplayable unplayable notes skipped")
+            add("Check $firstMissed sound or key")
+        }
+        if (pitches > 0) add(if (pitches == 1) "1 note adjusted" else "$pitches notes adjusted")
+        if (alternatives > 0) add(if (alternatives == 1) "1 alternate sound" else "$alternatives alternate sounds")
         if (skipped > 0) add("$skipped FX skipped")
         if (clippedFx > 0) add("$clippedFx FX clipped")
         if (adjustedSlots > 0) add(if (adjustedSlots == 1) "1 slot adjusted" else "$adjustedSlots slots adjusted")
         if (mapped > 0) add("$mapped FX remapped")
         if (substituted > 0) add(if (substituted == 1) "1 default sound" else "$substituted default sounds")
-        if (pitches > 0) add(if (pitches == 1) "1 note adjusted" else "$pitches notes adjusted")
         if (clipped > 0) add(if (clipped == 1) "1 cell clipped" else "$clipped cells clipped")
     }.joinToString(" · ")
 }

@@ -3,10 +3,122 @@ package org.thortracker.editor
 import org.junit.Assert.*
 import org.junit.Test
 import org.thortracker.model.*
+import org.thortracker.system.SoundSystems
+import org.thortracker.system.cbm.VicSystem
+import org.thortracker.system.nes.NesChip
+import org.thortracker.system.nes.NesInstrument
+import org.thortracker.system.nes.NesSystem
+import org.thortracker.system.nes.NesVrc6System
+import org.thortracker.system.nes.nes
 import org.thortracker.system.midi.*
 import org.thortracker.system.studio.*
 
 class CellPasteTest {
+    @Test fun differentSystemUsesAnExistingCompatibleSoundAndUndoesOnce() {
+        val initial = NesVrc6System.blank()
+        val instruments = initial.nes.instruments.toMutableList().apply {
+            this[2] = NesInstrument("Expansion", chip = NesChip.VRC6)
+        }
+        val target = initial.copy(sound = initial.nes.copy(instruments = instruments))
+        val ed = EditorSession(Songs.blank())
+        ed.setCell(0, 0, 0, Cell(48, 1, 15, 6))
+        ed.copyBlock(0, Block(0, 0, 0, 0))
+        ed.replaceSong(target)
+        ed.pasteCells(0, 5, 0)
+        assertEquals(Cell(48, 3), ed.song.cellAt(0, 5, 0))
+        assertTrue(ed.message.orEmpty().contains("1 alternate sound"))
+        assertTrue(target.system.errors(ed.song).isEmpty())
+        ed.undo()
+        assertEquals(target, ed.song)
+    }
+
+    @Test fun noMappedSamplePreservesDestinationAndReportsSkippedNotes() {
+        val target = NesSystem.blank()
+        val ed = EditorSession(Songs.blank())
+        for (row in 0..1) ed.setCell(0, 0, row, Cell(48, 1))
+        ed.copyBlock(0, Block(0, 0, 0, 1))
+        ed.replaceSong(target)
+        ed.setCell(0, 4, 0, Cell(Cell.CUT))
+        val before = ed.song
+        ed.pasteCells(0, 4, 0)
+        assertEquals(before, ed.song)
+        assertTrue(ed.message.orEmpty().startsWith("Nothing pasted"))
+        assertTrue(ed.message.orEmpty().contains("2 unplayable notes skipped"))
+        assertTrue(ed.message.orEmpty().contains("DPCM"))
+        ed.undo()
+        assertEquals(target, ed.song)
+    }
+
+    @Test fun noCompatibleVoiceLeavesWholePatternAndLengthAlone() {
+        val ed = EditorSession(Songs.blank())
+        ed.setPatternLength(0, 8)
+        ed.setCell(0, 2, 0, Cell(48, 1))
+        ed.setCell(0, 2, 4, Cell(Cell.CUT))
+        ed.copyPattern(0)
+        ed.replaceSong(org.thortracker.system.cbm.TedSystem.blank())
+        ed.setCell(0, 0, 0, Cell(48, 1))
+        val before = ed.song
+        ed.pastePattern(0)
+        assertSame(before, ed.song)
+        assertTrue(ed.message.orEmpty().startsWith("Nothing pasted"))
+        assertTrue(ed.message.orEmpty().contains("DAC"))
+    }
+
+    @Test fun allNotesClippedCannotReplaceAnExistingUsbPatternWithSilence() {
+        val ed = EditorSession(Songs.blank())
+        ed.setPatternLength(0, 8)
+        ed.setCell(0, 2, 0, Cell(48, 1))
+        ed.copyPattern(0)
+        ed.replaceSong(MidiSound().system.blank())
+        ed.setCell(0, 0, 0, Cell(57, 1))
+        val before = ed.song
+        ed.pastePattern(0)
+        assertSame(before, ed.song)
+        assertTrue(ed.message.orEmpty().contains("All notes clipped"))
+        ed.undo()
+        assertEquals(Cell.BLANK, ed.song.cellAt(0, 0, 0))
+    }
+
+    @Test fun anotherChipsPitchMovesByAnOctaveWhenTheLaneIsNarrower() {
+        val target = VicSystem.blank()
+        val ed = EditorSession(Songs.blank())
+        ed.setCell(0, 0, 0, Cell(57, 1))
+        ed.copyBlock(0, Block(0, 0, 0, 0))
+        ed.replaceSong(target)
+        ed.pasteCells(0, 0, 0)
+        assertEquals(Cell(45, 1), ed.song.cellAt(0, 0, 0))
+        assertTrue(ed.message.orEmpty().contains("1 note adjusted"))
+        assertTrue(ed.song.system.errors(ed.song).isEmpty())
+    }
+
+    @Test fun wholeDemoPatternsOnDifferentBlankSystemsRemainEditable() {
+        val targets = SoundSystems.ALL.map { it.blank() } +
+            listOf(MidiSound().system.blank(), StudioSound().system.blank())
+        for (system in SoundSystems.ALL) {
+            val ed = EditorSession(system.demo())
+            ed.copyPattern(0)
+            for (target in targets) {
+                if (target.system.id == system.id) continue
+                val case = "${system.id} to ${target.system.id}"
+                ed.replaceSong(target)
+                ed.pastePattern(0)
+                val pasted = ed.song
+                val errors = pasted.system.errors(pasted)
+                assertTrue("$case: ${errors.firstOrNull()}", errors.isEmpty())
+                if (pasted.patterns[0].tracks.none { track -> track.any { it.note >= 0 } }) {
+                    assertSame(case, target, pasted)
+                    assertTrue(case, ed.message.orEmpty().startsWith("Nothing pasted"))
+                }
+                assertEquals(case, pasted, ProjectCodec.decodeBytes(ProjectCodec.encodeBytes(pasted), androidMidi = true))
+                assertTrue(case, pasted.patterns[0].tracks.all { track ->
+                    track.all { cell -> (0..cell.lastEffectColumn).all { cell.effectCode(it) == 0 && cell.effectParam(it) == 0 } }
+                })
+                if (pasted != target) ed.undo()
+                assertEquals(case, target, ed.song)
+            }
+        }
+    }
+
     @Test fun identicalLaneRetainsAllColumnsWithoutRebuildingTheCell() {
         val original = org.thortracker.system.opl3.Opl3System.blank()
         val source = Cell(42, 2, 9, 64).withEffect(3, 4, 10)
