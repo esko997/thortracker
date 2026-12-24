@@ -10,6 +10,28 @@ Drive external synths or DAWs over USB MIDI from Android handhelds using Thor Tr
    - **To a computer (peripheral mode):** connect a data-capable USB cable, switch Android's USB mode to **MIDI**, and select the handheld as a MIDI input on the computer. *(Some devices omit peripheral MIDI mode.)*
    - **To a synth or interface (host mode):** plug in a class-compliant USB MIDI device and pick its input port in track settings. If a port cannot be uniquely identified across reconnects, rebind after unplugging or restarting.
 
+## Eurorack example with Endorphin.es Shuttle Control
+
+The [Shuttle Control](https://www.endorphin.es/discontinued/p/shuttle-control) translates USB MIDI into control voltages. Android sends the performance. The rack generates the audio. This is a suggested patch based on the documented MIDI messages and the tracker's receiver tests. It has not been tested with a physical module.
+
+1. Power the module from the rack. Use an [Android device with USB host/OTG and MIDI support](https://source.android.com/docs/core/audio/midi). Connect a data-capable USB-C to USB-B cable, or a USB OTG adapter and a printer cable, to the Shuttle socket marked **to device**. Early units use Micro-USB. The USB-A sockets marked **to host** serve a different role. Leave Android in host mode. See the [module connection diagram](https://endorphines.info/manuals/Shuttle_Control_manual_170327.pdf#page=5).
+2. Choose an existing preset with pitch and gate on channel 1 or make a copy in the Cargo editor that matches your firmware. [Cargo4](https://cargo4.app/) is for v4. Check the preset after power-up. Output assignments vary by preset.
+3. In **Files → New USB MIDI song (Beta)** select the first lane, then **Files → MIDI tracks and USB outputs… → Bind USB output**. Choose the Shuttle port. Leave **Channel** at **1**, **Bank** at **−1** and **Program** at **0**. The latter two settings suppress bank and program messages. [Program Change can recall another Shuttle preset](https://endorphines.info/manuals/Shuttle_Control_manual_170327.pdf#page=17).
+4. Start with the first two outputs below. Test a single **C4** (MIDI 60) with Play. At speed 6 and the default 90% gate, the gate should go high for about 112.5 ms. To hear the result, route oscillator audio through a VCA controlled by the envelope. Check the VCA, filter and envelope if the gate responds but the rack stays quiet.
+
+| Example output | Assign in Cargo | Patch to |
+| --- | --- | --- |
+| CV 1 | Channel 1 pitch, 1 V/oct | Oscillator pitch |
+| CV 2 | Channel 1 gate, same voice as pitch | Envelope gate |
+| CV 3 | Channel 1 CC1 | Filter modulation through an attenuator |
+| CV 4 | Channel 1 CC74 | Timbre or another modulation input |
+| CV 5 | MIDI clock PPQN/6 | Sequencer clock, one pulse per row |
+| CV 6 | Start/Stop gate | A run input that accepts a sustained gate |
+
+With the default controller assignments, effect **940** sends CC1 value 64 and **A20** sends CC74 value 32. The parameters are hexadecimal. Use separate channels and matching pitch/gate pairs for independent voices.
+
+For synchronization enable **Clock / Start / Stop**. The Shuttle needs a transport start as well as clock pulses. **PPQN/24** gives one pulse per quarter note. For reset on Play, assign a separate Start trigger to a compatible reset input. See [clock divisions and transport outputs](https://endorphines.info/manuals/Shuttle_Control_manual_170327.pdf#page=14). Thor Tracker sends clock and starts a new run even when starting mid-song. It cannot follow a modular clock or send song position. Use Stop before unplugging. If disconnected, release stuck gates on the receiving hardware.
+
 ## Note mapping & channel sharing
 
 - **Range:** `C0` = MIDI note `12`, `G9` = MIDI note `127`. Channels display `1`–`16`, programs `1`–`128`.

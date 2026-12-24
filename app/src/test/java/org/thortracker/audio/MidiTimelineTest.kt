@@ -78,6 +78,36 @@ class MidiTimelineTest {
         Song(patterns = listOf(Pattern(tracks = listOf(listOf(cell) + List(Songs.ROWS - 1) { Cell.BLANK }), length = 1)),
             orders = listOf(0), ticksPerRow = speed, sound = MidiSound(listOf(track), clock = true))
 
+    @Test fun defaultUsbTrackCanDrivePitchGateTwoCvsAndATransportClockWithoutChangingPresets() {
+        val clock = Clock()
+        val receiver = Receiver()
+        // One diagnostic note on channel 1. Four rows at speed 6 span one quarter note.
+        val first = Cell(note = 48, effect = 9, param = 0x40).withEffect(1, 10, 0x20)
+        val row = oneRow(first)
+        val song = row.copy(patterns = listOf(row.patterns.single().copy(length = 4)))
+        MidiAudio(clock, { clock.now }, { _, _ -> receiver }) { fail(it) }.use { audio ->
+            audio.update(song)
+            audio.play()
+            clock.advance(499_999_999L)
+            audio.stop()
+            val messages = receiver.trace.map { it.bytes }
+            assertEquals(listOf(0xfa), messages.first())
+            assertEquals(24, messages.count { it == listOf(0xf8) })
+            assertEquals(1, messages.count { it == listOf(0xfc) })
+            assertEquals(1, messages.count { it == listOf(0x90, 60, 100) })
+            assertEquals(1, messages.count { it == listOf(0x80, 60, 0) })
+            val on = receiver.trace.single { it.bytes.first() == 0x90 }
+            val off = receiver.trace.single { it.bytes.first() == 0x80 }
+            assertEquals(112_500_000L, off.nanos - on.nanos)
+            assertEquals(listOf(0L, 125_000_000L, 250_000_000L, 375_000_000L),
+                receiver.trace.filter { it.bytes.first() == 0xf8 }.chunked(6).map { it.first().nanos - on.nanos })
+            assertTrue(listOf(0xb0, 1, 64) in messages)
+            assertTrue(listOf(0xb0, 74, 32) in messages)
+            assertFalse(messages.any { it[0] shr 4 == 0xc })
+            assertFalse(messages.any { it[0] == 0xb0 && it[1] in listOf(0, 32) })
+        }
+    }
+
     @Test fun simultaneousAttacksUseBoundedWholeMessagePackets() {
         val clock = Clock()
         val receiver = Receiver()
