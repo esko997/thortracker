@@ -28,6 +28,8 @@ The [Shuttle Control](https://www.endorphin.es/discontinued/p/shuttle-control) t
 | CV 5 | MIDI clock PPQN/6 | Sequencer clock, one pulse per row |
 | CV 6 | Start/Stop gate | A run input that accepts a sustained gate |
 
+Choose **Gate** for note length. The [Cargo4 output reference](https://cargo4.app/) describes a fixed 10 ms pulse for **Trigger**, which is useful for drums. For pitch slides on compatible firmware, select the combined **1 V/oct with ±1 octave pitch bend** mode and set Thor Tracker’s **Receiver bend range** to **12** semitones. Start with plain 1 V/oct when testing basic tracking.
+
 With the default controller assignments, effect **940** sends CC1 value 64 and **A20** sends CC74 value 32. The parameters are hexadecimal. Use separate channels and matching pitch/gate pairs for independent voices.
 
 For synchronization enable **Clock / Start / Stop**. The Shuttle needs a transport start as well as clock pulses. **PPQN/24** gives one pulse per quarter note. For reset on Play, assign a separate Start trigger to a compatible reset input. See [clock divisions and transport outputs](https://endorphines.info/manuals/Shuttle_Control_manual_170327.pdf#page=14). Thor Tracker sends clock and starts a new run even when starting mid-song. It cannot follow a modular clock or send song position. Use Stop before unplugging. If disconnected, release stuck gates on the receiving hardware.

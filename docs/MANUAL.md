@@ -407,6 +407,8 @@ Select a channel in Pattern and open Instrument (**R2+B**). Channels only accept
 
 **Sound and Advanced edit the same patch** with shared slots and Undo—switching faces never converts or normalizes your instrument. A Sound control showing **Custom** preserves native values outside its preset choices.
 
+On a Game Boy pulse, **Character** shows the actual duty cycle. Both 25% and 75% can sound Reedy. When **Shape** shows Custom, its description identifies the envelope or gate setting that differs. With motion enabled, switching to Advanced briefly highlights the rows the focused control affects. On YM2612, the feedback after a macro edit identifies the operators whose total level (TL) or multiplier (MUL) changed.
+
 - **Spatial D-pad navigation (every chip & Studio, both faces):** **D-pad** moves spatially as laid out—**Up/Down** across header (**Name**, **Sound/Advanced**), sound strip, display tabs/Listen selector, and controls (or Advanced list); **Left/Right** along rows and across to adjacent displays/grids. **L1/R1** switches sounds from anywhere.
 - **Editing & audition:** hold **A + D-pad** to adjust the focused control (**A+Up/Down** for larger steps; on **Name**, **A+Left/Right** moves cursor, **A+Up/Down** picks letter). Press **A** on **Sound/Advanced** to toggle faces. Hold **X** to audition; change listening octave with **Select+L1/R1** or **L2+Left/Right**.
 - **Touch:** tap **Sound/Advanced**, drag controls horizontally, and hold **X** or **A** to hear edits live.
