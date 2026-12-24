@@ -148,7 +148,11 @@ class CartPopupShotsTest {
             Screen("source-paged", { source(it); it.popups.handleKey(Keys.BUTTON_R1, true, 0) }),
             Screen("source-end", { source(it); down(it, 1) }),
             Screen("theme", { it.menus.appMenu(); it.choose("Colour theme") }),
-            Screen("zoom", { it.menus.appMenu(); it.choose("Focused view zoom: ${it.state.zoom.percent}%") }),
+            Screen("zoom", { rig ->
+                rig.menus.appMenu()
+                val zoom = rig.popups.top!!.items.single { it.label?.startsWith("Focused view zoom: ") == true }
+                rig.choose(requireNotNull(zoom.label))
+            }),
             Screen("message", {
                 it.popups.show(PopupSpec("Thor Tracker", message = "Could not open night-drive.thor: the file is from a newer version of Thor Tracker.",
                     items = listOf(PopupItem("OK", PopupItem.Tone.PRIMARY) {})), 0)

@@ -10,7 +10,6 @@ import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import org.thortracker.ui.cart.CartDrawerArt
 import org.thortracker.ui.cart.CartShell
@@ -107,29 +106,7 @@ class TouchShell(
     }
     private val drawerRule = View(context)
     private val drawerRows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-    private val drawerScroll = object : ScrollView(context) {
-        // Cartridge paints the list itself. Android can skip drawing this ScrollView entirely, so
-        // give its scroller the animation callbacks it asks for even on a cached hardware layer.
-        private var pending = false
-        private val advance = Runnable {
-            pending = false
-            if (palette.cartridge) computeScroll()
-        }
-
-        override fun postInvalidateOnAnimation() {
-            if (!isAttachedToWindow || !palette.cartridge) return super.postInvalidateOnAnimation()
-            if (!pending) {
-                pending = true
-                postOnAnimation(advance)
-            }
-        }
-
-        override fun onDetachedFromWindow() {
-            removeCallbacks(advance)
-            pending = false
-            super.onDetachedFromWindow()
-        }
-
+    private val drawerScroll = object : CartScrollView(context) {
         // The list scrolls by the physical pixel under a finger, as before; the drawing follows in whole canvas rows
         // (the scroll divided by the scale), so its grid never breaks and a row is never more than a canvas pixel
         // from its button.
@@ -264,9 +241,7 @@ class TouchShell(
                 for (i in 0 until drawerRows.childCount) styleDrawerRow(drawerRows.getChildAt(i) as Button, i == 0)
                 dock.palette = value
                 if (looksChanged) {
-                    // The custom art draws its own scrollbar. Native scrollbar fades would consume
-                    // the scroller's next invalidation without ever painting a frame.
-                    drawerScroll.isVerticalScrollBarEnabled = false
+                    drawerScroll.customPaint = true
                     bar.requestLayout()
                     drawer.requestLayout()
                 }
@@ -279,7 +254,7 @@ class TouchShell(
         val paletteChanged = palette !== value || menu.background !is GradientDrawable
         if (paletteChanged || lastPlaying != playing) {
             if (palette.cartridge) {
-                drawerScroll.isVerticalScrollBarEnabled = true
+                drawerScroll.customPaint = false
                 bar.requestLayout()
                 drawer.requestLayout()
             }

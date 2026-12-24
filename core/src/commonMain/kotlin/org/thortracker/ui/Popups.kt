@@ -16,6 +16,8 @@ class PopupItem(
     val note: String? = null,
     val other: String? = null,
     val alternate: (() -> Unit)? = null,
+    /** A second line for finger-sized rows, such as a shortcut or the current destination. */
+    val touchHint: String? = null,
     val action: (() -> Unit)? = null,
 ) {
     enum class Tone { PLAIN, PRIMARY, DANGER }

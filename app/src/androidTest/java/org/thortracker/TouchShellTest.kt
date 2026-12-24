@@ -21,6 +21,10 @@ import org.thortracker.input.Keys
 import org.thortracker.model.Songs
 import org.thortracker.ui.ControllerDock
 import org.thortracker.ui.Palette
+import org.thortracker.ui.PopupItem
+import org.thortracker.ui.PopupLayer
+import org.thortracker.ui.PopupSpec
+import org.thortracker.ui.Popups
 import org.thortracker.ui.TouchShell
 import org.thortracker.ui.TrackerView
 
@@ -96,14 +100,64 @@ class TouchShellTest {
         }
     }
 
+    private fun findScroll(view: View): ScrollView? {
+        if (view is ScrollView) return view
+        if (view is ViewGroup) for (i in 0 until view.childCount) findScroll(view.getChildAt(i))?.let { return it }
+        return null
+    }
+
+    @Test fun customPopupPaintAdvancesTheListAndLeavesHiddenRowsInert() {
+        lateinit var phone: Phone
+        lateinit var layer: PopupLayer
+        lateinit var scroll: ScrollView
+        instrumentation.runOnMainSync {
+            phone = Phone(1080, 2016, Palette.CARTRIDGE)
+            layer = PopupLayer(phone.context).apply {
+                // Basic skips the opening animation, so a detached draw really paints the rows.
+                palette = Palette.CARTRIDGE_BASIC
+                fingerRows = true
+            }
+            var picked = -1
+            val popups = Popups({ layer }, { listOf(0) })
+            popups.show(PopupSpec("Choose a lane", items = List(32) { i ->
+                PopupItem("Track $i") { picked = i }
+            }), 0)
+            fun exact(n: Int) = View.MeasureSpec.makeMeasureSpec(n, View.MeasureSpec.EXACTLY)
+            layer.measure(exact(phone.width), exact(phone.height))
+            layer.layout(0, 0, phone.width, phone.height)
+            layer.draw(Canvas(phone.image))
+            scroll = requireNotNull(findScroll(layer))
+            val first = (scroll.getChildAt(0) as ViewGroup).getChildAt(0)
+            scroll.scrollTo(0, first.height / 2)
+            layer.draw(Canvas(phone.image))
+            val rect = Rect()
+            first.getDrawingRect(rect)
+            layer.offsetDescendantRectToMyCoords(first, rect)
+            // Only whole rows are painted. The bottom quarter of the hidden first row must
+            // still accept the start of a drag but a tap there must never choose the action.
+            val start = SystemClock.uptimeMillis()
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action,
+                    rect.exactCenterX(), rect.bottom - first.height * 0.25f, 0)
+                try { layer.dispatchTouchEvent(event) } finally { event.recycle() }
+            }
+            assertEquals(-1, picked)
+            assertTrue(popups.isOpen)
+            scroll.scrollTo(0, 0)
+            scroll.fling(2200)
+        }
+        SystemClock.sleep(400)
+        instrumentation.runOnMainSync {
+            layer.draw(Canvas(phone.image))
+            assertTrue("The menu did not advance its fling",
+                scroll.scrollY in 1..(scroll.getChildAt(0).height - scroll.height))
+            phone.image.recycle()
+        }
+    }
+
     @Test fun customDrawerPaintAdvancesTheUnderlyingAndroidScroll() {
         lateinit var phone: Phone
         lateinit var scroll: ScrollView
-        fun findScroll(view: View): ScrollView? {
-            if (view is ScrollView) return view
-            if (view is ViewGroup) for (i in 0 until view.childCount) findScroll(view.getChildAt(i))?.let { return it }
-            return null
-        }
         instrumentation.runOnMainSync {
             phone = Phone(1080, 2016, Palette.CARTRIDGE)
             phone.layout()

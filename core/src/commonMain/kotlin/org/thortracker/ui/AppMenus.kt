@@ -344,10 +344,14 @@ class AppMenus(
     }
 
     fun appMenu() {
+        fun shortcut(control: Control): String? {
+            if (!control.appliesIn(panes.focused.kind)) return null
+            return keymap.label(control).takeUnless { it == Keymap.UNBOUND }
+        }
         groupedMenu("Thor Tracker", buildList {
             add(PopupItem.heading("Project & song"))
-            add(PopupItem("Files", action = ::fileMenu))
-            add(PopupItem("Song details / tempo", action = host::showSongDetails))
+            add(PopupItem("Files", touchHint = "New, open, save or export", action = ::fileMenu))
+            add(PopupItem("Song details / tempo", touchHint = "Title, artist and timing", action = host::showSongDetails))
             if (bounce.pending || session.song.sound is StudioSound) {
                 add(PopupItem.heading("Studio"))
                 if (bounce.pending) add(PopupItem("Show track bounce…", PopupItem.Tone.PRIMARY, action = bounce::reopen))
@@ -378,25 +382,25 @@ class AppMenus(
                 })
             }
             add(PopupItem.heading("Views & transport"))
-            add(PopupItem("Views / layout") { viewOptions(focus) })
+            add(PopupItem("Views / layout", touchHint = "Showing ${panes.focused.kind.displayName}") { viewOptions(focus) })
             add(PopupItem("Focused view zoom: ${zoomLabel(focus)}") { zoomMenu(focus) })
             if (host.displayCount > 1) add(PopupItem("Switch controller focus", action = host::switchFocus))
             if (host.dualScreenAvailable) add(PopupItem("Dual screen", value = if (host.dualScreenEnabled) "On" else "Off", action = host::toggleDualScreen))
             add(PopupItem("Play from song start") { transport.start(0, 0) })
 
             add(PopupItem.heading("Edit"))
-            add(PopupItem("Undo") { host.editAction(Action.UNDO) })
-            add(PopupItem("Redo") { host.editAction(Action.REDO) })
-            add(PopupItem("Copy selection") { host.editAction(Action.COPY) })
-            add(PopupItem("Cut selection") { host.editAction(Action.CUT) })
-            add(PopupItem("Paste") { host.editAction(Action.PASTE) })
+            add(PopupItem("Undo", touchHint = shortcut(Control.UNDO)) { host.editAction(Action.UNDO) })
+            add(PopupItem("Redo", touchHint = shortcut(Control.REDO)) { host.editAction(Action.REDO) })
+            add(PopupItem("Copy selection", touchHint = shortcut(Control.COPY)) { host.editAction(Action.COPY) })
+            add(PopupItem("Cut selection", touchHint = shortcut(Control.CUT)) { host.editAction(Action.CUT) })
+            add(PopupItem("Paste", touchHint = shortcut(Control.PASTE)) { host.editAction(Action.PASTE) })
             if (panes.focused.kind == ViewKind.PATTERN && session.clipboard is org.thortracker.editor.Clip.Cells) {
                 add(PopupItem("Paste options…") {
                     val state = panes.focused
                     session.pasteOptions(session.song.orders[state.order], state.channel, state.row)
                 })
             }
-            add(PopupItem("Duplicate") { host.editAction(Action.DUPLICATE) })
+            add(PopupItem("Duplicate", touchHint = shortcut(Control.DUPLICATE)) { host.editAction(Action.DUPLICATE) })
             add(PopupItem("Entry step", value = if (session.step == 0) "Stay" else "${session.step}") {
                 choose("Advance after note entry", listOf("Stay", "1 row", "2 rows", "4 rows", "8 rows", "16 rows")) {
                     session.step = intArrayOf(0, 1, 2, 4, 8, 16)[it]; host.refresh()
@@ -410,7 +414,7 @@ class AppMenus(
                 add(PopupItem(RhythmRomMenu.LABEL + (if (Ym2608RhythmRom.installed) "  installed" else "  missing")) { open(RhythmRomMenu::open) })
             }
             add(PopupItem("Tuning", action = ::tuningMenu))
-            add(PopupItem("Controls", action = ::showControls))
+            add(PopupItem("Controls", touchHint = "View or change bindings", action = ::showControls))
             add(PopupItem("Colour theme", value = panes.palette.name, action = ::colourTheme))
             add(PopupItem("Help") { states[focus].switchKind(ViewKind.HELP); states[focus].pinned = true; host.refresh() })
             for ((label, action) in host.extraMenuItems()) add(PopupItem(label, action = action))

@@ -451,7 +451,7 @@ Open **Menu → Views / layout** (or Android toolbar's **Pinned / Context**) for
 
 **Platform menus and touch:**
 
-- **Android** shows touch controls on the primary screen when a physical controller is absent. Both **Menu** buttons open the same app menu. Tap the adjacent view name for Navigation. Tap **Select/L2/R2/L3** to latch or release a modifier. On short, wide phones the controls move to the sides, leaving the middle for the editor. Connecting a controller hides the touch header, dock and toolbar handles.
+- **Android** shows touch controls on the primary screen when a physical controller is absent. Both **Menu** buttons open the same app menu. Tap the adjacent view name for Navigation. Where space allows, Cartridge shows the current view and bound shortcuts on a second line. Tap **Select/L2/R2/L3** to latch or release a modifier. On short, wide phones the controls move to the sides, leaving the middle for the editor. Connecting a controller hides the touch header, dock and toolbar handles.
 - **Steam Deck / Brick:** **Select+Start** (or Brick **Menu** / mapped back grip) opens the application menu directly; no overlay toolbar or touch dock.
 - **Hint bar:** always starts with **L2+R2 Views**, shows active controls and battery status (cyan charging, red ≤15%). Hold any modifier briefly with nothing pressed to show its full chord overlay.
 
