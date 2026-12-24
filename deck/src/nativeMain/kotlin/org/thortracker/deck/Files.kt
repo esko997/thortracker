@@ -5,6 +5,7 @@ package org.thortracker.deck
 import kotlinx.cinterop.*
 import org.thortracker.model.ProjectCodec
 import org.thortracker.model.Song
+import org.thortracker.model.WorkingRecovery
 import org.thortracker.ui.PopupItem
 import org.thortracker.ui.PopupSpec
 import org.thortracker.ui.Popups
@@ -31,10 +32,17 @@ object Files {
 
     fun readText(path: String): String? = readBytes(path)?.decodeToString()
 
-    fun readProject(path: String): Song {
+    fun readProject(path: String): Song = readStream(path) { ProjectCodec.readDocument(read = it) }
+
+    fun readWorking(path: String, recovery: WorkingRecovery): Song = readStream(path, recovery::readBase)
+
+    fun readEdits(path: String, recovery: WorkingRecovery): Song? =
+        readStream(path + WorkingRecovery.SUFFIX, recovery::readEdits)
+
+    private fun <T> readStream(path: String, decode: ((ByteArray, Int, Int) -> Int) -> T): T {
         val file = fopen(path, "rb") ?: error("Cannot read ${pretty(path)}")
         try {
-            return ProjectCodec.readDocument { bytes, offset, length ->
+            return decode { bytes, offset, length ->
                 val count = bytes.usePinned { fread(it.addressOf(offset), 1u, length.convert(), file).toInt() }
                 if (ferror(file) != 0) error("Read failed: ${pretty(path)}")
                 if (count == 0) -1 else count
@@ -42,6 +50,21 @@ object Files {
         } finally {
             fclose(file)
         }
+    }
+
+    fun writeWorking(path: String, song: Song, recovery: WorkingRecovery) {
+        val edits = path + WorkingRecovery.SUFFIX
+        val length = memScoped {
+            val info = alloc<stat>()
+            if (stat(path, info.ptr) == 0) info.st_size.toLong() else -1L
+        }
+        val compact = recovery.save(song, length) { companion, writer ->
+            check(write(if (companion) edits else path, sync = true) { sink ->
+                writer(sink)
+                true
+            }) { "Cannot write working project" }
+        }
+        if (!compact) remove(edits)
     }
 
     fun writeProject(path: String, song: Song): Boolean {

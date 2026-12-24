@@ -7,6 +7,8 @@ import android.os.Looper
 import android.provider.DocumentsContract
 import org.thortracker.system.ExportFormat
 import org.thortracker.model.ProjectCodec
+import org.thortracker.model.ProjectWriter
+import org.thortracker.model.WorkingRecovery
 import org.thortracker.model.Song
 import java.io.File
 import java.io.FileOutputStream
@@ -21,6 +23,8 @@ class ProjectStore(context: Context) : AutoCloseable {
     @Volatile private var recoveryWritable = true
     private val main = Handler(Looper.getMainLooper())
     private val recovery = File(context.filesDir, "recovery.thor")
+    private val edits = File(recovery.path + WorkingRecovery.SUFFIX)
+    private val snapshots = WorkingRecovery(androidMidi = true)
     private val previous = File(context.filesDir, "previous.thor")
     // Inspected only on the serial recovery executor, after any older in-flight write has finished.
     private var committed: Song? = null
@@ -36,13 +40,28 @@ class ProjectStore(context: Context) : AutoCloseable {
                 committed = null
                 restoreLegacyBackup(recovery)
                 if (recovery.exists()) {
-                    song = read(recovery)
-                    committed = song
+                    val base = recovery.inputStream().buffered().use { snapshots.readBase(it::read) }
+                    song = base
+                    if (edits.exists()) {
+                        try {
+                            val newer = edits.inputStream().buffered().use { snapshots.readEdits(it::read) }
+                            if (newer != null) song = newer else edits.delete()
+                        } catch (e: Exception) {
+                            val preserved = File(context.filesDir, "unreadable-${System.currentTimeMillis()}.edits")
+                            val saved = edits.renameTo(preserved)
+                            if (!saved) recoveryWritable = false
+                            message = "Recovered the last full snapshot. Newer edits could not be read. " +
+                                if (saved) "Preserved as ${preserved.name}." else "Edits protected. Use Save as."
+                        }
+                    }
+                    if (!snapshots.migrated) committed = song
+                } else if (edits.exists()) {
+                    error("Recovery edits have no sample bundle")
                 }
             } catch (e: Exception) {
                 val suffix = "unreadable-${System.currentTimeMillis()}.thor"
                 try {
-                    for (extension in listOf("", ".bak", ".new")) {
+                    for (extension in listOf("", ".bak", ".new", WorkingRecovery.SUFFIX, WorkingRecovery.SUFFIX + ".new")) {
                         val source = File(recovery.path + extension)
                         if (source.exists()) {
                             val preserved = File(context.filesDir, "$suffix$extension")
@@ -64,10 +83,14 @@ class ProjectStore(context: Context) : AutoCloseable {
         if (closed || !recoveryWritable) return
         scheduled?.cancel(false)
         scheduled = recoveryExecutor.schedule({
-            if (committed !== song) {
+            if (recoveryWritable && (committed !== song || !recovery.isFile)) {
                 try {
-                    val pending = prepare(recovery, song)
-                    commit(pending, recovery)
+                    restoreLegacyBackup(recovery)
+                    val compact = snapshots.save(song, recovery.length()) { companion, writer ->
+                        val target = if (companion) edits else recovery
+                        commit(prepare(target, writer), target)
+                    }
+                    if (!compact) edits.delete()
                     committed = song
                 } catch (e: Exception) { fail("Recovery save failed", e) }
             }
@@ -88,7 +111,9 @@ class ProjectStore(context: Context) : AutoCloseable {
         archiving = true
         recoveryExecutor.execute {
             try {
-                val pending = prepare(previous, song)
+                val document = ProjectCodec.prepareDocument(song)
+                restoreLegacyBackup(previous)
+                val pending = prepare(previous, document::writeTo)
                 deliver {
                     archiving = false
                     if (!current()) {
@@ -171,13 +196,11 @@ class ProjectStore(context: Context) : AutoCloseable {
     }
 
     // AtomicFile.finishWrite may only log a failed rename. Here failure must prevent replacement.
-    private fun prepare(file: File, song: Song): File {
-        val document = ProjectCodec.prepareDocument(song)
-        restoreLegacyBackup(file)
+    private fun prepare(file: File, write: ProjectWriter): File {
         val pending = File(file.path + ".new")
         try {
             FileOutputStream(pending).use { output ->
-                document.writeTo { bytes, count -> output.write(bytes, 0, count) }
+                write { bytes, count -> output.write(bytes, 0, count) }
                 output.fd.sync()
             }
             return pending

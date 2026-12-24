@@ -12,6 +12,7 @@ import org.thortracker.editor.ViewKind
 import org.thortracker.input.Keymap
 import org.thortracker.model.Scl
 import org.thortracker.model.Song
+import org.thortracker.model.WorkingRecovery
 import org.thortracker.model.Tuning
 import org.thortracker.model.InstalledTuningPack
 import org.thortracker.model.TuningPack
@@ -59,6 +60,8 @@ class DeckShell(
     private val documents = platform.posix.getenv("THORTRACKER_DOCUMENTS")?.toKString() ?: "${Files.home}/ThorTracker"
     private val data = platform.posix.getenv("THORTRACKER_DATA")?.toKString() ?: "${Files.home}/.local/share/thortracker"
     private val working = "$data/working.thor"
+    private val edits = working + WorkingRecovery.SUFFIX
+    private val snapshots = WorkingRecovery()
     private val previous = "$data/previous.thor"
     private val keymapFile = "$data/keymap.json"
     private val themeFile = "$data/theme"
@@ -126,14 +129,22 @@ class DeckShell(
             error("Recovery is busy or unavailable. This window cannot autosave. Use Save as to keep edits.")
             return
         }
-        val recovered = if (Files.exists(working)) runCatching { Files.readProject(working) }.getOrElse {
+        val base = if (Files.exists(working) || Files.exists(edits)) runCatching { Files.readWorking(working, snapshots) }.getOrElse {
             protectRecovery = true
             error("Working project preserved. ${it.message}. Use Save as for edits in this session.")
             return
         } else null
+        val recovered = if (base != null && Files.exists(edits)) {
+            runCatching { Files.readEdits(working, snapshots) }.getOrElse {
+                session.replaceSong(base)
+                protectRecovery = true
+                error("Recovered the last full snapshot. Newer edits could not be read and are protected. Use Save as.")
+                return
+            } ?: base.also { remove(edits) }
+        } else base
         if (recovered != null) {
             session.replaceSong(recovered)
-            recoveredVersion = session.documentVersion
+            if (!snapshots.migrated) recoveredVersion = session.documentVersion
             status("Recovered working project")
         }
         if (path == null || Files.sameFile(path, working)) return
@@ -173,8 +184,9 @@ class DeckShell(
         dirtySince = 0uL
         val song = session.song
         val path = working
-        recoveryJob = RecoveryJob(version, fileWorker().execute(TransferMode.SAFE, { path to song }) { (file, snapshot) ->
-            kotlin.runCatching { check(Files.writeProject(file, snapshot)) { "Cannot write working project" } }
+        val store = snapshots
+        recoveryJob = RecoveryJob(version, fileWorker().execute(TransferMode.SAFE, { Triple(path, song, store) }) { (file, snapshot, recovery) ->
+            kotlin.runCatching { Files.writeWorking(file, snapshot, recovery) }
         })
     }
 
@@ -188,8 +200,7 @@ class DeckShell(
         }
         if (savedInspector != pane.state.patternInspector || savedHideHints != pane.state.hidePatternHints) {
             val hints = if (pane.state.hidePatternHints) "hide" else "show"
-            if (Files.write(layoutFile, "${pane.state.patternInspector.name}
-$hints".encodeToByteArray())) {
+            if (Files.write(layoutFile, "${pane.state.patternInspector.name}\n$hints".encodeToByteArray())) {
                 savedInspector = pane.state.patternInspector
                 savedHideHints = pane.state.hidePatternHints
             } else error("Pattern layout changed but could not be saved")
@@ -252,8 +263,9 @@ $hints".encodeToByteArray())) {
     }
 
     override fun openProject() = FileBrowser(popups, "Open project", listOf(".thor")) { path ->
+        if (Files.sameFile(path, working)) return@FileBrowser status("Already editing the working project")
         readProject(path) { song ->
-            val named = path.takeUnless { Files.sameFile(it, working) || Files.sameFile(it, previous) }
+            val named = path.takeUnless { Files.sameFile(it, previous) }
             replaceProtected(song, named)
         }
     }.show(documents)
@@ -264,7 +276,7 @@ $hints".encodeToByteArray())) {
         FileBrowser(popups, "Save project", listOf(".thor"), saveName = Files.safeName(session.song.title) + ".thor", picked = ::writeProject).show(documents)
 
     private fun writeProject(path: String) {
-        if (Files.sameFile(path, working) || Files.sameFile(path, previous))
+        if (Files.sameFile(path, working) || Files.sameFile(path, edits) || Files.sameFile(path, previous))
             return error("Choose a project name outside the recovery files.")
         val song = session.song
         val targetId = documentId
@@ -530,7 +542,7 @@ $hints".encodeToByteArray())) {
         fileWorker = null
         val version = session.documentVersion
         if (!protectRecovery && version != recoveredVersion) recordRecovery(version, runCatching {
-            check(Files.writeProject(working, session.song)) { "Cannot write working project" }
+            Files.writeWorking(working, session.song, snapshots)
         })
         tuningDone = null
         tuningWorker?.requestTermination(processScheduledJobs = true)?.result
