@@ -290,11 +290,14 @@ internal object ConversionVoices {
     }
 
     fun note(source: Song, destination: Song, lane: ConversionLane, note: Int, instrument: Int,
-             location: String, issues: MutableList<ConversionIssue>, sourceInstrument: Int = 0): Int {
+             location: String, issues: MutableList<ConversionIssue>, sourceInstrument: Int = 0, cell: ConversionCell? = null): Int {
+        fun issue(impact: ConversionImpact, detail: String) {
+            issues += ConversionIssue(ConversionCause.PITCH, impact, location, detail, cell)
+        }
         if (note == Cell.EMPTY || note == Cell.CUT) return note
         if (note < 0) {
             if (note == source.system.keyOn && destination.system.keyOn == note) return note
-            issues += ConversionIssue(ConversionCause.PITCH, ConversionImpact.LOSS, location, "Key-on without retrigger is unsupported; event removed (not replaced by a new note or OFF).")
+            issue(ConversionImpact.LOSS, "Key-on without retrigger is unsupported; event removed (not replaced by a new note or OFF).")
             return Cell.EMPTY
         }
         if (preserves(source.sound, destination.sound)) return note
@@ -303,25 +306,25 @@ internal object ConversionVoices {
         val dst = destination.sound
         if (src is NesSound && lane.source == NesRules.TRIANGLE) {
             pitch -= 12
-            issues += ConversionIssue(ConversionCause.PITCH, ConversionImpact.CHANGE, location, "NES triangle sounds one octave below its stored key: $note -> $pitch before target fitting.")
+            issue(ConversionImpact.CHANGE, "NES triangle sounds one octave below its stored key: $note -> $pitch before target fitting.")
         }
         if (src is NesSound && NesRules.isN163(src.expansion, lane.source)) {
             val ins = src.instruments.getOrNull(sourceInstrument - 1)
-            if (ins == null) issues += ConversionIssue(ConversionCause.PITCH, ConversionImpact.BLOCKER, location, "Cannot resolve inherited N163 wave length for musical pitch conversion.")
+            if (ins == null) issue(ConversionImpact.BLOCKER, "Cannot resolve inherited N163 wave length for musical pitch conversion.")
             else {
                 val shift = NesRules.n163Transpose(ins.wave.size)
                 pitch += shift.roundToInt()
-                if (shift != 0.0) issues += ConversionIssue(ConversionCause.PITCH, ConversionImpact.CHANGE, location,
+                if (shift != 0.0) issue(ConversionImpact.CHANGE,
                     "N163 ${ins.wave.size}-sample wave transposes by $shift semitones; key $note -> $pitch (fractional detuning cannot be retained in a note alone).")
             }
         }
         val sourceRate = rateKey(source, lane.source, sourceInstrument)
         val targetRate = rateKey(destination, lane.target, instrument)
-        if (sourceRate || targetRate) issues += ConversionIssue(ConversionCause.PITCH, ConversionImpact.LOSS, location,
+        if (sourceRate || targetRate) issue(ConversionImpact.LOSS,
             "${if (sourceRate) "Source noise/sample/raw-rate key $note is not a musical pitch" else "Musical pitch $note becomes a noise/raw-rate key"}; target key is an approximation, not a frequency/sample identity match.")
         if (dst is NesSound && lane.target == NesRules.TRIANGLE) {
             pitch += 12
-            issues += ConversionIssue(ConversionCause.PITCH, ConversionImpact.CHANGE, location, "Target NES triangle key raised one octave to compensate its octave-lower hardware pitch.")
+            issue(ConversionImpact.CHANGE, "Target NES triangle key raised one octave to compensate its octave-lower hardware pitch.")
         }
         var range = destination.system.noteRange
         if (dst is NesSound) range = NesRules.lowestNote(dst.expansion, lane.target)..NesRules.highestNote(dst.expansion, lane.target)
@@ -338,22 +341,22 @@ internal object ConversionVoices {
         val mappedKeys = destination.system.mappedNotes(destination, lane.target, instrument)
         val selected = if (mappedKeys != null) {
             if (mappedKeys.isEmpty()) {
-                issues += ConversionIssue(ConversionCause.PITCH, ConversionImpact.BLOCKER, location, "Target sample instrument has no playable mapped keys.")
+                issue(ConversionImpact.BLOCKER, "Target sample instrument has no playable mapped keys.")
                 return Cell.EMPTY
             }
             mappedKeys.minBy { abs(it - pitch) }
         } else pitch.coerceIn(range)
-        if (selected != pitch) issues += ConversionIssue(ConversionCause.PITCH, ConversionImpact.CHANGE, location,
+        if (selected != pitch) issue(ConversionImpact.CHANGE,
             "${if (mappedKeys != null) "Sample key remapped" else "Pitch clamped to target lane range ${range.first}..${range.last}"}: $pitch -> $selected.")
         if (dst is TiaSound) dst.instrument(instrument)?.let { ins ->
             TiaRules.played(dst.region, ins.keyOnWaveform(), selected)?.let { played ->
-                if (abs(played.cents) > 1.0) issues += ConversionIssue(ConversionCause.PITCH, ConversionImpact.CHANGE, location,
+                if (abs(played.cents) > 1.0) issue(ConversionImpact.CHANGE,
                     "TIA divider quantization detunes target key $selected by ${TiaRules.centsText(played.cents)}.")
             }
         }
         // Audition validation supplies lane-specific restrictions absent from a system-wide note range.
         destination.system.auditionProblem(destination, lane.target, selected, instrument, 0)?.let { problem ->
-            issues += ConversionIssue(ConversionCause.PITCH, ConversionImpact.BLOCKER, location, "Target voice cannot play this note: $problem")
+            issue(ConversionImpact.BLOCKER, "Target voice cannot play this note: $problem")
         }
         return selected
     }

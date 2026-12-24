@@ -116,6 +116,54 @@ class ConversionMenuTest {
         assertEquals(0, f.host.replacements)
     }
 
+    @Test fun rawPasteRequiresAnExplicitChoiceAndRejectsAnOutdatedPreview() {
+        val f = Fixture(GbSystem.blank())
+        val session = f.session
+        session.onMenuRequest = f.menus::open
+        session.setCell(0, 0, 0, Cell(48, 7, 9, 64))
+        session.copyBlock(0, org.thortracker.editor.Block(0, 0, 0, 0))
+        val blank = org.thortracker.system.midi.MidiSound().system.blank()
+        session.replaceSong(blank)
+        fun previewRaw() {
+            f.popups.closeAll()
+            f.menus.appMenu()
+            f.choose("Paste options…")
+            f.popups.choose(f.top.items.indexOfFirst { it.label.orEmpty().startsWith("Raw values") })
+            assertTrue(f.top.title.contains("USB"))
+            assertEquals("Cancel", f.top.items[f.top.selected].label)
+        }
+        previewRaw()
+        f.choose("Cancel")
+        assertSame(blank, session.song)
+        previewRaw()
+        session.setTitle("Intervening edit")
+        session.undo()
+        f.choose("Paste raw values")
+        assertEquals(blank, session.song)
+        assertTrue(session.message.orEmpty().startsWith("Paste cancelled"))
+        previewRaw()
+        f.choose("Paste raw values")
+        assertEquals(Cell(48, 1, 9, 64), session.song.patterns.first().tracks.first().first())
+        session.undo()
+        assertEquals(blank, session.song)
+    }
+
+    @Test fun groupedIssuesNavigateToTheActualSourceCell() {
+        val source = org.thortracker.system.nes.NesN163System.of(5).demo()
+        val f = Fixture(source)
+        f.preview(org.thortracker.system.tia.TiaNtscSystem)
+        f.choose("Changes by cause…")
+        val item = f.top.items.first { it.label?.contains("Dropped cells") == true }
+        assertTrue(item.value.orEmpty(), " · P" in item.value.orEmpty())
+        f.choose(requireNotNull(item.label))
+        f.choose("Go to first affected cell")
+        val cursor = f.workspace.focused
+        assertFalse(f.popups.isOpen)
+        assertTrue(item.value.orEmpty().endsWith("P${source.orders[cursor.order] + 1} R${EditorSession.hex2(cursor.row)}"))
+        assertFalse(source.patterns[source.orders[cursor.order]].tracks[cursor.channel][cursor.row].isBlank)
+        assertSame(source, f.session.song)
+    }
+
     @Test fun comparisonSwitchesAtTheHeardRowAndAlwaysRestoresTheOriginal() {
         val f = Fixture(GbSystem.demo())
         val original = f.session.song

@@ -60,7 +60,7 @@ internal class ConversionMenu(
             if (result.canApply && notes != null && notes.total > 0 && transport.audio != null) {
                 add(PopupItem("Compare pattern A/B…") { if (current()) compare(requireNotNull(result.song)) })
             }
-            if (result.issues.isNotEmpty()) add(PopupItem("Changes by cause…") { byCause(result) })
+            if (result.issues.isNotEmpty()) add(PopupItem("Changes by cause…") { byCause(result, notes) })
             add(PopupItem("Read complete report") { conversionReport(report) })
             add(PopupItem("Save report as .txt…") {
                 val carrier = target.blank().copy(title = "${source.title} conversion report".take(255))
@@ -91,9 +91,8 @@ internal class ConversionMenu(
                     if (current()) {
                         val updated = preview(target, chosen.toSet())
                         popups.back()
-                        // Rebuild the preview with Cancel selected even if its available actions changed.
-                        popups.back()
-                        popups.show(updated, host.modalDisplay)
+                        // Keep Cancel selected even when a different set of actions is now available.
+                        popups.replaceTop(updated, keepSelection = false)
                     }
                 })
                 add(PopupItem("Automatic assignment") {
@@ -142,12 +141,14 @@ internal class ConversionMenu(
         host.refresh()
     }
 
-    private fun byCause(result: ConversionResult) {
+    private fun byCause(result: ConversionResult, notes: ConversionNotes?) {
         val groups = result.issues.groupBy { it.cause to it.impact }
         val items = groups.entries.sortedByDescending { it.key.second.ordinal }.map { (key, issues) ->
             val (cause, impact) = key
-            PopupItem("${cause.label} · ${impact.name.lowercase()}", value = issues.size.toString()) {
-                conversionReport(issues.joinToString("\n") { "${it.location} · ${it.detail}" })
+            val first = notes?.firstAffected(issues)
+            val at = first?.let { " · P${it.pattern + 1} R${EditorSession.hex2(it.row)}" }.orEmpty()
+            PopupItem("${cause.label} · ${impact.name.lowercase()}", value = "${issues.size}$at") {
+                conversionReport(issues.joinToString("\n") { "${it.location} · ${it.detail}" }, first)
             }
         }
         popups.show(PopupSpec("Changes by cause", items = items + PopupItem.dismiss()), host.modalDisplay)
@@ -173,11 +174,12 @@ internal class ConversionMenu(
     }
 
     /** Small message pages work on both frontends; long individual lines are paginated too. */
-    private fun conversionReport(report: String) {
+    private fun conversionReport(report: String, first: ConversionNotes.Loss? = null) {
         val lines = report.lines().flatMap { line -> if (line.isEmpty()) listOf("") else line.chunked(72) }
         val pages = lines.chunked(12)
         fun show(page: Int, replace: Boolean) {
             val items = buildList {
+                if (first?.order != null) add(PopupItem("Go to first affected cell") { if (current()) jump(first) })
                 if (page > 0) add(PopupItem("Previous page") { show(page - 1, true) })
                 if (page < pages.lastIndex) add(PopupItem("Next page") { show(page + 1, true) })
                 add(PopupItem.dismiss())

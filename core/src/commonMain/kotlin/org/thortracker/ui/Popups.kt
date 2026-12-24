@@ -101,10 +101,10 @@ class Popups(private val layers: (Int) -> PopupView?, private val displays: () -
         render()
     }
 
-    /** Replaces the top popup in place (refreshed content), keeping its cursor where it was. */
-    fun replaceTop(spec: PopupSpec) {
+    /** Refreshes the top popup, retaining its cursor by default. Pass false when the actions have changed. */
+    fun replaceTop(spec: PopupSpec, keepSelection: Boolean = true) {
         val old = stack.removeLastOrNull() ?: return show(spec, display)
-        spec.selected = old.selected.coerceIn(0, spec.entries - 1)
+        if (keepSelection) spec.selected = old.selected.coerceIn(0, spec.entries - 1)
         stack += spec
         render()
     }

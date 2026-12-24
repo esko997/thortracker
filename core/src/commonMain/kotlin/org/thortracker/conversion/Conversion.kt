@@ -11,7 +11,18 @@ enum class ConversionCause(val label: String) {
     VALIDATION("Validation"), LANES("Unmapped lanes"), CONTENT("Dropped cells"), VOICES("Sounds and slots"),
     PITCH("Pitch and key-on"), EFFECTS("Effects"), RELEASES("Note releases"), TIMING("Timing and order")
 }
-data class ConversionIssue(val cause: ConversionCause, val impact: ConversionImpact, val location: String, val detail: String)
+/** Zero-based source cell for navigation. Do not parse the human-readable report to find it. */
+data class ConversionCell(val pattern: Int, val channel: Int, val row: Int) {
+    val location: String get() = "Pattern ${pattern + 1}, channel ${channel + 1}, row $row"
+}
+
+data class ConversionIssue(
+    val cause: ConversionCause,
+    val impact: ConversionImpact,
+    val location: String,
+    val detail: String,
+    val cell: ConversionCell? = null,
+)
 data class ConversionLane(val source: Int, val target: Int)
 data class ConversionResult(val song: Song?, val lanes: List<ConversionLane>, val issues: List<ConversionIssue>) {
     val canApply: Boolean get() = song != null && issues.none { it.impact == ConversionImpact.BLOCKER }
@@ -23,7 +34,9 @@ object SongConversion {
         if (source.system.id == target.id) return ConversionResult(source,
             source.system.channels.indices.map { ConversionLane(it, it) }, emptyList())
         val issues = mutableListOf<ConversionIssue>()
-        fun block(location: String, detail: String) { issues += ConversionIssue(ConversionCause.VALIDATION, ConversionImpact.BLOCKER, location, detail) }
+        fun block(location: String, detail: String, cell: ConversionCell? = null) {
+            issues += ConversionIssue(ConversionCause.VALIDATION, ConversionImpact.BLOCKER, location, detail, cell)
+        }
         source.system.structuralErrors(source).forEach { block("Source", it) }
         if (issues.isNotEmpty()) return ConversionResult(null, emptyList(), issues)
         val lanes = ConversionVoices.lanes(source, target, preferred)
@@ -42,8 +55,9 @@ object SongConversion {
                         val param = cell.effectParam(column)
                         if (code != 0 || param != 0) parts += "effect ${column + 1}: ${EffectSpec.charOf(code)}${param.toString(16).uppercase().padStart(2, '0')} (${source.system.describeEffect(source, channel, code, param)})"
                     }
-                    issues += ConversionIssue(ConversionCause.CONTENT, ConversionImpact.LOSS, location(p, channel, row),
-                        "Dropped lane content, including any song-wide control: ${parts.joinToString("; ")}.")
+                    val position = ConversionCell(p, channel, row)
+                    issues += ConversionIssue(ConversionCause.CONTENT, ConversionImpact.LOSS, position.location,
+                        "Dropped lane content, including any song-wide control: ${parts.joinToString("; ")}.", position)
                 }
             } }
         }
@@ -84,12 +98,13 @@ object SongConversion {
                 val track = pattern.tracks[lane.source].mapIndexed { row, original ->
                     if (original.isBlank) return@mapIndexed Cell.BLANK
                     if (original.instrument > 0) { inherited = original.instrument; selectedInstrument = true }
-                    val where = location(p, lane.source, row)
+                    val position = ConversionCell(p, lane.source, row)
+                    val where = position.location
                     val slot = if (original.instrument == 0) 0 else slots.getOrElse(original.instrument) { 0 }
-                    if (original.instrument > 0 && slot == 0) block(where, "Instrument ${original.instrument} has no destination slot.")
+                    if (original.instrument > 0 && slot == 0) block(where, "Instrument ${original.instrument} has no destination slot.", position)
                     if (!preservedVoices && p == firstPattern && row < pattern.length &&
                         original.note >= 0 && !selectedInstrument) {
-                        block(where, "Playback starts with an inherited instrument before any source instrument is selected. Editor defaults do not establish the driver's initial sound; enter the source instrument explicitly before converting.")
+                        block(where, "Playback starts with an inherited instrument before any source instrument is selected. Editor defaults do not establish the driver's initial sound; enter the source instrument explicitly before converting.", position)
                     }
                     val effective = if (slot > 0) slot else slots.getOrElse(inherited) { 0 }
                     val note = if (original.note >= 0 && inherited == 0) {
@@ -97,16 +112,16 @@ object SongConversion {
                         val candidateIssues = mutableListOf<ConversionIssue>()
                         val pitches = possible.map { candidate ->
                             ConversionVoices.note(source, destination, lane, original.note,
-                                slots.getOrElse(candidate) { 0 }, where, candidateIssues, sourceInstrument = candidate)
+                                slots.getOrElse(candidate) { 0 }, where, candidateIssues, sourceInstrument = candidate, cell = position)
                         }.distinct()
                         issues += candidateIssues.distinct()
                         if (pitches.size > 1) block(where,
-                            "Inherited source instruments ${possible.joinToString()} require different destination pitches ${pitches.joinToString()}; a shared row cannot retain all of them.")
+                            "Inherited source instruments ${possible.joinToString()} require different destination pitches ${pitches.joinToString()}; a shared row cannot retain all of them.", position)
                         pitches.first()
                     } else ConversionVoices.note(source, destination, lane, original.note, effective, where, issues,
-                        sourceInstrument = inherited)
+                        sourceInstrument = inherited, cell = position)
                     val mapped = Cell(note = note, instrument = slot)
-                    ConversionEffects.cell(source, destination, lane, p, row, original, mapped, issues)
+                    ConversionEffects.cell(source, destination, lane, p, row, original, mapped, issues, position)
                 }
                 val tracks = patterns[p].tracks.toMutableList()
                 tracks[lane.target] = track
@@ -124,8 +139,6 @@ object SongConversion {
         }
         return ConversionResult(if (issues.any { it.impact == ConversionImpact.BLOCKER }) null else destination, lanes, issues)
     }
-
-    private fun location(pattern: Int, channel: Int, row: Int) = "Pattern ${pattern + 1}, channel ${channel + 1}, row $row"
 
     /** Full, deterministic report; display pagination must never truncate this export. */
     fun report(source: Song, target: SoundSystem, result: ConversionResult): String = buildString {

@@ -72,20 +72,21 @@ internal object ConversionEffects {
     private data class Candidate(val fx: Fx, val column: Int, val priority: Int)
 
     fun cell(source: Song, destination: Song, lane: ConversionLane, pattern: Int, row: Int,
-             original: Cell, mapped: Cell, issues: MutableList<ConversionIssue>): Cell {
+             original: Cell, mapped: Cell, issues: MutableList<ConversionIssue>,
+             position: ConversionCell = ConversionCell(pattern, lane.source, row)): Cell {
         val from = driver(source.system)
         val to = driver(destination.system)
         if (!original.hasAnyEffect && !(original.note == Cell.CUT && from != to)) return mapped.withoutEffects()
-        val location = "Pattern ${pattern + 1}, channel ${lane.source + 1}, row $row"
+        val location = position.location
         fun issue(column: Int, detail: String, impact: ConversionImpact = ConversionImpact.LOSS) {
-            issues += ConversionIssue(ConversionCause.EFFECTS, impact, "$location, effect ${column + 1}", detail)
+            issues += ConversionIssue(ConversionCause.EFFECTS, impact, "$location, effect ${column + 1}", detail, position)
         }
         if (compatiblePayload(source, destination, lane))
             return mapped.copy(effect = original.effect, param = original.param, more = original.more)
         val candidates = mutableListOf<Candidate>()
         var result = mapped.withoutEffects()
         if (original.note == Cell.CUT && from != to) issues += ConversionIssue(ConversionCause.RELEASES, ConversionImpact.CHANGE,
-            "$location, note", "OFF is retained; immediate silence versus envelope release follows the destination driver/instrument.")
+            "$location, note", "OFF is retained; immediate silence versus envelope release follows the destination driver/instrument.", position)
         val delayCode = if (from == Driver.GB) 7 else 16
         val delay = lastParam(original, delayCode) ?: 0
         val sourceEffects = source.system.effectsFor(lane.source)
