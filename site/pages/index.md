@@ -4,7 +4,7 @@
 
 <div class="actions"><a href="/downloads/">Download & install</a><a href="/getting-started/#a-first-session">Make your first song</a></div>
 
-**Thor Tracker 1.3.5** is out for Android, Linux (x86_64 and experimental ARM64, with PC tracker keyboard support and resizable windows) and Brick Hammer (NextUI), with the pixel-art *Cartridge* theme (default, dark, and light) enabled by default.
+**Thor Tracker 1.4.0** lets you [compare patterns before converting a song](/manual/#converting-between-systems), choose which parts to keep and see where notes would be lost. It also improves project recovery, Android USB MIDI and Linux mouse controls.
 
 <figure class="hero-shot">
 <img src="../../docs/media/pattern-and-keyboard-dual-screen.png" alt="Pattern and Keyboard views side by side on two displays in Cartridge">

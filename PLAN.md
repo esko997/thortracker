@@ -1,5 +1,10 @@
 # Thor Tracker — release and roadmap
 
+**1.4.0 / code 73** adds pattern A/B comparison and lane priorities during conversion,
+safer cross-system paste, working project recovery safeguards and Linux mouse controls.
+It also improves compact layouts, Studio autosaves and Android USB MIDI playback.
+See the [1.4.0 release notes](docs/VERIFICATION.md).
+
 **1.3.5/code 72:** Adds **Cartridge dark** and **Cartridge light** themes from the
 shared `cartridge-ui` palettes, and adds a persisted **Dual screen** toggle in
 **Menu → Views & transport** to disable or re-enable secondary-display output on
